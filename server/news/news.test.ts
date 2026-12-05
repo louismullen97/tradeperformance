@@ -1,9 +1,7 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { groupByLocalDate } from '../../src/domain/news/types';
 import { NewsCache } from './cache';
+import { MemoryStore } from '../platform/env';
 import { parseFairEconomy, type NewsProvider } from './provider';
 
 const FEED = [
@@ -30,7 +28,7 @@ describe('news', () => {
   });
 
   it('accumulates weeks in the cache and serves stale data when the feed fails', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'news-'));
+    const store = new MemoryStore();
     let call = 0;
     let now = Date.parse('2026-11-06T12:00:00Z');
     const provider: NewsProvider = {
@@ -42,7 +40,7 @@ describe('news', () => {
         throw new Error('down');
       },
     };
-    const cache = new NewsCache(provider, join(dir, 'news.json'), 60_000, () => now);
+    const cache = new NewsCache(provider, store, 60_000, () => now);
     expect((await cache.events()).events).toHaveLength(1);
     expect((await cache.events()).events).toHaveLength(1); // within TTL — no refetch
     expect(call).toBe(1);
@@ -52,7 +50,7 @@ describe('news', () => {
     const r = await cache.events('2026-11-01', '2026-11-30');
     expect(r).toMatchObject({ stale: true, error: 'down' });
     expect(r.events).toHaveLength(2);
-    const reopened = new NewsCache(provider, join(dir, 'news.json'), 10 * 60_000, () => now);
-    expect((await reopened.events()).events).toHaveLength(2); // persisted to disk
+    const reopened = new NewsCache(provider, store, 10 * 60_000, () => now);
+    expect((await reopened.events()).events).toHaveLength(2); // persisted in the store
   });
 });

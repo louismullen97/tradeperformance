@@ -1,7 +1,8 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import type { KeyValueStore } from '../platform/env';
 import type { NewsEvent } from '../../src/domain/news/types';
 import type { NewsProvider } from './provider';
+
+const NEWS_KEY = 'news-cache';
 
 interface CacheFile {
   fetchedAt: string | null;
@@ -19,7 +20,7 @@ export class NewsCache {
 
   constructor(
     private readonly provider: NewsProvider,
-    private readonly path: string,
+    private readonly store: KeyValueStore,
     private readonly ttlMs = 60 * 60 * 1000,
     private readonly now = () => Date.now(),
   ) {}
@@ -27,7 +28,8 @@ export class NewsCache {
   private async load(): Promise<CacheFile> {
     if (this.state) return this.state;
     try {
-      this.state = JSON.parse(await readFile(this.path, 'utf8')) as CacheFile;
+      const raw = await this.store.get(NEWS_KEY);
+      this.state = raw ? (JSON.parse(raw) as CacheFile) : { fetchedAt: null, events: [] };
     } catch {
       this.state = { fetchedAt: null, events: [] };
     }
@@ -44,8 +46,7 @@ export class NewsCache {
         const byId = new Map(state.events.map((e) => [e.id, e]));
         for (const e of fresh) byId.set(e.id, e);
         this.state = { fetchedAt: new Date(this.now()).toISOString(), events: [...byId.values()].sort((a, b) => a.datetime.localeCompare(b.datetime)) };
-        await mkdir(dirname(this.path), { recursive: true });
-        await writeFile(this.path, JSON.stringify(this.state));
+        await this.store.put(NEWS_KEY, JSON.stringify(this.state));
       } finally {
         this.inflight = null;
       }

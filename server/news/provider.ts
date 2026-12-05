@@ -44,7 +44,8 @@ export class FairEconomyWeeklyProvider implements NewsProvider {
   readonly name = 'ForexFactory weekly feed';
   constructor(
     private readonly url = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json',
-    private readonly fetchImpl: typeof fetch = fetch,
+    // Wrapped: Cloudflare Workers reject a bare `fetch` called as a method ("Illegal invocation").
+    private readonly fetchImpl: typeof fetch = (input, init) => fetch(input, init),
   ) {}
 
   async fetchEvents(): Promise<NewsEvent[]> {

@@ -10,6 +10,18 @@ type NotionBlock = Record<string, unknown>;
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
+/** Base64 → bytes without Node's Buffer, so this runs on Cloudflare too. */
+function decodeBase64(b64: string): Uint8Array {
+  try {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return new Uint8Array();
+  }
+}
+
 function richText(rich: Rich) {
   return rich
     .filter((s) => s.text.length > 0)
@@ -121,7 +133,7 @@ export async function createAsrPage(client: NotionClient, req: CreateAsrRequest)
 
   const uploads: Record<string, string> = {};
   for (const img of req.images) {
-    const bytes = Buffer.from(img.base64, 'base64');
+    const bytes = decodeBase64(img.base64);
     if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) continue;
     const created = await client.request<{ id: string }>('POST', '/file_uploads', { mode: 'single_part', filename: img.filename, content_type: 'image/png' });
     await client.sendFile(created.id, new Blob([bytes], { type: 'image/png' }), img.filename);

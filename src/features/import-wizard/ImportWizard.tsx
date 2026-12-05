@@ -8,6 +8,7 @@ import { SelectDatabaseStep } from './steps/SelectDatabaseStep';
 import { ValidateStep } from './steps/ValidateStep';
 import { useImportWizard, type ImportServices } from './useImportWizard';
 import { TradingCentreCard } from '../centre/TradingCentreCard';
+import { NotionEmbedsCard } from '../centre/NotionEmbedsCard';
 
 export function ImportWizard({ services }: { services: ImportServices }) {
   const wizard = useImportWizard(services);
@@ -32,7 +33,10 @@ export function ImportWizard({ services }: { services: ImportServices }) {
       )}
 
       {wizard.step === 'select' && (
-        <TradingCentreCard services={services} onOpenWizard={() => document.querySelector('.target-picker')?.scrollIntoView({ behavior: 'smooth' })} />
+        <>
+          <TradingCentreCard services={services} onOpenWizard={() => document.querySelector('.target-picker')?.scrollIntoView({ behavior: 'smooth' })} />
+          {services.connector.kind === 'notion' && !new URLSearchParams(location.search).has('demo') && <NotionEmbedsCard />}
+        </>
       )}
 
       <div className="wizard__body">

@@ -1,4 +1,4 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import { json } from '../platform/env';
 import { NotionApiConnector } from './apiConnector';
 import { createAsrPage, type CreateAsrRequest } from './asr';
 import { NotionApiError, NotionClient } from './client';
@@ -7,8 +7,8 @@ import { syncPlanPage, type SyncPlanRequest } from './plans';
 import { syncReviewRating, type SyncRatingRequest } from './rating';
 
 /**
- * `/api/notion/*` routes. Framework-agnostic (plain Node req/res) so it can be
- * mounted in the Vite dev server today and in a production backend later.
+ * `/api/notion/*` routes, written against the web-standard Request/Response so
+ * the same code runs in the Vite dev server and on Cloudflare Pages Functions.
  *
  *   GET /status                      → { mode: 'live' | 'unconfigured' | 'error', workspace?, error? }
  *   GET /data-sources                → SourceDataset[]
@@ -36,12 +36,6 @@ function connectorFor(token: string) {
   return cached;
 }
 
-function send(res: ServerResponse, status: number, body: unknown) {
-  res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Cache-Control', 'no-store');
-  res.end(JSON.stringify(body));
-}
 
 export function describeError(e: unknown): { status: number; code: string; message: string } {
   if (e instanceof NotionApiError) {
@@ -72,26 +66,14 @@ const ROUTE = /^\/data-sources\/([0-9a-fA-F-]{32,36})\/(schema|records|count)$/;
 
 const MAX_BODY = 20 * 1024 * 1024;
 
-function readJson<T>(req: IncomingMessage): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    req.on('data', (c: Buffer) => {
-      size += c.length;
-      if (size > MAX_BODY) {
-        reject(new Error('Request body too large.'));
-        req.destroy();
-      } else chunks.push(c);
-    });
-    req.on('end', () => {
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as T);
-      } catch {
-        reject(new Error('Invalid JSON body.'));
-      }
-    });
-    req.on('error', reject);
-  });
+async function readJson(request: Request): Promise<unknown> {
+  const text = await request.text();
+  if (text.length > MAX_BODY) throw new Error('Request body too large.');
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error('Invalid JSON body.');
+  }
 }
 
 function isAsrRequest(b: unknown): b is CreateAsrRequest {
@@ -119,51 +101,52 @@ function isDailyRequest(b: unknown): b is SyncDailyRequest {
   return !!r && typeof r.dataSourceId === 'string' && /^[0-9a-fA-F-]{32,36}$/.test(r.dataSourceId) && !!r.entry && /^\d{4}-\d{2}-\d{2}$/.test(r.entry.date) && Array.isArray(r.entry.wins);
 }
 
-export async function handleNotionApi(req: IncomingMessage, res: ServerResponse, config: NotionApiConfig): Promise<void> {
-  const path = new URL(req.url ?? '/', 'http://local').pathname.replace(/\/+$/, '') || '/';
-  const isWrite = req.method === 'POST' && ['/reviews', '/daily', '/plans', '/trade-rating'].includes(path);
-  if (req.method !== 'GET' && !isWrite) return send(res, 405, { error: { code: 'method_not_allowed', message: 'Method not allowed' } });
+/** `path` is relative to /api/notion, e.g. `/data-sources`. */
+export async function handleNotionApi(request: Request, path: string, config: NotionApiConfig): Promise<Response> {
+  path = path.replace(/\/+$/, '') || '/';
+  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trade-rating'].includes(path);
+  if (request.method !== 'GET' && !isWrite) return json(405, { error: { code: 'method_not_allowed', message: 'Method not allowed' } });
 
   if (!config.token) {
-    if (path === '/status') return send(res, 200, { mode: 'unconfigured' });
-    return send(res, 503, { error: { code: 'unconfigured', message: 'NOTION_TOKEN is not set on the server.' } });
+    if (path === '/status') return json(200, { mode: 'unconfigured' });
+    return json(503, { error: { code: 'unconfigured', message: 'NOTION_TOKEN is not set on the server.' } });
   }
   const { connector, client } = connectorFor(config.token);
 
   try {
     if (isWrite) {
-      const body = await readJson<unknown>(req);
+      const body = await readJson(request);
       if (path === '/trade-rating') {
         const b = body as SyncRatingRequest;
         const id = /^[0-9a-fA-F-]{32,36}$/;
         if (!b || !id.test(b.dataSourceId ?? '') || !id.test(b.pageId ?? '') || !(b.value === null || (typeof b.value === 'number' && b.value >= 0 && b.value <= 5)))
-          return send(res, 400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, pageId, value (0–5 or null) }.' } });
-        return send(res, 200, await syncReviewRating(client, b));
+          return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, pageId, value (0–5 or null) }.' } });
+        return json(200, await syncReviewRating(client, b));
       }
       if (path === '/plans') {
-        if (!isPlanRequest(body)) return send(res, 400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, item, period, start, end }.' } });
-        return send(res, 200, await syncPlanPage(client, body));
+        if (!isPlanRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, item, period, start, end }.' } });
+        return json(200, await syncPlanPage(client, body));
       }
       if (path === '/daily') {
-        if (!isDailyRequest(body)) return send(res, 400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, entry }.' } });
-        return send(res, 200, await upsertDailyPage(client, body));
+        if (!isDailyRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, entry }.' } });
+        return json(200, await upsertDailyPage(client, body));
       }
-      if (!isAsrRequest(body)) return send(res, 400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, document, images }.' } });
-      return send(res, 201, await createAsrPage(client, body));
+      if (!isAsrRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, document, images }.' } });
+      return json(201, await createAsrPage(client, body));
     }
     if (path === '/status') {
-      return send(res, 200, { mode: 'live', workspace: await connector.workspaceName() });
+      return json(200, { mode: 'live', workspace: await connector.workspaceName() });
     }
-    if (path === '/data-sources') return send(res, 200, await connector.listDatasets());
+    if (path === '/data-sources') return json(200, await connector.listDatasets());
 
     const m = ROUTE.exec(path);
     if (m) {
       const [, id, action] = m;
-      if (action === 'schema') return send(res, 200, await connector.getSchema(id));
-      if (action === 'records') return send(res, 200, await connector.fetchRecords(id));
-      return send(res, 200, { count: await connector.countRecords(id) });
+      if (action === 'schema') return json(200, await connector.getSchema(id));
+      if (action === 'records') return json(200, await connector.fetchRecords(id));
+      return json(200, { count: await connector.countRecords(id) });
     }
-    return send(res, 404, { error: { code: 'not_found', message: `No route ${path}` } });
+    return json(404, { error: { code: 'not_found', message: `No route ${path}` } });
   } catch (e) {
     let err = describeError(e);
     if (isWrite && err.code === 'forbidden')
@@ -172,7 +155,7 @@ export async function handleNotionApi(req: IncomingMessage, res: ServerResponse,
         code: 'no_write_access',
         message: 'Notion refused to save the page. In the Notion Developer portal, open the Tradelens connection → Capabilities → enable "Insert content" and "Update content", then try again.',
       };
-    if (path === '/status') return send(res, 200, { mode: 'error', error: { code: err.code, message: err.message } });
-    return send(res, err.status, { error: { code: err.code, message: err.message } });
+    if (path === '/status') return json(200, { mode: 'error', error: { code: err.code, message: err.message } });
+    return json(err.status, { error: { code: err.code, message: err.message } });
   }
 }

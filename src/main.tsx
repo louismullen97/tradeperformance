@@ -11,6 +11,7 @@ import type { DataSourceConnector } from './domain/source/types';
 import type { ImportServices } from './features/import-wizard/useImportWizard';
 import { HttpConnector, type ConnectionStatus } from './sources/http/httpConnector';
 import { MockNotionConnector } from './sources/notion/mockConnector';
+import { pushEmbedConfig, withEmbedSync } from './sources/http/embeds';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/layout.css';
@@ -38,16 +39,30 @@ async function resolveConnector(): Promise<{ connector: DataSourceConnector; sta
     : { connector: new MockNotionConnector(), status, demo: true };
 }
 
+/** When the session expires on the hosted app, any API call returns 401 — reload to show the sign-in page. */
+function watchSession() {
+  const original = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const res = await original(input, init);
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url;
+    if (res.status === 401 && url.includes('/api/') && !url.includes('/api/login')) location.reload();
+    return res;
+  };
+}
+
 async function main() {
+  watchSession();
   const { connector, status, demo } = await resolveConnector();
   const trades = new LocalStorageTradeRepository();
   const flow = new LocalStorageFlowRepository();
   const daily = new LocalStorageDailyRepository();
   const plans = new LocalStoragePlanRepository();
   const playbook = new LocalStoragePlaybookRepository();
+  const mappings = demo ? new LocalStorageMappingRepository() : withEmbedSync(new LocalStorageMappingRepository());
+  if (!demo) void pushEmbedConfig(mappings);
   const services: ImportServices = {
     connector,
-    mappings: new LocalStorageMappingRepository(),
+    mappings,
     targets: [createTradeTarget(trades), createDailyTarget(daily), createFlowTarget(flow), createPlanTarget(plans), createPlaybookTarget(playbook)],
   };
 

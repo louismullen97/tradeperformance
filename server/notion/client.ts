@@ -44,7 +44,8 @@ export class NotionClient {
   private lastStart = 0;
 
   constructor(private readonly options: NotionClientOptions) {
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    // Wrapped: Cloudflare Workers reject a bare `fetch` called as a method ("Illegal invocation").
+    this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
     this.minIntervalMs = options.minIntervalMs ?? 340;
     this.maxRetries = options.maxRetries ?? 5;
     this.sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
