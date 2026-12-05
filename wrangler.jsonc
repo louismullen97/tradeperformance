@@ -12,7 +12,7 @@
   },
   // Keep variables set in the dashboard when deploying (secrets are always kept).
   "keep_vars": true,
-  "observability": { "enabled": true }
-  // Storage: once you've created a KV namespace, add it here, e.g.
-  // "kv_namespaces": [{ "binding": "TRADELENS_KV", "id": "<namespace id>" }]
+  "observability": { "enabled": true },
+  // Storage for widget settings and caches (namespace "tradelens").
+  "kv_namespaces": [{ "binding": "TRADELENS_KV", "id": "d9ea833b38c7468493a5bd2d18117ecd" }]
 }
