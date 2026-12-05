@@ -35,6 +35,10 @@ export function reconcileMapping(
   for (const field of fields) {
     const entry = saved.entries[field.key];
     if (!entry) continue; // handled as a new field below
+    // Left unmapped automatically (no column fitted at the time): look again below,
+    // so columns added to the database later are picked up. Deliberate "not mapped"
+    // choices (origin manual/restored) are kept.
+    if (!entry.propertyId && entry.origin === 'auto') continue;
     if (!entry.propertyId) {
       entries[field.key] = { ...entry, origin: entry.origin === 'auto' ? 'auto' : 'restored' };
       continue;
@@ -60,7 +64,8 @@ export function reconcileMapping(
     entries[field.key] = { ...entry, origin: 'restored' };
   }
 
-  const newFieldKeys = fields.filter((f) => !saved.entries[f.key]).map((f) => f.key);
+  const isOpen = (e: MappingEntry | undefined) => !e || (!e.propertyId && e.origin === 'auto');
+  const newFieldKeys = fields.filter((f) => isOpen(saved.entries[f.key])).map((f) => f.key);
   if (newFieldKeys.length) {
     const reserved = Object.values(entries)
       .map((e) => e.propertyId)
@@ -71,7 +76,9 @@ export function reconcileMapping(
     });
     for (const key of newFieldKeys) {
       entries[key] = suggestions[key];
-      changes.push({ type: 'new_field', fieldKey: key, suggested: suggestions[key].propertyNameSnapshot });
+      if (!saved.entries[key] || suggestions[key].propertyId) {
+        changes.push({ type: 'new_field', fieldKey: key, suggested: suggestions[key].propertyNameSnapshot });
+      }
     }
   }
 

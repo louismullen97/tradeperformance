@@ -115,4 +115,17 @@ describe('reconcileMapping', () => {
     expect(config.entries.setup.propertyId).toBe('s');
     expect(changes).toContainEqual({ type: 'new_field', fieldKey: 'setup', suggested: 'Setup' });
   });
+  it('picks up columns added to the database after the mapping was saved', () => {
+    const later = [...props, prop('tech', 'Technical', 'multi_select'), prop('psy', 'Psychology', 'multi_select')];
+    const { config } = reconcileMapping(saved, schemaOf(later), TRADE_FIELDS);
+    expect(config.entries.technical_tags.propertyId).toBe('tech');
+    expect(config.entries.psychology_tags.propertyId).toBe('psy');
+    expect(config.entries.trade_date.propertyId).toBe('d');
+  });
+  it('keeps a field the user deliberately left unmapped', () => {
+    const later = [...props, prop('tech', 'Technical', 'multi_select')];
+    const chosen = setFieldMapping(saved, 'technical_tags', null);
+    const { config } = reconcileMapping(chosen, schemaOf(later), TRADE_FIELDS);
+    expect(config.entries.technical_tags.propertyId).toBeNull();
+  });
 });
