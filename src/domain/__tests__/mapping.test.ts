@@ -91,6 +91,13 @@ describe('evaluateMapping', () => {
   });
 });
 
+describe('number fields and text columns', () => {
+  it('does not map a text column to a number field on a partial name match', () => {
+    const props = [prop('d', 'Entry Date', 'date'), prop('day', 'Entry Day', 'text')];
+    expect(createSuggestedConfig(dataset, schemaOf(props), TRADE_FIELDS).entries.entry_price.propertyId).toBeNull();
+  });
+});
+
 describe('reconcileMapping', () => {
   const props = [prop('d', 'Date', 'date'), prop('p', 'Pair', 'select'), prop('s', 'Setup', 'select')];
   const saved = createSuggestedConfig(dataset, schemaOf(props), TRADE_FIELDS);
