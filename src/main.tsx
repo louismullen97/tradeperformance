@@ -4,6 +4,8 @@ import { App } from './app/App';
 import { LocalStorageFlowRepository } from './domain/flow/flow';
 import { createDailyTarget, createFlowTarget, createPlanTarget, createPlaybookTarget, createTradeTarget } from './domain/import/targets';
 import { LocalStoragePlaybookRepository, withPlaybook } from './domain/centre/playbook';
+import { removeForeignData } from './domain/centre/cleanup';
+import { loadCentre } from './domain/centre/settings';
 import { LocalStorageDailyRepository, LocalStoragePlanRepository } from './domain/review/daily';
 import { LocalStorageTradeRepository } from './domain/trades/repository';
 import { LocalStorageMappingRepository } from './domain/mapping/repository';
@@ -66,6 +68,16 @@ async function main() {
     targets: [createTradeTarget(trades), createDailyTarget(daily), createFlowTarget(flow), createPlanTarget(plans), createPlaybookTarget(playbook)],
     removeTrades: (id) => trades.removeDataset(id),
   };
+
+  // Live workspace: drop demo journals and switched-off databases so only real data shows.
+  if (!demo) {
+    try {
+      const live = await connector.listDatasets();
+      await removeForeignData({ trades, flow, daily, playbook }, live.map((d) => d.id), loadCentre().excluded ?? []);
+    } catch {
+      /* Notion unreachable — keep everything rather than guess */
+    }
+  }
 
   const hasTrades = (await trades.count()) > 0;
 

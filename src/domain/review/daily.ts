@@ -107,6 +107,8 @@ export interface DailyRepository {
   save(entry: DailyReview): Promise<void>;
   /** Imports: newer edits win, so a later Tradelens edit isn't overwritten by an older Notion copy. */
   upsertMany(entries: DailyReview[]): Promise<{ inserted: number; updated: number }>;
+  /** Remove entries imported from one source dataset (entries written in Tradelens are kept). */
+  removeDataset(datasetId: string): Promise<number>;
 }
 
 const KEY = 'tradelens.daily.v1';
@@ -150,6 +152,12 @@ export class LocalStorageDailyRepository implements DailyRepository {
     }
     this.persist();
     return { inserted, updated };
+  }
+  async removeDataset(datasetId: string) {
+    let n = 0;
+    for (const [date, e] of this.entries) if (e.source?.datasetId === datasetId) (this.entries.delete(date), n++);
+    if (n) this.persist();
+    return n;
   }
 }
 
