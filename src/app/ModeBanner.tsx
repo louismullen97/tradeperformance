@@ -17,8 +17,9 @@ export function ModeBanner({ status }: { status: ConnectionStatus }) {
     <div className="mode-banner" role="status">
       <Icon name="info" />
       <span>
-        Showing demo data. To import your own journal, set <code>NOTION_TOKEN</code> in <code>.env.local</code> and
-        restart the dev server.
+        Showing demo data — the server has no Notion token. On the hosted app, add <code>NOTION_TOKEN</code> as a
+        secret in Cloudflare (Workers &amp; Pages → your Worker → Settings → Variables and Secrets), then redeploy. Running
+        locally, put it in <code>.env.local</code> and restart the dev server.
       </span>
     </div>
   );
