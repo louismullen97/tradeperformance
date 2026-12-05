@@ -158,9 +158,10 @@ export function DailyReviewPage({
       .listDatasets()
       .then((list) => {
         setDatasets(list);
-        if (!target) {
+        // A remembered database that is no longer shared (e.g. last year's) can't be written to: pick again.
+        if (!target || !list.some((d) => d.id === target)) {
           const guess = list.find((d) => /daily/i.test(d.name) && /asr|review/i.test(d.name)) ?? list.find((d) => /daily/i.test(d.name));
-          if (guess) setTarget(guess.id);
+          setTarget(guess?.id ?? '');
         }
       })
       .catch(() => setDatasets([]));
