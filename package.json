@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && tsc -p functions && vite build",
+    "build": "tsc -b && tsc -p tsconfig.cloudflare.json && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -b && tsc -p functions"
+    "typecheck": "tsc -b && tsc -p tsconfig.cloudflare.json"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -1,34 +1,36 @@
 # Deploying Tradelens to Cloudflare Pages
 
-Tradelens runs on Cloudflare's free tier: the app is served by **Pages**, the small
-API (Notion proxy, news, Notion widgets, sign-in) runs as **Pages Functions**
-(`functions/_middleware.ts`), and widget data and the news cache live in **Workers KV**.
+Tradelens runs on Cloudflare's free tier as a **Worker** (`worker/index.ts`) with the built
+app attached as static files. The Worker applies the sign-in and serves the small API
+(Notion proxy, news, Notion widgets). Widget settings and the news cache live in **Workers KV**.
+(A Pages setup also works — `functions/_middleware.ts` — if your account still offers Pages.)
 
 You only do this once. After that, every push to `main` on GitHub redeploys automatically.
 
-## 1. Create the Pages project
+## 1. Create the Worker from GitHub
 
-1. Sign in at **dash.cloudflare.com** (create a free account if needed).
-2. **Workers & Pages → Create → Pages → Connect to Git.**
-3. Authorise GitHub and pick the **tradeperformance** repository.
-4. Build settings:
-   - Framework preset: **None**
+1. Sign in at **dash.cloudflare.com** (free account).
+2. **Workers & Pages → Create application → Import a repository** → connect GitHub and
+   pick **tradeperformance**.
+3. Settings:
+   - Project / Worker name: **tradeperformance** (must match `"name"` in `wrangler.jsonc`)
    - Build command: `npm run build`
-   - Build output directory: `dist`
-5. Under **Environment variables**, add `NODE_VERSION` = `22`.
-6. **Save and Deploy.** The first build takes a couple of minutes. You'll get an address like
-   `https://tradeperformance.pages.dev`.
+   - Deploy command: `npx wrangler deploy` (the default)
+   - Build variable: `NODE_VERSION` = `22`
+4. **Deploy.** You'll get an address like `https://tradeperformance.<your-subdomain>.workers.dev`.
 
 ## 2. Create the storage (KV)
 
-1. **Workers & Pages → KV → Create namespace**, name it `tradelens`.
-2. Open your Pages project → **Settings → Bindings → Add → KV namespace**.
-   - Variable name: `TRADELENS_KV`
-   - Namespace: `tradelens`
+1. **Storage & Databases → KV → Create** a namespace called `tradelens`.
+2. Copy its **ID** and add it to `wrangler.jsonc` (or send it to Claude to add):
+   ```jsonc
+   "kv_namespaces": [{ "binding": "TRADELENS_KV", "id": "<namespace id>" }]
+   ```
+   Push the change; Cloudflare redeploys with the storage attached. (The ID isn't secret.)
 
 ## 3. Add the secrets
 
-Pages project → **Settings → Variables and Secrets → Add** (choose **Secret** for each):
+Worker → **Settings → Variables and Secrets → Add** (type **Secret** for each):
 
 | Name | Value |
 | --- | --- |
@@ -36,12 +38,11 @@ Pages project → **Settings → Variables and Secrets → Add** (choose **Secre
 | `APP_PASSWORD` | The password you'll use to sign in to Tradelens. Make it long. |
 | `EMBED_TOKEN` | A long random string for the Notion widget links. On a Mac run `openssl rand -hex 24` in Terminal and paste the result. |
 
-Then **Deployments → ⋯ on the latest → Retry deployment** so the secrets and the KV
-binding take effect.
+Secrets apply straight away and are kept across deploys.
 
 ## 4. First visit
 
-1. Open your `.pages.dev` address and sign in with `APP_PASSWORD`.
+1. Open your `.workers.dev` address and sign in with `APP_PASSWORD`.
 2. Go to **Imports → Find my databases → Sync**. This is a new browser, so it starts
    empty, the same as any new device.
 3. Scroll to **Notion widgets** and copy the three links into your Trading Centre with
@@ -62,7 +63,7 @@ binding take effect.
 - **What syncs between devices.** Your Notion data does, because every device reads it from
   Notion. Data kept only in Tradelens (Daily ASRs saved without Notion, goals, focus-area
   history) still lives in each browser until Tradelens gets its own database.
-- **Free-tier limits.** Personal use is far below them (Pages Functions: about 100k
+- **Free-tier limits.** Personal use is far below them (Workers: about 100k
   requests/day; KV: 100k reads and 1k writes/day).
 - **Local development is unchanged.** `npm run dev` uses `.env.local`. Leave `APP_PASSWORD`
   unset locally to skip the sign-in. To test the Cloudflare runtime itself:
