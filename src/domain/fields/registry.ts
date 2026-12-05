@@ -257,7 +257,7 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
   {
     key: 'trade_status',
     label: 'Trade status',
-    description: 'Whether the trade was taken or missed. Blank means taken.',
+    description: 'Whether the trade was taken, missed or backtested. Blank means taken.',
     required: false,
     valueKind: 'string',
     group: 'meta',
@@ -265,6 +265,7 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
     vocabulary: {
       taken: ['taken', 'executed', 'traded', 'live', 'yes', 'taken trade', 'entered'],
       missed: ['missed', 'missed trade', 'not taken', 'skipped', 'no', 'did not take', "didn't take"],
+      backtest: ['backtest', 'backtested', 'back test', 'back-test', 'tested', 'test', 'observed', 'observation', 'paper', 'paper trade', 'simulated', 'sim', 'study'],
     },
     example: 'taken',
   },
@@ -277,6 +278,16 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
     group: 'meta',
     aliases: ['Missed Reason', 'Reason Missed', 'Why Missed', 'Missed Because', 'Reason'],
     example: 'Hesitation',
+  },
+  {
+    key: 'trade_source',
+    label: 'Source / project',
+    description: 'Where a backtested or observed trade came from, e.g. a weekly study or a mini-project.',
+    required: false,
+    valueKind: 'string',
+    group: 'meta',
+    aliases: ['Source', 'Project', 'Backtest Project', 'Study', 'Backtest Source', 'Sample'],
+    example: 'Mini-project',
   },
   {
     key: 'trade_notes',

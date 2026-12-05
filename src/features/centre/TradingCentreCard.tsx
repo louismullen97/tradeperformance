@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ROLE_LABEL, type Detection } from '../../domain/centre/detect';
-import { loadCentre } from '../../domain/centre/settings';
+import { loadCentre, setExcluded } from '../../domain/centre/settings';
 import { detectCentre, syncCentre, type SyncOutcome } from '../../domain/centre/sync';
 import type { ImportServices } from '../import-wizard/useImportWizard';
 import { Icon, relativeTime, Spinner } from '../../ui/primitives';
@@ -13,6 +13,7 @@ function outcomeText(o: SyncOutcome | 'syncing' | undefined, d: Detection) {
   if (!o) return d.role === 'reviews' ? <span className="muted">ASR pages are written here</span> : <span className="muted">{d.dataset.recordCount ?? '—'} records</span>;
   if (o.status === 'synced') return <span className="num-gain"><Icon name="check" size={12} /> {o.result.imported} {o.result.imported === 1 ? 'record' : 'records'} synced{o.result.skippedInvalid ? ` · ${o.result.skippedInvalid} skipped` : ''}</span>;
   if (o.status === 'linked') return <span className="num-gain"><Icon name="check" size={12} /> Linked for ASR pages</span>;
+  if (o.status === 'off') return <span className="muted">Switched off — not synced</span>;
   if (o.status === 'needs_mapping') return <span className="text-warning"><Icon name="alert" size={12} /> {o.message}</span>;
   return <span className="num-loss"><Icon name="alert" size={12} /> {o.message}</span>;
 }
@@ -24,6 +25,21 @@ export function TradingCentreCard({ services, onOpenWizard }: { services: Import
   const [busy, setBusy] = useState<'detect' | 'sync' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastSync, setLastSync] = useState(() => loadCentre().lastSync);
+  const [excluded, setExcludedIds] = useState<string[]>(() => loadCentre().excluded ?? []);
+
+  /** Switch a trade journal on or off. Off removes its trades from Tradelens (Notion is untouched). */
+  const toggle = async (d: Detection) => {
+    const off = !excluded.includes(d.dataset.id);
+    if (off && !window.confirm(`Stop using “${d.dataset.name}” in Tradelens? Its trades are removed from your journal and stats, and syncs skip it until you switch it back on. Nothing changes in Notion.`)) return;
+    setExcluded(d.dataset.id, off);
+    setExcludedIds(loadCentre().excluded ?? []);
+    if (off) {
+      await services.removeTrades?.(d.dataset.id);
+      setOutcomes((prev) => ({ ...prev, [d.dataset.id]: { status: 'off' } }));
+    } else {
+      setOutcomes(({ [d.dataset.id]: _dropped, ...rest }) => rest);
+    }
+  };
 
   const detect = async () => {
     setBusy('detect');
@@ -47,6 +63,7 @@ export function TradingCentreCard({ services, onOpenWizard }: { services: Import
   };
 
   const recognised = (detections ?? []).filter((d) => d.role).sort((a, b) => ORDER.indexOf(a.role!) - ORDER.indexOf(b.role!));
+  const enabled = recognised.filter((d) => !excluded.includes(d.dataset.id));
   const other = (detections ?? []).filter((d) => !d.role);
   const synced = Object.values(outcomes).some((o) => o !== 'syncing');
 
@@ -72,8 +89,8 @@ export function TradingCentreCard({ services, onOpenWizard }: { services: Import
             <button className="btn btn--ghost" onClick={() => void detect()} disabled={busy !== null}>
               <Icon name="refresh" size={14} /> Re-scan
             </button>
-            <button className="btn btn--primary" onClick={() => void sync()} disabled={busy !== null || recognised.length === 0}>
-              {busy === 'sync' ? <><Spinner /> Syncing…</> : synced ? 'Sync again' : `Sync ${recognised.length} database${recognised.length === 1 ? '' : 's'}`}
+            <button className="btn btn--primary" onClick={() => void sync()} disabled={busy !== null || enabled.length === 0}>
+              {busy === 'sync' ? <><Spinner /> Syncing…</> : synced ? 'Sync again' : `Sync ${enabled.length} database${enabled.length === 1 ? '' : 's'}`}
             </button>
           </div>
         )}
@@ -88,13 +105,21 @@ export function TradingCentreCard({ services, onOpenWizard }: { services: Import
       {detections && (
         <ul className="centre-list">
           {recognised.map((d) => (
-            <li key={d.dataset.id} className="centre-row">
+            <li key={d.dataset.id} className={`centre-row ${excluded.includes(d.dataset.id) ? 'is-off' : ''}`}>
               <span className="centre-row__icon" aria-hidden="true">{ROLE_ICON[d.role!]}</span>
               <span className="centre-row__main">
                 <span className="strong">{d.dataset.name}</span>
                 <span className="centre-row__role">Detected as {d.role === 'daily' ? 'Daily ASR' : ROLE_LABEL[d.role!].toLowerCase()}</span>
               </span>
-              <span className="centre-row__status small">{outcomeText(outcomes[d.dataset.id], d)}</span>
+              <span className="centre-row__status small">
+                {excluded.includes(d.dataset.id) ? outcomeText({ status: 'off' }, d) : outcomeText(outcomes[d.dataset.id], d)}
+              </span>
+              {d.role === 'trades' && (
+                <label className="switch small" title={excluded.includes(d.dataset.id) ? 'Switched off — click to use this journal again' : 'Used in Tradelens — click to switch off'}>
+                  <input type="checkbox" checked={!excluded.includes(d.dataset.id)} onChange={() => void toggle(d)} disabled={busy !== null} />
+                  <span>{excluded.includes(d.dataset.id) ? 'Off' : 'On'}</span>
+                </label>
+              )}
             </li>
           ))}
           {other.map((d) => (

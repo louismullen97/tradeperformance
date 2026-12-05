@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Icon, type IconName } from '../ui/primitives';
 
-export type View = 'overview' | 'journal' | 'performance' | 'review' | 'psychology' | 'missed' | 'imports';
+export type View = 'overview' | 'journal' | 'performance' | 'strategy' | 'review' | 'psychology' | 'missed' | 'imports';
 
 const NAV: { section: string; items: { label: string; icon: IconName; view?: View }[] }[] = [
   {
@@ -10,6 +10,7 @@ const NAV: { section: string; items: { label: string; icon: IconName; view?: Vie
       { label: 'Dashboard', icon: 'grid', view: 'overview' },
       { label: 'Journal', icon: 'book', view: 'journal' },
       { label: 'Performance', icon: 'chart', view: 'performance' },
+      { label: 'Strategy', icon: 'sparkle', view: 'strategy' },
       { label: 'Review Centre', icon: 'refresh', view: 'review' },
     ],
   },
@@ -33,6 +34,7 @@ const CRUMBS: Record<View, string[]> = {
   overview: ['Dashboard'],
   journal: ['Trading', 'Journal'],
   performance: ['Trading', 'Performance'],
+  strategy: ['Trading', 'Strategy'],
   review: ['Trading', 'Review Centre'],
   psychology: ['Behaviour', 'Psychology'],
   missed: ['Behaviour', 'Missed trades'],

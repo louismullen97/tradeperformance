@@ -1,4 +1,4 @@
-import { isMissed } from '../trades/status';
+import { isBacktest, isTaken } from '../trades/status';
 import { outcomeOf, summarise } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
 import { MIN_TAG_SAMPLE } from './analytics';
@@ -33,8 +33,8 @@ export function psychologyBreakdown(trades: StandardTrade[], key = 'psychology_t
   const tags = new Set(trades.flatMap((t) => tagsOf(t, key)));
   const rows: PsychologyRow[] = [];
   for (const tag of tags) {
-    const all = trades.filter((t) => tagsOf(t, key).includes(tag));
-    const taken = all.filter((t) => !isMissed(t));
+    const all = trades.filter((t) => !isBacktest(t) && tagsOf(t, key).includes(tag));
+    const taken = all.filter((t) => isTaken(t));
     const missed = all.length - taken.length;
     const s = summarise(taken);
     rows.push({

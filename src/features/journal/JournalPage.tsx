@@ -3,6 +3,7 @@ import { TRADE_FIELDS } from '../../domain/fields/registry';
 import { tagGroup, tagGroups, tagsOf, toneOf } from '../../domain/tags/tags';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { takenOnly } from '../../domain/trades/status';
+import { setExcluded } from '../../domain/centre/settings';
 import { amountOf, outcomeOf, summarise, type Outcome } from '../../domain/trades/summary';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import { FilterSelect } from '../../ui/FilterSelect';
@@ -118,7 +119,8 @@ export function JournalPage({ trades: repo }: { trades: TradeRepository }) {
   const filtered = Object.values(filters).some(Boolean);
 
   const removeDataset = async (datasetId: string, name: string, count: number) => {
-    if (!window.confirm(`Remove ${count} trades imported from “${name}”? Your Notion data isn't affected — you can re-import any time.`)) return;
+    if (!window.confirm(`Remove ${count} trades imported from “${name}”? Trading Centre syncs will skip it until you switch it back on. Your Notion data isn't affected.`)) return;
+    setExcluded(datasetId, true);
     await repo.removeDataset(datasetId);
     setFilters(NO_FILTERS);
     reload();

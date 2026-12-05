@@ -11,7 +11,7 @@ import { syncPlanItem, syncTradeRating } from '../../sources/http/reviewPublishe
 import { planKey, type DailyRepository, type DailyReview, type PlanItem, type PlanRepository } from '../../domain/review/daily';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
-import { isMissed } from '../../domain/trades/status';
+import { isMissed, isTaken } from '../../domain/trades/status';
 import type { StandardTrade } from '../../domain/trades/types';
 import { LineChart, type LineSeries } from '../../ui/charts/LineChart';
 import { ChartExport } from '../../ui/ChartExport';
@@ -186,8 +186,8 @@ function PeriodReview({
   const prevRange = anchor ? periodRange(period, shiftPeriod(period, anchor, -1)) : null;
   const inRange = (t: StandardTrade, r: { start: string; end: string }) => t.trade_date >= r.start && t.trade_date <= r.end;
 
-  const taken = useMemo(() => (all && range ? all.filter((t) => !isMissed(t) && inRange(t, range)) : []), [all, range?.start]); // eslint-disable-line react-hooks/exhaustive-deps
-  const prevTaken = useMemo(() => (all && prevRange ? all.filter((t) => !isMissed(t) && inRange(t, prevRange)) : []), [all, prevRange?.start]); // eslint-disable-line react-hooks/exhaustive-deps
+  const taken = useMemo(() => (all && range ? all.filter((t) => isTaken(t) && inRange(t, range)) : []), [all, range?.start]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prevTaken = useMemo(() => (all && prevRange ? all.filter((t) => isTaken(t) && inRange(t, prevRange)) : []), [all, prevRange?.start]); // eslint-disable-line react-hooks/exhaustive-deps
   const missed = useMemo(() => (all && range ? all.filter((t) => isMissed(t) && inRange(t, range)) : []), [all, range?.start]); // eslint-disable-line react-hooks/exhaustive-deps
   const perf = useMemo(() => performance(taken), [taken]);
   const prev = useMemo(() => performance(prevTaken), [prevTaken]);
@@ -205,7 +205,7 @@ function PeriodReview({
   const today = todayIso();
   const rows = useMemo(() => (range ? dayRows(range, taken, reviews, flow) : []), [range?.start, taken, reviews, flow]); // eslint-disable-line react-hooks/exhaustive-deps
   const panels = useMemo(
-    () => (range && period !== 'week' ? subPanels(period, range, all?.filter((t) => !isMissed(t)) ?? [], reviews, flow, today) : []),
+    () => (range && period !== 'week' ? subPanels(period, range, all?.filter((t) => isTaken(t)) ?? [], reviews, flow, today) : []),
     [range?.start, all, reviews, flow, period], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
@@ -218,7 +218,7 @@ function PeriodReview({
   const planItems = plans.get(key);
   const focusEntries = activeFocusAreas(plans.entries());
   const focusedSources = new Set(plans.entries().filter((e) => e.item.source).map((e) => e.item.source!));
-  const allTaken = all.filter((t) => !isMissed(t));
+  const allTaken = all.filter((t) => isTaken(t));
   const addFocus = (c: FocusCandidate) => {
     if (focusEntries.length >= MAX_ACTIVE_FOCUS && !window.confirm(`You already have ${focusEntries.length} active focus areas. We suggest no more than ${MAX_ACTIVE_FOCUS} at a time — add another anyway?`)) return;
     const monthKey = planKey('month', periodRange('month', today).start);

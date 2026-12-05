@@ -1,6 +1,6 @@
 import { periodRange } from '../analytics/review';
 import { getDimension } from '../analytics/dimensions';
-import { isMissed } from '../trades/status';
+import { isMissed, isTaken } from '../trades/status';
 import { summarise } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
 import { MIN_TAG_SAMPLE } from '../analytics/analytics';
@@ -49,7 +49,7 @@ const round = (n: number, dp = 2) => Math.round(n * 10 ** dp) / 10 ** dp;
 const monthFmt = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export function monthWidget(trades: StandardTrade[], ym: string): MonthWidget {
-  const taken = trades.filter((t) => !isMissed(t) && t.trade_date.startsWith(ym));
+  const taken = trades.filter((t) => isTaken(t) && t.trade_date.startsWith(ym));
   const s = summarise(taken);
   return {
     kind: 'month',
@@ -64,7 +64,7 @@ export function monthWidget(trades: StandardTrade[], ym: string): MonthWidget {
 }
 
 export function equityWidget(trades: StandardTrade[], opts: { metric: 'r' | 'pct'; from?: string; label: string }): EquityWidget {
-  const taken = trades.filter((t) => !isMissed(t) && (!opts.from || t.trade_date >= opts.from));
+  const taken = trades.filter((t) => isTaken(t) && (!opts.from || t.trade_date >= opts.from));
   const byDay = new Map<string, number>();
   for (const t of taken) byDay.set(t.trade_date, (byDay.get(t.trade_date) ?? 0) + (opts.metric === 'r' ? t.result_r : t.profit_loss_percentage));
   let running = 0;

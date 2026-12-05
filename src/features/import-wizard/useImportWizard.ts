@@ -14,6 +14,8 @@ export interface ImportServices {
   mappings: MappingConfigRepository;
   /** What can be imported (trade journal, flow log, …). The first is the default. */
   targets: ImportTarget[];
+  /** Drop every trade imported from a database (when it's switched off). */
+  removeTrades?: (datasetId: string) => Promise<number>;
 }
 
 export type WizardStep = 'select' | 'map' | 'validate' | 'done';

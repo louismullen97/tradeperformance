@@ -17,6 +17,7 @@ import type { TradeRepository } from '../domain/trades/repository';
 import { FlowZonePage } from '../features/psychology/FlowZonePage';
 import { TagsPerformance } from '../features/performance/TagsPerformance';
 import { EdgePage } from '../features/performance/EdgePage';
+import { StrategyPage } from '../features/strategy/StrategyPage';
 import { AppShell, type View } from './AppShell';
 import { ModeBanner } from './ModeBanner';
 
@@ -27,9 +28,19 @@ interface Route {
   /** Daily review date (#/review/day/2026-11-24). */
   date?: string;
   psych: 'overview' | 'flow';
+  /** Strategy page setup key (#/strategy/3%20touch). */
+  setup?: string;
 }
 
-const VIEWS: View[] = ['overview', 'journal', 'performance', 'review', 'psychology', 'missed', 'imports'];
+const VIEWS: View[] = ['overview', 'journal', 'performance', 'strategy', 'review', 'psychology', 'missed', 'imports'];
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
 
 function routeFromHash(fallback: View): Route {
   const [head, sub, extra] = location.hash.replace(/^#\/?/, '').split('/');
@@ -40,6 +51,7 @@ function routeFromHash(fallback: View): Route {
     psych: sub === 'flow' ? 'flow' : 'overview',
     period: sub === 'day' || sub === 'week' || sub === 'quarter' ? sub : 'month',
     date: sub === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(extra ?? '') ? extra : undefined,
+    setup: view === 'strategy' && sub ? safeDecode(sub) : undefined,
   };
 }
 
@@ -78,7 +90,7 @@ export function App({
     return () => window.removeEventListener('hashchange', onHash);
   }, [fallback]);
 
-  const { view, sub, period, psych, date } = route;
+  const { view, sub, period, psych, date, setup } = route;
   const crumb =
     view === 'performance' && sub !== 'overview' ? SUB_LABEL[sub] : view === 'review' ? SUB_LABEL[period] : view === 'psychology' && psych === 'flow' ? SUB_LABEL.flow : undefined;
   return (
@@ -98,6 +110,7 @@ export function App({
       {view === 'performance' && (sub === 'setup' || sub === 'timeframe') && <DimensionPerformance key={sub} trades={trades} sub={sub} />}
       {view === 'performance' && sub === 'tags' && <TagsPerformance trades={trades} />}
       {view === 'performance' && sub === 'edge' && <EdgePage trades={trades} />}
+      {view === 'strategy' && <StrategyPage trades={trades} setup={setup} plans={plans} />}
       {view === 'review' && (
         <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion' }} />
       )}

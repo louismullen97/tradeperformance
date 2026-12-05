@@ -7,8 +7,9 @@ import type { MappingConfigRepository } from '../../domain/mapping/repository';
  * saved; the server then reads the journal from Notion itself.
  */
 export async function pushEmbedConfig(mappings: MappingConfigRepository): Promise<void> {
-  const centreTrades = loadCentre().roles.trades;
-  const ids = (await mappings.listDatasetIds('notion')).filter((id) => !centreTrades?.length || centreTrades.includes(id));
+  const { roles, excluded = [] } = loadCentre();
+  const centreTrades = roles.trades;
+  const ids = (await mappings.listDatasetIds('notion')).filter((id) => !excluded.includes(id) && (!centreTrades?.length || centreTrades.includes(id)));
   const sources = [];
   for (const id of ids) {
     const config = await mappings.find('notion', id);

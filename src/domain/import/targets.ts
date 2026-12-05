@@ -4,6 +4,7 @@ import { DAILY_FIELDS, PLAN_FIELDS, periodOfKind, planKey, type DailyRepository,
 import { periodRange } from '../analytics/review';
 import { PLAYBOOK_FIELDS, type PlaybookEntry, type PlaybookRepository } from '../centre/playbook';
 import { TRADE_FIELDS } from '../fields/registry';
+import { isExcluded, setExcluded } from '../centre/settings';
 import type { MappingConfig } from '../mapping/types';
 import type { SourceDataset } from '../source/types';
 import type { TradeRepository } from '../trades/repository';
@@ -65,6 +66,8 @@ export function createTradeTarget(repo: TradeRepository): ImportTarget {
     destination: { label: 'View journal', href: '#/journal' },
     async commit(report, decisions, dataset, config) {
       const batch = buildImportBatch(report, decisions, dataset, config, TRADE_FIELDS);
+      // Importing a database by hand switches it back on if it had been turned off.
+      if (isExcluded(dataset.id)) setExcluded(dataset.id, false);
       await repo.upsertMany(batch.trades);
       return {
         id: batch.id,

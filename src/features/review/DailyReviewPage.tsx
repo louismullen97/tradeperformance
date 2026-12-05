@@ -4,7 +4,7 @@ import { dayRows } from '../../domain/review/centre';
 import { DAILY_TAGS, emptyDaily, hasContent, type DailyRepository, type DailyReview } from '../../domain/review/daily';
 import type { SourceDataset } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
-import { isMissed } from '../../domain/trades/status';
+import { isBacktest, isMissed, isTaken } from '../../domain/trades/status';
 import { tagsOf } from '../../domain/tags/tags';
 import { summarise } from '../../domain/trades/summary';
 import type { StandardTrade } from '../../domain/trades/types';
@@ -166,15 +166,15 @@ export function DailyReviewPage({
       .catch(() => setDatasets([]));
   }, [publishing, toNotion, datasets, target]);
 
-  const dayTrades = useMemo(() => (trades ?? []).filter((t) => t.trade_date === date), [trades, date]);
-  const taken = dayTrades.filter((t) => !isMissed(t));
+  const dayTrades = useMemo(() => (trades ?? []).filter((t) => t.trade_date === date && !isBacktest(t)), [trades, date]);
+  const taken = dayTrades.filter((t) => isTaken(t));
   const missed = dayTrades.filter(isMissed);
   const stats = summarise(taken);
   const checkins = useMemo(() => flow.filter((e) => e.date === date).sort((a, b) => (a.timeOfDay ?? '').localeCompare(b.timeOfDay ?? '')), [flow, date]);
   const flowAvg = dailyFlow(checkins).get(date)?.avg ?? null;
   const week = periodRange('week', date);
   const weekRows = useMemo(
-    () => dayRows(week, (trades ?? []).filter((t) => !isMissed(t)), reviews.map((r) => (r.date === entry.date ? entry : r)), flow),
+    () => dayRows(week, (trades ?? []).filter((t) => isTaken(t)), reviews.map((r) => (r.date === entry.date ? entry : r)), flow),
     [week.start, trades, reviews, entry, flow], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const usedTags = (key: 'wins' | 'mistakes' | 'emotions') => [...new Set([...DAILY_TAGS[key], ...reviews.flatMap((r) => r[key])])];

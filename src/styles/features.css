@@ -2666,3 +2666,167 @@ button.highlight:hover {
 .profile__item {
   box-shadow: inset -1px -1px 0 var(--divider);
 }
+
+/* ── Strategy ─────────────────────────────────────────────────────────── */
+.strategy-hint {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+.strategy-total td {
+  background: var(--surface-subtle);
+}
+.strategy-rules,
+.strategy-leaks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.strategy-rule {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  border-left: 3px solid var(--gain);
+}
+.strategy-rule--loss {
+  border-left-color: var(--loss);
+}
+.strategy-rule__text {
+  font-weight: var(--weight-medium);
+  color: var(--text-1);
+}
+.strategy-leaks li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.strategy-leaks__tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.share-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.share-bars__row {
+  display: grid;
+  grid-template-columns: 52px 1fr 36px;
+  align-items: center;
+  gap: 6px;
+}
+.share-bars__label {
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+.share-bars__track {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+.share-bars__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.share-bars__fill--gain {
+  background: var(--gain);
+}
+.share-bars__fill--loss {
+  background: var(--loss);
+}
+.table tr.is-low-sample td {
+  color: var(--text-3);
+}
+.trend-bar-cell {
+  width: 30%;
+  min-width: 80px;
+}
+.trend-bar {
+  display: block;
+  height: 8px;
+  min-width: 2px;
+  border-radius: var(--radius-full);
+}
+.trend-bar--gain {
+  background: var(--gain);
+}
+.trend-bar--loss {
+  background: var(--loss);
+}
+@media (max-width: 640px) {
+  .strategy-leaks li {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Trading Centre: switch a trade journal on/off */
+.centre-row:has(.switch) {
+  grid-template-columns: 28px minmax(0, 1fr) auto auto;
+}
+.centre-row.is-off .centre-row__main {
+  opacity: 0.6;
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--text-2);
+}
+.switch input {
+  appearance: none;
+  position: relative;
+  width: 30px;
+  height: 18px;
+  margin: 0;
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--divider);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease);
+}
+.switch input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--duration-fast) var(--ease);
+}
+.switch input:checked {
+  background: var(--gain);
+}
+.switch input:checked::after {
+  transform: translateX(12px);
+}
+.switch input:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .centre-row:has(.switch) {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+  }
+}

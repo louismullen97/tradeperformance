@@ -64,6 +64,7 @@ async function main() {
     connector,
     mappings,
     targets: [createTradeTarget(trades), createDailyTarget(daily), createFlowTarget(flow), createPlanTarget(plans), createPlaybookTarget(playbook)],
+    removeTrades: (id) => trades.removeDataset(id),
   };
 
   const hasTrades = (await trades.count()) > 0;

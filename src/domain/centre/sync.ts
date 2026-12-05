@@ -5,9 +5,9 @@ import { evaluateMapping } from '../mapping/evaluate';
 import type { DataSourceConnector, SourceDataset, SourceSchema } from '../source/types';
 import { validateRecords } from '../validation/validate';
 import { detectRoles, type CentreRole, type Detection } from './detect';
-import { saveCentre, type CentreSettings } from './settings';
+import { loadCentre, saveCentre, type CentreSettings } from './settings';
 
-export type SyncOutcome = { status: 'synced'; result: ImportResult } | { status: 'linked' } | { status: 'needs_mapping'; message: string } | { status: 'error'; message: string };
+export type SyncOutcome = { status: 'synced'; result: ImportResult } | { status: 'linked' } | { status: 'off' } | { status: 'needs_mapping'; message: string } | { status: 'error'; message: string };
 
 /** Read every shared database's schema and work out its role. */
 export async function detectCentre(connector: DataSourceConnector, targets: ImportTarget[]): Promise<Detection[]> {
@@ -29,8 +29,14 @@ export async function syncCentre(
 ): Promise<Record<string, SyncOutcome>> {
   const out: Record<string, SyncOutcome> = {};
   const roles: CentreSettings['roles'] = {};
+  const excluded = new Set(loadCentre().excluded ?? []);
   for (const d of detections) {
     if (!d.role) continue;
+    if (excluded.has(d.dataset.id)) {
+      out[d.dataset.id] = { status: 'off' };
+      onProgress?.(d.dataset.id, out[d.dataset.id]);
+      continue;
+    }
     roles[d.role] = [...(roles[d.role] ?? []), d.dataset.id];
     if (d.role === 'reviews') {
       out[d.dataset.id] = { status: 'linked' };
@@ -57,6 +63,6 @@ export async function syncCentre(
     }
     onProgress?.(d.dataset.id, out[d.dataset.id]);
   }
-  saveCentre({ roles: roles as Partial<Record<CentreRole, string[]>>, lastSync: new Date().toISOString() });
+  saveCentre({ ...loadCentre(), roles: roles as Partial<Record<CentreRole, string[]>>, lastSync: new Date().toISOString() });
   return out;
 }
