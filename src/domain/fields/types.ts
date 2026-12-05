@@ -24,5 +24,7 @@ export interface FieldDefinition {
   plausibleRange?: { min?: number; max?: number; exclusiveMin?: boolean };
   /** Value normalisation applied after coercion. */
   normalise?: 'instrument';
+  /** Value used when a required field is blank, so the row still imports instead of being skipped. */
+  whenEmpty?: string;
   example: string;
 }

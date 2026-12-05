@@ -117,6 +117,13 @@ describe('journal with Result (%) and PnL (amount)', () => {
     expect(report.issueCounts.out_of_range).toBe(3);
   });
 
+  it('imports a trade with no setup as Unassigned instead of skipping it', () => {
+    const { setup: _blank, ...values } = rec('d', 'EUR USD', 0.005, 500, 2).values;
+    const report = validateRecords([{ id: 'd', values }], properties, config, TRADE_FIELDS);
+    expect(report.counts).toMatchObject({ attention: 1, excluded: 0 });
+    expect(report.records[0].values.setup).toBe('Unassigned');
+  });
+
   it('normalises instrument codes', () => {
     expect(['GBP AUD', 'gbp/aud', 'GBP-AUD', 'GBPAUD'].map(normaliseInstrument)).toEqual(Array(4).fill('GBPAUD'));
     expect(normaliseInstrument('S&P500')).toBe('S&P500');

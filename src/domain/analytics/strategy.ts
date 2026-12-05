@@ -33,6 +33,9 @@ export interface SetupInfo {
   total: number;
 }
 
+/** Trades imported without a setup are kept in stats but get no strategy tab. */
+const UNASSIGNED = setupKey('Unassigned');
+
 const hasCaps = (s: string) => /[A-Z]/.test(s);
 
 /** Every setup with at least one trade, most-recorded first. Blank setups are skipped. */
@@ -42,7 +45,7 @@ export function strategySetups(trades: StandardTrade[]): SetupInfo[] {
     const name = (t.setup ?? '').trim();
     if (!name) continue;
     const key = setupKey(name);
-    if (!key) continue;
+    if (!key || key === UNASSIGNED) continue;
     const entry = byKey.get(key) ?? { spellings: new Map(), counts: { taken: 0, missed: 0, backtest: 0 } };
     entry.spellings.set(name, (entry.spellings.get(name) ?? 0) + 1);
     entry.counts[tradeStatus(t)]++;

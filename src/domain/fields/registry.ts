@@ -36,6 +36,7 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
     valueKind: 'string',
     group: 'core',
     aliases: ['Setup', 'Setup Type', 'Strategy', 'Trade Setup', 'Model', 'Playbook', 'Pattern'],
+    whenEmpty: 'Unassigned',
     example: 'London breakout',
   },
   {
@@ -306,7 +307,7 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
     required: false,
     valueKind: 'string',
     group: 'meta',
-    aliases: ['Account', 'Broker', 'Account Name', 'Prop Firm', 'Funded Account'],
+    aliases: ['Account', 'Account Type', 'Broker', 'Account Name', 'Prop Firm', 'Funded Account'],
     example: 'FTMO 100k',
   },
   {

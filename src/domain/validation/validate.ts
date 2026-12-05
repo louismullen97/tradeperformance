@@ -135,7 +135,10 @@ export function validateRecords(
           }
         }
       } else if (result.status === 'empty') {
-        if (field.required) {
+        if (field.required && field.whenEmpty !== undefined) {
+          cell.value = field.whenEmpty;
+          issues.push({ code: 'missing_required', severity: 'warning', fieldKey: field.key, message: `${field.label} is empty — imported as “${field.whenEmpty}”.` });
+        } else if (field.required) {
           cell.issue = 'missing_required';
           issues.push({
             code: 'missing_required',
