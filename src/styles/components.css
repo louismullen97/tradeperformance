@@ -910,6 +910,10 @@ th.num .sort-btn {
   font-size: var(--text-sm);
   color: var(--text-2);
 }
+.mode-banner--test {
+  background: var(--warning-soft);
+  color: var(--text-1);
+}
 .mode-banner--error {
   background: var(--danger-soft);
   box-shadow: none;

@@ -20,6 +20,7 @@ import { EdgePage } from '../features/performance/EdgePage';
 import { StrategyPage } from '../features/strategy/StrategyPage';
 import { AppShell, type View } from './AppShell';
 import { ModeBanner } from './ModeBanner';
+import { TestSiteBanner } from './TestSiteBanner';
 
 interface Route {
   view: View;
@@ -103,6 +104,7 @@ export function App({
         subtitle: demo ? 'Demo data' : 'Live',
       }}
     >
+      <TestSiteBanner />
       {view === 'imports' && demo && <ModeBanner status={status} />}
       {view === 'overview' && <OverviewPage trades={trades} goals={goals} plans={plans} />}
       {view === 'journal' && <JournalPage trades={trades} />}
