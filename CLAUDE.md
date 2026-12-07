@@ -22,3 +22,11 @@ See STAGING.md.
 ## Checks before pushing
 
 `npx tsc -b --noEmit`, `npx vitest run`, `npm run build`, `npx wrangler deploy --dry-run`.
+
+## Coding style: Ponytail
+
+Use the `ponytail` skill (in `.claude/skills/`, full level) for every coding task: the smallest
+complete change, reuse what exists, a small test for risky logic, and end with one line on what
+was skipped. Also available: `/ponytail-review`, `/ponytail-audit`, `/ponytail-debt`.
+Copied from github.com/DietrichGebert/ponytail (ebd8654, MIT, see PONYTAIL-LICENSE); skills only,
+without its hooks.
