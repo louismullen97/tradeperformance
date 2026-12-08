@@ -135,3 +135,23 @@ describe('createAsrPage', () => {
     expect(posts).toBe(1);
   });
 });
+
+describe('buildAsr with Moments', () => {
+  const skip = (id: string, emotions: string[], outcome: string) => ({
+    id, loggedAt: '2026-11-04T09:00:00+00:00', type: 'Avoided' as const, title: null, pair: 'EURUSD', setup: '3 Touch', emotions, thoughts: null, actingOnIt: null,
+    profitableResponse: null, outcome, outcomeR: null, updates: null, source: { kind: 'notion' as const, datasetId: 'd', datasetName: 'Daily Log', recordId: id },
+  });
+  it('adds You vs old you (counting only good skips) and skips by emotion', () => {
+    const d = buildAsr({ period: 'month', range, taken, prevTaken, missed, images: ['oldyou'], moments: [skip('1', ['News risk'], 'Good skip'), skip('2', ['News risk'], 'Good skip'), skip('3', ['Hesitant'], 'Missed')] });
+    const text = JSON.stringify(d.blocks);
+    expect(text).toContain('You avoided 2 trades you should have avoided. Old you took them.');
+    expect(d.blocks.some((b) => b.type === 'image' && b.image === 'oldyou')).toBe(true);
+    expect(text).toContain('Your skips by emotion');
+    expect(text).toContain('News risk');
+  });
+  it('leaves both out when nothing was settled', () => {
+    const text = JSON.stringify(buildAsr({ period: 'week', range, taken, prevTaken, missed, moments: [skip('1', ['Calm'], null as unknown as string)] }).blocks);
+    expect(text).not.toContain('old you');
+    expect(text).not.toContain('by emotion');
+  });
+});

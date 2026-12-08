@@ -33,7 +33,7 @@ import { DecisionsPanel } from '../moments/DecisionsPanel';
 import { EmotionInsights } from '../moments/EmotionInsights';
 import { OldYouPanel } from '../moments/OldYouPanel';
 import type { MomentServices } from '../moments/saveMoment';
-import { decisionSummary, momentDay, settleable, type Moment } from '../../domain/moments/moments';
+import { decisionSummary, momentDay, oldYouLine, settleable, type Moment } from '../../domain/moments/moments';
 import { activeFocusAreas, MAX_ACTIVE_FOCUS } from '../../domain/review/focus';
 
 export interface ReviewPublishing {
@@ -187,6 +187,7 @@ function PeriodReview({
   const [flow, setFlow] = useState<FlowEntry[]>([]);
   const [asrOpen, setAsrOpen] = useState(false);
   const equityRef = useRef<HTMLDivElement>(null);
+  const oldYouRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => void flowRepo?.list().then(setFlow), [flowRepo]);
 
@@ -352,6 +353,9 @@ function PeriodReview({
           },
         ]
       : []),
+    ...(periodMoments.some((m) => m.outcome === 'Good skip')
+      ? [{ key: 'oldyou', label: 'You vs old you', ref: oldYouRef, title: `You vs old you · ${range.label}`, subtitle: oldYouLine(periodMoments.filter((m) => m.outcome === 'Good skip').length) }]
+      : []),
   ];
 
   const focusPanel = (focusEntries.length > 0 || period === 'month') && <FocusAreas entries={focusEntries} trades={allTaken} today={today} onClose={closeFocus} />;
@@ -421,7 +425,7 @@ function PeriodReview({
       <DecisionsPanel key={key} services={moments.services} start={range.start} end={range.end} onOpen={moments.open} onChange={mergeMoments} />
     ),
     oldyou: (
-      <OldYouPanel dayR={new Map([...dailyStats(taken).values()].map((d) => [d.date, d.netR]))} moments={momentList} start={range.start} end={range.end} label={range.label} />
+      <OldYouPanel dayR={new Map([...dailyStats(taken).values()].map((d) => [d.date, d.netR]))} moments={momentList} start={range.start} end={range.end} label={range.label} chartRef={oldYouRef} />
     ),
     emotions: period !== 'week' && <EmotionInsights moments={periodMoments} title={`Your skips by emotion this ${noun}`} />,
     gaps: (
@@ -604,6 +608,7 @@ function PeriodReview({
             missed,
             flow,
             images,
+            moments: periodMoments,
             daily: reviews,
             plan: planItems,
             nextPlan: nextItems,

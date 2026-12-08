@@ -197,7 +197,7 @@ export function AsrDialog({
             <legend className="label">Include</legend>
             <ul className="dialog__checks">
               <li>
-                <Icon name="check" size={12} /> Scorecard vs last period, setups, best & worst trades, behaviour tags, flow and missed trades
+                <Icon name="check" size={12} /> Scorecard vs last period, setups, best & worst trades, behaviour tags, flow, missed trades, and your settled skips (old you and emotions)
               </li>
               <li>
                 <Icon name="check" size={12} /> Reflection questions, with any answers you wrote here, and an action list

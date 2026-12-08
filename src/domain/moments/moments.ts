@@ -223,6 +223,23 @@ export function emotionInsights(moments: Moment[]): EmotionRow[] {
     .sort((a, b) => b.goodSkips + b.missed - (a.goodSkips + a.missed) || a.emotion.localeCompare(b.emotion));
 }
 
+export const EMOTION_VERDICT: Record<EmotionVerdict, { label: string; tone: 'positive' | 'negative' | 'info' | '' }> = {
+  protecting: { label: 'Protecting you', tone: 'positive' },
+  holding_back: { label: 'Holding you back', tone: 'negative' },
+  mixed: { label: 'Mixed', tone: 'info' },
+  too_few: { label: `Needs ${MIN_EMOTION_SAMPLE}+ skips`, tone: '' },
+};
+
+/** The one sentence worth reading first: the feeling with the clearest verdict. */
+export function emotionHeadline(rows: EmotionRow[]): string | null {
+  const back = rows.filter((r) => r.verdict === 'holding_back').sort((a, b) => b.rLeft - a.rLeft || b.missed - a.missed)[0];
+  if (back)
+    return `When you felt ${back.emotion.toLowerCase()}, ${back.missed} of ${back.goodSkips + back.missed} skips would have worked${back.rLeft ? `: about ${back.rLeft}R left on the table` : ''}. Skipping on that feeling is costing you.`;
+  const good = rows.filter((r) => r.verdict === 'protecting').sort((a, b) => b.goodSkips - a.goodSkips)[0];
+  if (good) return `When you felt ${good.emotion.toLowerCase()}, ${good.goodSkips} of ${good.goodSkips + good.missed} skips were right. Trust that instinct.`;
+  return null;
+}
+
 // ── "Old you": the version of you that took the setups you rightly skipped ──
 
 export interface OldYouPoint {
@@ -254,3 +271,7 @@ export function oldYouEquity(dayR: Map<string, number>, moments: Moment[], start
   });
   return { points, skips, kept: r2(you - old) };
 }
+
+/** The point of the chart in one line: trades rightly avoided, not R. */
+export const oldYouLine = (skips: number) =>
+  `You avoided ${skips} trade${skips === 1 ? '' : 's'} you should have avoided. Old you took ${skips === 1 ? 'it' : 'them'}.`;

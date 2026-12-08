@@ -1,3 +1,4 @@
+import { decisionSummary, emotionHeadline, emotionInsights, EMOTION_VERDICT, oldYouLine, type Moment } from '../moments/moments';
 import { breakdown, performance, type PerformanceStats } from '../analytics/analytics';
 import { getDimension } from '../analytics/dimensions';
 import { tagSummary } from '../tags/tags';
@@ -69,6 +70,7 @@ export interface CreateAsrRequest {
 export const ASR_IMAGES = [
   { key: 'equity', label: 'Equity curve' },
   { key: 'missed', label: 'Real vs missed equity' },
+  { key: 'oldyou', label: 'You vs old you' },
 ] as const;
 export type AsrImageKey = (typeof ASR_IMAGES)[number]['key'];
 
@@ -94,6 +96,8 @@ export interface AsrInput {
   today?: string;
   /** Answers to the reflection questions, written in Tradelens (question → answer). */
   reflection?: Record<string, string>;
+  /** Moments logged in the period: settled skips feed "You vs old you" and the emotion breakdown. */
+  moments?: Moment[];
 }
 
 const PERIOD_NAME: Record<ReviewPeriod, AsrProperties['period']> = { week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
@@ -357,6 +361,8 @@ export function buildAsr(input: AsrInput): AsrDocument {
     if (images.has('missed')) blocks.push({ type: 'image', image: 'missed', caption: `Real equity vs equity including missed trades · ${range.label}` });
   }
 
+  blocks.push(...momentBlocks(input.moments ?? [], images.has('oldyou'), range.label));
+
   // Setups
   const setups = breakdown(taken, getDimension('setup')).sort((a, b) => b.stats.netR - a.stats.netR);
   if (setups.length) {
@@ -479,4 +485,41 @@ export function buildAsr(input: AsrInput): AsrDocument {
     },
     blocks,
   };
+}
+
+/** "You vs old you" and skips by emotion, from the Moments settled in the period. */
+function momentBlocks(moments: Moment[], withChart: boolean, label: string): AsrBlock[] {
+  const blocks: AsrBlock[] = [];
+  const s = decisionSummary(moments);
+  if (s.settled) blocks.push({ type: 'heading', level: 2, text: s.goodSkips ? 'You vs old you' : 'Decisions' });
+  if (s.goodSkips) {
+    blocks.push({ type: 'callout', emoji: '🛡️', rich: [span(oldYouLine(s.goodSkips), { bold: true })] });
+    if (withChart) blocks.push({ type: 'image', image: 'oldyou', caption: `Your equity vs an old you who took the setups you rightly skipped · ${label}` });
+  }
+  if (s.settled) {
+    blocks.push({
+      type: 'bullets',
+      items: [
+        [span(`${s.goodSkips} good skip${s.goodSkips === 1 ? '' : 's'}`, { bold: true, color: 'green' }), span(' · '), span(`${s.missed} missed`, { bold: true, color: 'red' }), span(` · ${s.noTrigger} didn't trigger`, { color: 'gray' })],
+      ],
+    });
+  }
+  const rows = emotionInsights(moments);
+  if (rows.length) {
+    blocks.push({ type: 'heading', level: 2, text: 'Your skips by emotion' });
+    const top = emotionHeadline(rows);
+    if (top) blocks.push({ type: 'paragraph', rich: [span(top)] });
+    blocks.push({
+      type: 'bullets',
+      items: rows.map((r) => {
+        const v = EMOTION_VERDICT[r.verdict];
+        return [
+          span(r.emotion, { bold: true }),
+          span(` · ${r.goodSkips} good, ${r.missed} missed · `),
+          span(v.label, { color: v.tone === 'positive' ? 'green' : v.tone === 'negative' ? 'red' : 'gray' }),
+        ];
+      }),
+    });
+  }
+  return blocks;
 }
