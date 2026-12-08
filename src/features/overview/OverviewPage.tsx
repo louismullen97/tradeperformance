@@ -7,6 +7,8 @@ import type { GoalRepository } from '../../domain/goals/goals';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { takenOnly } from '../../domain/trades/status';
 import { GoalsPanel } from '../goals/GoalsPanel';
+import { AccountsPanel } from '../accounts/AccountsPanel';
+import type { AccountRepository } from '../../domain/accounts/accounts';
 import { amountOf, cumulativeR } from '../../domain/trades/summary';
 import type { StandardTrade } from '../../domain/trades/types';
 import { groupByLocalDate, type NewsEvent } from '../../domain/news/types';
@@ -28,7 +30,7 @@ function initialMonth(trades: StandardTrade[]): { year: number; month: number } 
   return { year: Number(target.slice(0, 4)), month: Number(target.slice(5, 7)) - 1 };
 }
 
-export function OverviewPage({ trades: repo, goals, plans }: { trades: TradeRepository; goals: GoalRepository; plans?: PlanRepository }) {
+export function OverviewPage({ trades: repo, goals, plans, accounts }: { trades: TradeRepository; goals: GoalRepository; plans?: PlanRepository; accounts?: AccountRepository }) {
   const [trades, setTrades] = useState<StandardTrade[] | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
   const [ym, setYm] = useState<{ year: number; month: number } | null>(null);
@@ -135,6 +137,8 @@ export function OverviewPage({ trades: repo, goals, plans }: { trades: TradeRepo
         news={news}
         onMetricChange={setMetric}
       />
+
+      {accounts && <AccountsPanel trades={trades} repo={accounts} today={todayIso()} />}
 
       <GoalsPanel trades={trades} repo={goals} today={todayIso()} />
 

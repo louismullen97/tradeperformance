@@ -15,6 +15,7 @@ import type { ConnectionStatus } from '../sources/http/httpConnector';
 import type { FlowRepository } from '../domain/flow/flow';
 import type { TradeRepository } from '../domain/trades/repository';
 import type { TradeSync } from '../domain/trades/writeback';
+import type { AccountRepository } from '../domain/accounts/accounts';
 import { FlowZonePage } from '../features/psychology/FlowZonePage';
 import { TagsPerformance } from '../features/performance/TagsPerformance';
 import { EdgePage } from '../features/performance/EdgePage';
@@ -69,6 +70,7 @@ const busy = () => document.querySelector('dialog[open]') !== null || ['INPUT', 
 
 export function App({
   services,
+  accounts,
   trades,
   tradeSync,
   flow,
@@ -79,6 +81,7 @@ export function App({
   hasTrades,
 }: {
   services: ImportServices;
+  accounts: AccountRepository;
   trades: TradeRepository;
   tradeSync: TradeSync;
   flow: FlowRepository;
@@ -137,7 +140,7 @@ export function App({
       )}
       <Fragment key={dataVersion}>
         {view === 'imports' && demo && <ModeBanner status={status} />}
-        {view === 'overview' && <OverviewPage trades={trades} goals={goals} plans={plans} />}
+        {view === 'overview' && <OverviewPage trades={trades} goals={goals} plans={plans} accounts={accounts} />}
         {view === 'journal' && <JournalPage trades={trades} quickLog={demo ? undefined : { sync: tradeSync, connector: services.connector }} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview trades={trades} />}
         {view === 'performance' && (sub === 'setup' || sub === 'timeframe') && <DimensionPerformance key={sub} trades={trades} sub={sub} />}

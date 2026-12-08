@@ -2869,3 +2869,21 @@ button.highlight:hover {
 .quick-log__input {
   padding: 0 var(--space-3);
 }
+/* Accounts */
+.account__limit {
+  display: grid;
+  gap: 4px;
+}
+.account__limit-label {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+.account__target span {
+  background: var(--gain);
+}
+.goal__bar.is-warning span {
+  background: var(--warning);
+}

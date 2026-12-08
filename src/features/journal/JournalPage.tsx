@@ -1,3 +1,4 @@
+import { getDimension } from '../../domain/analytics/dimensions';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeSync } from '../../domain/trades/writeback';
 import { QuickLogDialog } from './QuickLogDialog';
@@ -20,6 +21,9 @@ const TAG_SEP = '\u0001';
 
 const OUTCOME_LABEL: Record<Outcome, string> = { win: 'Win', loss: 'Loss', breakeven: 'BE' };
 const OUTCOME_TONE = { win: 'positive', loss: 'negative', breakeven: 'neutral' } as const;
+
+/** A trade can be on several accounts (copy trading); filter and list each one. */
+const accountsOf = getDimension('account').values;
 
 const optionalText = (t: StandardTrade, key: string) => {
   const v = t.optional[key];
@@ -92,7 +96,7 @@ export function JournalPage({ trades: repo, quickLog }: { trades: TradeRepositor
       pairs: uniq(all.map((t) => t.currency_pair)),
       setups: uniq(all.map((t) => t.setup)),
       managements: uniq(all.map((t) => optionalText(t, 'management_style'))),
-      accounts: uniq(all.map((t) => optionalText(t, 'account'))),
+      accounts: uniq(all.flatMap(accountsOf)),
       datasets: [...new Map(all.map((t) => [t.source.datasetId, t.source])).values()],
       tags: tagGroups(all).flatMap((g) => [...new Set(all.flatMap(g.values))].sort((a, b) => a.localeCompare(b)).map((tag) => ({ key: `${g.key}${TAG_SEP}${tag}`, label: `${g.label}: ${tag}` }))),
     };
@@ -106,7 +110,7 @@ export function JournalPage({ trades: repo, quickLog }: { trades: TradeRepositor
           (!f.pair || t.currency_pair === f.pair) &&
           (!f.setup || t.setup === f.setup) &&
           (!f.management || optionalText(t, 'management_style') === f.management) &&
-          (!f.account || optionalText(t, 'account') === f.account) &&
+          (!f.account || accountsOf(t).includes(f.account)) &&
           (!f.outcome || outcomeOf(t) === f.outcome) &&
           (!f.dataset || t.source.datasetId === f.dataset) &&
           (!f.tag || tagGroup(f.tag.split(TAG_SEP)[0]).values(t).includes(f.tag.split(TAG_SEP)[1])),

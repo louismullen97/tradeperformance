@@ -4,8 +4,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { LocalStorageFlowRepository } from './domain/flow/flow';
-import { createDailyTarget, createFlowTarget, createPlanTarget, createPlaybookTarget, createTradeTarget } from './domain/import/targets';
-import { LocalStoragePlaybookRepository, withPlaybook } from './domain/centre/playbook';
+import { createDailyTarget, createFlowTarget, createPlanTarget, createPlaybookTarget, createTradeTarget, createAccountTarget } from './domain/import/targets';
+import { LocalStoragePlaybookRepository, LocalStorageRows, withPlaybook } from './domain/centre/playbook';
+import type { AccountProfile } from './domain/accounts/accounts';
 import { removeForeignData } from './domain/centre/cleanup';
 import { autoSync } from './domain/centre/sync';
 import { NOTION_SYNCED } from './app/App';
@@ -64,12 +65,13 @@ async function main() {
   const daily = new LocalStorageDailyRepository();
   const plans = new LocalStoragePlanRepository();
   const playbook = new LocalStoragePlaybookRepository();
+  const accounts = new LocalStorageRows<AccountProfile>('tradelens.accounts.v1');
   const mappings = demo ? new LocalStorageMappingRepository() : withEmbedSync(new LocalStorageMappingRepository());
   if (!demo) void pushEmbedConfig(mappings);
   const services: ImportServices = {
     connector,
     mappings,
-    targets: [createTradeTarget(trades), createDailyTarget(daily), createFlowTarget(flow), createPlanTarget(plans), createPlaybookTarget(playbook)],
+    targets: [createTradeTarget(trades), createDailyTarget(daily), createFlowTarget(flow), createPlanTarget(plans), createPlaybookTarget(playbook), createAccountTarget(accounts)],
     removeTrades: (id) => trades.removeDataset(id),
   };
 
@@ -77,7 +79,7 @@ async function main() {
   if (!demo) {
     try {
       const live = await connector.listDatasets();
-      await removeForeignData({ trades, flow, daily, playbook }, live.map((d) => d.id), loadCentre().excluded ?? []);
+      await removeForeignData({ trades, flow, daily, playbook, accounts }, live.map((d) => d.id), loadCentre().excluded ?? []);
     } catch {
       /* Notion unreachable — keep everything rather than guess */
     }
@@ -90,7 +92,7 @@ async function main() {
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App services={services} trades={tradeRepo} tradeSync={tradeSync} flow={flow} daily={daily} plans={plans} status={status} demo={demo} hasTrades={hasTrades} />
+      <App accounts={accounts} services={services} trades={tradeRepo} tradeSync={tradeSync} flow={flow} daily={daily} plans={plans} status={status} demo={demo} hasTrades={hasTrades} />
     </StrictMode>,
   );
 

@@ -5,8 +5,8 @@ import { detectCentre, syncCentre, type SyncOutcome } from '../../domain/centre/
 import type { ImportServices } from '../import-wizard/useImportWizard';
 import { Icon, relativeTime, Spinner } from '../../ui/primitives';
 
-const ROLE_ICON: Record<string, string> = { trades: '📒', daily: '🗓️', flow: '🧘', plans: '🎯', playbook: '📘', reviews: '🧭' };
-const ORDER = ['trades', 'daily', 'flow', 'plans', 'playbook', 'reviews'];
+const ROLE_ICON: Record<string, string> = { trades: '📒', daily: '🗓️', flow: '🧘', plans: '🎯', playbook: '📘', accounts: '🏦', reviews: '🧭' };
+const ORDER = ['trades', 'accounts', 'daily', 'flow', 'plans', 'playbook', 'reviews'];
 
 function outcomeText(o: SyncOutcome | 'syncing' | undefined, d: Detection) {
   if (o === 'syncing') return <><Spinner /> Syncing…</>;

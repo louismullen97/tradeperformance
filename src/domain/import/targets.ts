@@ -1,3 +1,4 @@
+import { ACCOUNT_FIELDS, type AccountProfile, type AccountRepository } from '../accounts/accounts';
 import { FLOW_FIELDS, type FlowEntry, type FlowRepository } from '../flow/flow';
 import type { FieldDefinition } from '../fields/types';
 import { DAILY_FIELDS, PLAN_FIELDS, periodOfKind, planKey, type DailyRepository, type DailyReview, type PlanItem, type PlanRepository, type PlanStatus } from '../review/daily';
@@ -15,7 +16,7 @@ import { buildImportBatch, canInclude, defaultDecision, type RecordDecision, typ
  * What an import produces. The same mapping/validation pipeline feeds every
  * target; only the field registry, preview and final write differ.
  */
-export type ImportTargetKey = 'trades' | 'flow' | 'daily' | 'plans' | 'playbook';
+export type ImportTargetKey = 'trades' | 'flow' | 'daily' | 'plans' | 'playbook' | 'accounts';
 
 export interface PreviewColumn {
   key: string;
@@ -279,6 +280,44 @@ export function createPlaybookTarget(repo: PlaybookRepository): ImportTarget {
             sessions: strings(v.sessions),
             entryRules: textOrNull(v.entry_rules),
             invalidation: textOrNull(v.invalidation),
+            source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
+          };
+        },
+        (rows) => repo.replaceDataset(dataset.id, rows),
+      ),
+  };
+}
+
+export function createAccountTarget(repo: AccountRepository): ImportTarget {
+  return {
+    key: 'accounts',
+    label: 'Accounts',
+    description: 'Your trading accounts with their size, profit target and loss limits — powers the account progress bars.',
+    noun: 'accounts',
+    fields: ACCOUNT_FIELDS,
+    preview: [
+      { key: 'account_name', label: 'Account', format: 'text' },
+      { key: 'account_type', label: 'Type', format: 'text' },
+      { key: 'account_status', label: 'Status', format: 'text' },
+    ],
+    destination: { label: 'See account progress', href: '#/overview' },
+    commit: (report, decisions, dataset) =>
+      commitRows(
+        report,
+        decisions,
+        (r): AccountProfile => {
+          const v = r.values;
+          return {
+            id: `${dataset.kind}:${dataset.id}:${r.record.id}`,
+            name: String(v.account_name),
+            type: textOrNull(v.account_type),
+            startingBalance: numOrNull(v.starting_balance),
+            profitTarget: numOrNull(v.profit_target),
+            maxDrawdown: numOrNull(v.max_drawdown),
+            dailyLossLimit: numOrNull(v.daily_loss_limit),
+            drawdownType: textOrNull(v.drawdown_type),
+            status: textOrNull(v.account_status),
+            startDate: textOrNull(v.start_date),
             source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
           };
         },
