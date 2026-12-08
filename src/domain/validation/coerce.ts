@@ -111,7 +111,7 @@ export function normaliseInstrument(raw: string): string {
   return pair ? pair[1] + pair[2] : s;
 }
 
-function applyVocabulary(field: FieldDefinition, raw: string): CoerceResult {
+export function applyVocabulary(field: FieldDefinition, raw: string): CoerceResult {
   if (field.normalise === 'instrument') {
     const value = normaliseInstrument(raw);
     return { status: 'ok', value, converted: value !== raw };

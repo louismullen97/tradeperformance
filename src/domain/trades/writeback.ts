@@ -1,4 +1,6 @@
 import { plainError } from '../plainError';
+import { TRADE_FIELDS } from '../fields/registry';
+import { applyVocabulary } from '../validation/coerce';
 import type { MappingConfigRepository } from '../mapping/repository';
 import type { TradeRepository } from './repository';
 import { tradeId, type StandardTrade, type TradeFieldValue } from './types';
@@ -87,12 +89,30 @@ export class TradeSync {
     return out;
   }
 
-  /** Saves `changes` (field key → value) on the trade locally, then queues them for its Notion page. */
-  async edit(trade: StandardTrade, changes: Record<string, TradeFieldValue>): Promise<StandardTrade> {
-    const updated: StandardTrade = { ...trade, optional: { ...trade.optional, ...changes } };
+  /**
+   * Saves `changes` (field key → value) on the trade locally, then queues them for its Notion page.
+   * `toNotion` converts a value into the column's format; returning undefined leaves that column alone.
+   */
+  async edit(
+    trade: StandardTrade,
+    changes: Record<string, TradeFieldValue>,
+    toNotion: (key: string, v: TradeFieldValue) => TradeFieldValue | undefined = (_k, v) => v,
+  ): Promise<StandardTrade> {
+    const { profit_loss_percentage, result_r, ...optional } = changes;
+    const updated: StandardTrade = {
+      ...trade,
+      ...(typeof profit_loss_percentage === 'number' ? { profit_loss_percentage } : {}),
+      ...(typeof result_r === 'number' ? { result_r } : {}),
+      optional: { ...trade.optional, ...optional },
+    };
     await this.trades.upsertMany([updated]);
     const cols = await this.columns(trade);
-    const values = Object.fromEntries(Object.entries(changes).filter(([k]) => cols[k]).map(([k, v]) => [cols[k], v]));
+    const values = Object.fromEntries(
+      Object.entries(changes).flatMap(([k, v]) => {
+        const out = cols[k] ? toNotion(k, v) : undefined;
+        return out === undefined ? [] : [[cols[k], out]];
+      }),
+    );
     if (this.send && Object.keys(values).length) {
       this.save(
         enqueue(this.queue, {
@@ -122,7 +142,15 @@ export class TradeSync {
     const cols = await this.columnsOf(dataset.id);
     const values = Object.fromEntries(Object.entries(fields).filter(([k, v]) => cols[k] && v !== null && v !== '').map(([k, v]) => [cols[k], toNotion(k, v)]));
     const page = await this.send({ dataSourceId: dataset.id, values });
-    const { trade_date, currency_pair, setup, risk_percentage, profit_loss_percentage, ...optional } = fields;
+    const { trade_date, currency_pair, setup, risk_percentage, profit_loss_percentage, ...rest } = fields;
+    // Keep the local copy in Tradelens' own terms ("Missed" → missed, "Open" → open) until the next sync reads it back.
+    const optional = Object.fromEntries(
+      Object.entries(rest).map(([k, v]) => {
+        const def = TRADE_FIELDS.find((f) => f.key === k);
+        const r = def?.vocabulary && typeof v === 'string' ? applyVocabulary(def, v) : null;
+        return [k, r?.status === 'ok' ? r.value : v];
+      }),
+    );
     const risk = Number(risk_percentage) || 0;
     const pl = Number(profit_loss_percentage) || 0;
     const trade: StandardTrade = {

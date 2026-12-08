@@ -298,7 +298,7 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
   {
     key: 'trade_status',
     label: 'Trade status',
-    description: 'Whether the trade was taken, missed or backtested. Blank means taken.',
+    description: 'Whether the trade was taken, missed, backtested or is still open. Blank means taken.',
     required: false,
     valueKind: 'string',
     group: 'meta',
@@ -306,6 +306,7 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
     vocabulary: {
       taken: ['taken', 'executed', 'traded', 'live', 'yes', 'taken trade', 'entered'],
       missed: ['missed', 'missed trade', 'not taken', 'skipped', 'no', 'did not take', "didn't take"],
+      open: ['open', 'open trade', 'running', 'in progress', 'active', 'still open'],
       backtest: ['backtest', 'backtested', 'back test', 'back-test', 'tested', 'test', 'observed', 'observation', 'paper', 'paper trade', 'simulated', 'sim', 'study'],
     },
     example: 'taken',

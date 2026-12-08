@@ -5,6 +5,7 @@ import { NotionApiError, NotionClient } from './client';
 import { upsertDailyPage, type SyncDailyRequest } from './daily';
 import { syncPlanPage, type SyncPlanRequest } from './plans';
 import { updateTradePage, type UpdateTradeRequest } from './trade';
+import { pageImages } from './images';
 
 /**
  * `/api/notion/*` routes, written against the web-standard Request/Response so
@@ -15,6 +16,7 @@ import { updateTradePage, type UpdateTradeRequest } from './trade';
  *   GET /data-sources/:id/schema     → SourceSchema
  *   GET /data-sources/:id/records    → SourceRecord[]
  *   GET /data-sources/:id/count      → { count }
+ *   GET /pages/:id/images            → TradeImage[]  (a trade's screenshots, with fresh links)
  *   POST /reviews                    → { id, url }  (creates an ASR page; needs Insert content)
  *   POST /trades                     → { id, url, lastEditedTime }  (updates a trade's columns, or logs a new trade without pageId; 409 if changed in Notion since sync)
  *   POST /plans                      → { id, url }  (creates/updates/archives a Plans item)
@@ -146,6 +148,9 @@ export async function handleNotionApi(request: Request, path: string, config: No
       return json(200, { mode: 'live', workspace: await connector.workspaceName() });
     }
     if (path === '/data-sources') return json(200, await connector.listDatasets());
+
+    const img = /^\/pages\/([0-9a-fA-F-]{32,36})\/images$/.exec(path);
+    if (img) return json(200, await pageImages(client, img[1]));
 
     const m = ROUTE.exec(path);
     if (m) {

@@ -30,6 +30,7 @@ function remember(values: Record<string, TradeFieldValue>) {
   }
 }
 const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percentage', 'profit_loss_percentage']);
+const KIND_LABEL = { taken: 'Closed', open: 'Still open', missed: 'Missed' };
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');
 
@@ -55,7 +56,8 @@ export function QuickLogDialog({
   const [props, setProps] = useState<Record<string, SourceProperty> | null>(null);
   const [values, setValues] = useState<Record<string, TradeFieldValue>>({});
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
-  const [missedTrade, setMissedTrade] = useState(false);
+  const [kind, setKind] = useState<'taken' | 'open' | 'missed'>('taken');
+  const missedTrade = kind === 'missed';
 
   useEffect(() => {
     const d = ref.current;
@@ -64,7 +66,7 @@ export function QuickLogDialog({
     if (open) {
       setValues({ ...remembered(), trade_date: today() });
       setState({ kind: 'idle' });
-      setMissedTrade(false);
+      setKind('taken');
       setDatasetId((id) => id || datasets[0]?.id || '');
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -91,11 +93,14 @@ export function QuickLogDialog({
 
   const statusOption = (re: RegExp) => props?.trade_status?.options?.find((o) => re.test(o)) ?? null;
   const canMiss = !!statusOption(/miss/i);
-  const shownBasic = BASIC.filter((k) => props?.[k] && (k !== 'missed_reason' || missedTrade));
+  // A select column gets a new "Open" option from Notion automatically; a status column needs one already.
+  const openOption = statusOption(/^(open|running|in progress|active|still open)/i) ?? (props?.trade_status?.nativeType === 'select' ? 'Open' : null);
+  const kinds: (keyof typeof KIND_LABEL)[] = ['taken', ...(openOption ? (['open'] as const) : []), ...(canMiss ? (['missed'] as const) : [])];
+  const shownBasic = BASIC.filter((k) => props?.[k] && (k !== 'missed_reason' || missedTrade) && (k !== 'profit_loss_percentage' || kind !== 'open'));
   const shownMore = MORE.filter((k) => props?.[k]);
   const moreFilled = shownMore.filter((k) => values[k] !== undefined && values[k] !== null && !(Array.isArray(values[k]) && !(values[k] as string[]).length)).length;
   const set = (k: string, v: TradeFieldValue) => setValues((prev) => ({ ...prev, [k]: v }));
-  const missing = [...REQUIRED].filter((k) => props?.[k] && (values[k] === undefined || values[k] === null || values[k] === ''));
+  const missing = [...REQUIRED].filter((k) => props?.[k] && !(kind === 'open' && k === 'profit_loss_percentage') && (values[k] === undefined || values[k] === null || values[k] === ''));
   const sending = state.kind === 'sending';
 
   const submit = async () => {
@@ -103,9 +108,9 @@ export function QuickLogDialog({
     if (!ds || !props) return;
     setState({ kind: 'sending' });
     const extra: Record<string, TradeFieldValue> = {};
-    const status = missedTrade ? statusOption(/miss/i) : statusOption(/taken/i);
+    const status = kind === 'missed' ? statusOption(/miss/i) : kind === 'open' ? openOption : statusOption(/taken/i);
     if (status) extra.trade_status = status;
-    if (props.review_status && !missedTrade) extra.review_status = 'Pending review';
+    if (props.review_status && kind === 'taken') extra.review_status = 'Pending review';
     try {
       const trade = await sync.log(ds, { ...values, ...extra }, (k, v) =>
         DEF.get(k)?.unit === 'percent' && props[k]?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v,
@@ -203,16 +208,16 @@ export function QuickLogDialog({
             </span>
           </label>
         )}
-        {canMiss && (
+        {kinds.length > 1 && (
           <div className="segmented" role="radiogroup" aria-label="Trade type">
-            <button type="button" role="radio" aria-checked={!missedTrade} className={!missedTrade ? 'is-active' : ''} onClick={() => setMissedTrade(false)}>
-              Taken
-            </button>
-            <button type="button" role="radio" aria-checked={missedTrade} className={missedTrade ? 'is-active' : ''} onClick={() => setMissedTrade(true)}>
-              Missed
-            </button>
+            {kinds.map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'is-active' : ''} onClick={() => setKind(k)}>
+                {KIND_LABEL[k]}
+              </button>
+            ))}
           </div>
         )}
+        {kind === 'open' && <p className="muted small">Logged without a result. Close it from the Journal when you exit; until then it stays out of your stats.</p>}
         {!props ? (
           state.kind !== 'error' && (
             <p className="muted">

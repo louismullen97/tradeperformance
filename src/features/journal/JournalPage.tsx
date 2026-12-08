@@ -2,6 +2,7 @@ import { applyFilter } from '../../domain/analytics/analytics';
 import { DIMENSIONS, getDimension } from '../../domain/analytics/dimensions';
 import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
 import { REVIEW_STATUS, reviewState, type ReviewState } from '../../domain/review/tradeReview';
+import { TradeImages } from './TradeImages';
 import { TradeAssessment } from '../review/RatingReview';
 import { useTradeEditing } from '../review/useTradeEditing';
 import type { DataSourceConnector } from '../../domain/source/types';
@@ -10,7 +11,8 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
 import { tagGroup, tagGroups, tagsOf, toneOf } from '../../domain/tags/tags';
 import type { TradeRepository } from '../../domain/trades/repository';
-import { takenOnly } from '../../domain/trades/status';
+import { openOnly, takenOnly } from '../../domain/trades/status';
+import { CloseTradeDialog } from './CloseTradeDialog';
 import { amountOf, outcomeOf, summarise, type Outcome } from '../../domain/trades/summary';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import { FilterSelect } from '../../ui/FilterSelect';
@@ -101,7 +103,16 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
   const [expanded, setExpanded] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const reload = useCallback(() => void repo.list().then((l) => setTrades(takenOnly(l))), [repo]);
+  const [openTrades, setOpenTrades] = useState<StandardTrade[]>([]);
+  const [closing, setClosing] = useState<StandardTrade | null>(null);
+  const reload = useCallback(
+    () =>
+      void repo.list().then((l) => {
+        setTrades(takenOnly(l));
+        setOpenTrades(openOnly(l).sort((a, b) => a.trade_date.localeCompare(b.trade_date)));
+      }),
+    [repo],
+  );
   useEffect(reload, [reload]);
   const editing = useTradeEditing(trades, setTrades, { sync, connector, live });
 
@@ -151,7 +162,7 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
 
   if (trades === null) return null;
 
-  if (trades.length === 0) {
+  if (trades.length === 0 && openTrades.length === 0) {
     return (
       <div className="journal">
         <JournalHead count={0} />
@@ -184,6 +195,35 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
   return (
     <div className="journal">
       <JournalHead count={trades.length} />
+
+      {openTrades.length > 0 && (
+        <section className="panel" id="open-trades">
+          <header className="panel__head">
+            <div>
+              <h2 className="section-title">Open trades</h2>
+              <p className="section-sub">Logged without a result. Close each one when you exit; it then counts in your stats and is ready to assess.</p>
+            </div>
+          </header>
+          <ul className="list">
+            {openTrades.map((t) => (
+              <li key={t.id} className="list__item">
+                <div className="list__main">
+                  <span className="strong">
+                    {t.currency_pair} · {t.setup}
+                  </span>
+                  <span className="list__sub">
+                    Opened {fmtDate(t.trade_date)} · risk {fmtRisk(t.risk_percentage)}
+                  </span>
+                </div>
+                <button className="btn btn--sm btn--primary" onClick={() => setClosing(t)}>
+                  Close trade
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <CloseTradeDialog trade={closing} sync={sync} connector={connector} onClose={() => setClosing(null)} onClosed={reload} />
 
       <div className="metrics metrics--5">
         <Stat label={filtered ? 'Trades (filtered)' : 'Trades'} value={s.count} foot={`${s.wins}W · ${s.losses}L · ${s.breakeven} BE`} />
@@ -361,6 +401,7 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
                     {open && (
                       <tr className="detail-row">
                         <td colSpan={10 + Number(hasAmount) + Number(hasManagement)}>
+                          <TradeImages trade={t} live={live} />
                           <div className="trade-detail">
                             <div>
                               <div className="eyebrow">Notes</div>

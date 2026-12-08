@@ -173,6 +173,15 @@ export function validateRecords(
       });
     }
 
+    // An open trade has no result yet: imported as 0 (its status keeps it out of stats) until it's closed.
+    if (values.trade_status === 'open')
+      for (const k of ['result_r', 'profit_loss_percentage']) {
+        if (values[k] !== null && values[k] !== undefined) continue;
+        values[k] = 0;
+        if (cells[k]) cells[k] = { ...cells[k], value: 0, issue: undefined };
+        for (let i = issues.length - 1; i >= 0; i--) if (issues[i].fieldKey === k && issues[i].code === 'missing_required') issues.splice(i, 1);
+      }
+
     if (!anyValue) {
       // A blank row — replace the per-field noise with a single clear reason.
       issues.length = 0;

@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState } from 'react';
+import { plainError } from '../../domain/plainError';
+import { tradeImages, type TradeImage } from '../../domain/trades/images';
+import type { StandardTrade } from '../../domain/trades/types';
+import { fetchTradeImages } from '../../sources/http/reviewPublisher';
+import { Icon, Spinner } from '../../ui/primitives';
+
+// Notion's file links last an hour; keep fetched lists a little less than that.
+const cache = new Map<string, { at: number; images: TradeImage[] }>();
+const FRESH_MS = 45 * 60_000;
+
+/** The trade's screenshots as thumbnails; click one to see it full size. */
+export function TradeImages({ trade, live }: { trade: StandardTrade; live: boolean }) {
+  const fromNotion = live && trade.source.kind === 'notion';
+  const local = () => tradeImages((Array.isArray(trade.optional.screenshots) ? (trade.optional.screenshots as string[]) : []).map((url) => ({ url })));
+  const [state, setState] = useState<{ kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; images: TradeImage[] }>(() => {
+    const hit = cache.get(trade.id);
+    return !fromNotion ? { kind: 'ready', images: local() } : hit && Date.now() - hit.at < FRESH_MS ? { kind: 'ready', images: hit.images } : { kind: 'loading' };
+  });
+  const [open, setOpen] = useState<TradeImage | null>(null);
+  const [broken, setBroken] = useState<string[]>([]);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (state.kind !== 'loading') return;
+    let current = true;
+    fetchTradeImages('/api/notion', trade.source.recordId)
+      .then((images) => {
+        cache.set(trade.id, { at: Date.now(), images });
+        if (current) setState({ kind: 'ready', images });
+      })
+      .catch((e) => current && setState({ kind: 'error', message: plainError(e, "Couldn't load the screenshots.") }));
+    return () => {
+      current = false;
+    };
+  }, [state.kind, trade.id, trade.source.recordId]);
+
+  useEffect(() => {
+    if (open && !dialog.current?.open) dialog.current?.showModal();
+  }, [open]);
+
+  if (state.kind === 'loading')
+    return (
+      <p className="trade-images muted small">
+        <Spinner /> Loading screenshots…
+      </p>
+    );
+  if (state.kind === 'error') return <p className="trade-images muted small">{state.message}</p>;
+  if (state.images.length === 0) return null;
+  return (
+    <div className="trade-images">
+      <div className="eyebrow">Screenshots</div>
+      <ul className="trade-images__list">
+        {state.images.map((img, i) => (
+          <li key={img.url}>
+            {broken.includes(img.url) ? (
+              // Expired or blocked image: still reachable through its link.
+              <a className="trade-images__broken link small" href={img.link ?? img.url} target="_blank" rel="noreferrer">
+                Screenshot {i + 1} didn't load · open it <Icon name="external" size={12} />
+              </a>
+            ) : (
+              <button className="trade-images__thumb" onClick={() => setOpen(img)} aria-label={`Show screenshot ${i + 1} full size`}>
+                <img src={img.url} alt={img.name ?? `Screenshot ${i + 1} of ${trade.currency_pair} ${trade.setup}`} loading="lazy" onError={() => setBroken((b) => [...b, img.url])} />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <dialog ref={dialog} className="dialog trade-images__dialog" onClose={() => setOpen(null)} onClick={(e) => e.target === dialog.current && dialog.current.close()}>
+        {open && (
+          <>
+            <header className="dialog__head">
+              <span className="strong">
+                {trade.currency_pair} · {trade.setup}
+                {open.name ? ` · ${open.name}` : ''}
+              </span>
+              {open.link && (
+                <a className="link small" href={open.link} target="_blank" rel="noreferrer">
+                  Open original <Icon name="external" size={12} />
+                </a>
+              )}
+              <button className="icon-btn" onClick={() => dialog.current?.close()} aria-label="Close">
+                <Icon name="x" size={14} />
+              </button>
+            </header>
+            <img src={open.url} alt={open.name ?? `${trade.currency_pair} ${trade.setup} screenshot`} />
+          </>
+        )}
+      </dialog>
+    </div>
+  );
+}

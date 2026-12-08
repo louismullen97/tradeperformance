@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { getDimension } from '../../domain/analytics/dimensions';
 import { dailyStats, performance } from '../../domain/analytics/analytics';
 import type { TradeRepository } from '../../domain/trades/repository';
-import { takenOnly } from '../../domain/trades/status';
+import { openOnly, takenOnly } from '../../domain/trades/status';
 import { AccountsPanel } from '../accounts/AccountsPanel';
 import type { AccountRepository } from '../../domain/accounts/accounts';
 import { amountOf } from '../../domain/trades/summary';
@@ -38,6 +38,7 @@ function initialMonth(trades: StandardTrade[]): { year: number; month: number } 
 export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades: TradeRepository; plans?: PlanRepository; accounts?: AccountRepository; daily?: DailyRepository }) {
   const [allTrades, setTrades] = useState<StandardTrade[] | null>(null);
   const [account, setAccount] = useState('');
+  const [openTrades, setOpenTrades] = useState(0);
   const accountNames = useMemo(() => [...new Set((allTrades ?? []).flatMap(accountsOf))].sort((a, b) => a.localeCompare(b)), [allTrades]);
   // The switcher drives the boxes, calendar and day panel; the to-do strip and accounts stay across all accounts.
   const trades = useMemo(() => (account && allTrades ? allTrades.filter((t) => accountsOf(t).includes(account)) : allTrades), [allTrades, account]);
@@ -68,6 +69,7 @@ export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades:
 
   useEffect(() => {
     void repo.list().then((all) => {
+      setOpenTrades(openOnly(all).length);
       const list = takenOnly(all);
       setTrades(list);
       setYm(initialMonth(list));
@@ -103,7 +105,7 @@ export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades:
   const day = selected ? days.get(selected) : undefined;
   const week = periodRange('week', todayIso());
   const openObjectives = plans ? plans.get(planKey('week', week.start)).filter((i) => i.text.trim() && i.status === 'open').length : 0;
-  const tasks = todayTasks(allTrades!, todayIso(), { dailyLogged: !daily || dailyLogged, openObjectives });
+  const tasks = todayTasks(allTrades!, todayIso(), { dailyLogged: !daily || dailyLogged, openObjectives, openTrades });
   const moveMonth = (delta: number) => {
     const d = new Date(Date.UTC(ym.year, ym.month + delta, 1));
     setYm({ year: d.getUTCFullYear(), month: d.getUTCMonth() });

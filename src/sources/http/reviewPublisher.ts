@@ -1,3 +1,4 @@
+import type { TradeImage } from '../../domain/trades/images';
 import { EditConflict, type UpdateTradeRequest } from '../../domain/trades/writeback';
 import type { CreateAsrRequest } from '../../domain/review/asr';
 
@@ -63,4 +64,12 @@ export async function sendTradeEdit(baseUrl: string, body: UpdateTradeRequest): 
   if (res.status === 409) throw new EditConflict(message ?? 'Changed in Notion since your last sync.');
   if (!res.ok) throw new Error(message ?? `Couldn't save to Notion (HTTP ${res.status}).`);
   return json as { id: string; url: string; lastEditedTime: string };
+}
+
+/** A trade page's screenshots with fresh links (GET /pages/:id/images). */
+export async function fetchTradeImages(baseUrl: string, pageId: string): Promise<TradeImage[]> {
+  const res = await fetch(`${baseUrl}/pages/${encodeURIComponent(pageId)}/images`, { headers: { Accept: 'application/json' } });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((json as { error?: { message?: string } } | null)?.error?.message ?? `Couldn't load the screenshots (HTTP ${res.status}).`);
+  return json as TradeImage[];
 }
