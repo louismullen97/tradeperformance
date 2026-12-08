@@ -10,7 +10,7 @@ import { centreTarget } from '../../domain/centre/settings';
 import { syncPlanItem } from '../../sources/http/reviewPublisher';
 import { markPublished, publishedReviews, reviewState, statusChange } from '../../domain/review/tradeReview';
 import type { TradeSync } from '../../domain/trades/writeback';
-import { planKey, type DailyRepository, type DailyReview, type PlanItem, type PlanRepository } from '../../domain/review/daily';
+import { carryForward, planKey, type DailyRepository, type DailyReview, type PlanItem, type PlanRepository } from '../../domain/review/daily';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { isMissed, isTaken } from '../../domain/trades/status';
@@ -119,7 +119,7 @@ const HEADER = {
 };
 const PERIOD_ADJ: Record<ReviewPeriod, string> = { week: 'weekly', month: 'monthly', quarter: 'quarterly' };
 const PLAN_HINT: Record<ReviewPeriod, string> = {
-  week: 'What you committed to this week. Click a status to mark it kept or missed.',
+  week: 'The objectives you set last week. Assess each one: completed, carried forward or dropped.',
   month: 'The areas you are working on this month.',
   quarter: 'Your strategic objectives for the quarter.',
 };
@@ -504,6 +504,15 @@ function PeriodReview({
         nextTitle={`${PLAN_LABEL[period]} for next ${noun}`}
         nextItems={nextItems}
         onNextChange={setPlan(nextKey)}
+        onCarry={
+          period === 'week'
+            ? (id) => {
+                const r = carryForward(planItems, nextItems, id);
+                setPlan(key)(r.items);
+                setPlan(nextKey)(r.next);
+              }
+            : undefined
+        }
         syncNote={planSync ? <span className="num-loss">Notion sync failed: {planSync}</span> : centreTarget('plans') && publishing.live ? 'Synced to Plans in your Trading Centre.' : undefined}
       />
     </div>

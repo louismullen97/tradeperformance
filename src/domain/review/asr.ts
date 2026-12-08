@@ -133,7 +133,7 @@ function headline(p: PerformanceStats, noun: string): Rich {
   return parts;
 }
 
-export const PLAN_LABEL: Record<ReviewPeriod, string> = { week: 'Commitments', month: 'Focus areas', quarter: 'Strategic objectives' };
+export const PLAN_LABEL: Record<ReviewPeriod, string> = { week: 'Objectives', month: 'Focus areas', quarter: 'Strategic objectives' };
 
 const REFLECTION: Record<ReviewPeriod, string[]> = {
   week: [
@@ -183,7 +183,10 @@ function planBlocks(period: ReviewPeriod, items: PlanItem[] | undefined): AsrBlo
   return [
     { type: 'heading', level: 2, text: `${PLAN_LABEL[period]} this ${NOUN[period]}` },
     { type: 'paragraph', rich: [span(`${kept} of ${list.length} kept`, { bold: true })] },
-    ...list.map((i): AsrBlock => ({ type: 'todo', text: i.status === 'missed' ? `${i.text} (missed)` : i.text, checked: i.status === 'kept' })),
+    ...list.flatMap((i): AsrBlock[] => [
+      { type: 'todo', text: i.status === 'missed' ? `${i.text} (missed)` : i.status === 'carried' ? `${i.text} (carried forward)` : i.text, checked: i.status === 'kept' },
+      ...(i.evidence || i.improved ? [{ type: 'paragraph' as const, rich: [span(`${i.improved ? `Behaviour improved: ${i.improved}. ` : ''}${i.evidence ?? ''}`, { color: 'gray' })] }] : []),
+    ]),
   ];
 }
 

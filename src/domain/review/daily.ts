@@ -163,7 +163,7 @@ export class LocalStorageDailyRepository implements DailyRepository {
 
 // ── Plans: commitments (week), focus areas (month), objectives (quarter) ──
 
-export type PlanStatus = 'open' | 'kept' | 'missed';
+export type PlanStatus = 'open' | 'kept' | 'missed' | 'carried';
 export interface PlanItem {
   id: string;
   text: string;
@@ -176,6 +176,28 @@ export interface PlanItem {
   goal?: FocusGoal;
   /** Focus areas: when tracking started (YYYY-MM-DD). */
   start?: string;
+  /** Weekly objectives: description, the mistake or area it targets, and the next review's assessment. */
+  notes?: string;
+  area?: string;
+  evidence?: string;
+  improved?: Improved;
+}
+export type Improved = 'yes' | 'partly' | 'no';
+
+/** Most weekly objectives worth setting at once. */
+export const MAX_OBJECTIVES = 3;
+
+/** Close an objective as carried forward and add a fresh copy (description and area kept) to the next period. */
+export function carryForward(items: PlanItem[], next: PlanItem[], id: string): { items: PlanItem[]; next: PlanItem[] } {
+  const item = items.find((i) => i.id === id);
+  if (!item) return { items, next };
+  const copy: PlanItem = { id: `p${Date.now().toString(36)}`, text: item.text, status: 'open' };
+  if (item.notes) copy.notes = item.notes;
+  if (item.area) copy.area = item.area;
+  return {
+    items: items.map((i) => (i.id === id ? { ...i, status: 'carried' } : i)),
+    next: next.some((n) => n.text === item.text) ? next : [...next, copy],
+  };
 }
 export type FocusGoal = 'fewer' | 'better_r';
 export interface PlanRepository {
@@ -204,13 +226,27 @@ export const PLAN_FIELDS: readonly FieldDefinition[] = [
   {
     key: 'status',
     label: 'Status',
-    description: 'Open, Kept or Missed.',
+    description: 'Open, Kept, Missed or Carried forward.',
     required: false,
     valueKind: 'string',
     group: 'context',
     aliases: ['Status', 'Result', 'Outcome', 'Done'],
-    vocabulary: { open: ['open', 'not started', 'in progress', 'todo', 'to do'], kept: ['kept', 'done', 'achieved', 'complete', 'completed', 'yes'], missed: ['missed', 'failed', 'not done', 'no', 'broken'] },
+    vocabulary: { open: ['open', 'not started', 'in progress', 'todo', 'to do'], kept: ['kept', 'done', 'achieved', 'complete', 'completed', 'yes'], missed: ['missed', 'failed', 'not done', 'no', 'broken'], carried: ['carried forward', 'carried', 'carry forward', 'continued'] },
     example: 'Kept',
+  },
+  { key: 'notes', label: 'Description', description: 'Weekly objectives: what the objective means in practice.', required: false, valueKind: 'string', group: 'meta', aliases: ['Notes', 'Description', 'Detail'], example: 'Hold to the first target unless structure breaks' },
+  { key: 'area', label: 'Area', description: 'Weekly objectives: the mistake or performance area it targets.', required: false, valueKind: 'string', group: 'meta', aliases: ['Area', 'Mistake', 'Performance area'], example: 'Early exit' },
+  { key: 'evidence', label: 'Evidence', description: 'Weekly objectives: what shows whether it was achieved.', required: false, valueKind: 'string', group: 'meta', aliases: ['Evidence', 'Assessment'], example: 'Held 4 of 5 trades to target' },
+  {
+    key: 'improved',
+    label: 'Improved',
+    description: 'Weekly objectives: did the behaviour improve?',
+    required: false,
+    valueKind: 'string',
+    group: 'meta',
+    aliases: ['Improved', 'Behaviour improved', 'Better'],
+    vocabulary: { yes: ['yes', 'improved', 'y'], partly: ['partly', 'partially', 'somewhat', 'a bit'], no: ['no', 'n', 'not improved'] },
+    example: 'Partly',
   },
   { key: 'source', label: 'Source', description: 'Focus areas: the leak being tracked (set by Tradelens).', required: false, valueKind: 'string', group: 'meta', aliases: ['Source', 'Leak', 'Tracks'], example: 'behaviour=Revenge trading' },
   {

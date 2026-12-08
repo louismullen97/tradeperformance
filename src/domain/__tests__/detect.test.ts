@@ -109,3 +109,27 @@ describe('Plans', () => {
     });
   });
 });
+
+import { carryForward } from '../review/daily';
+
+describe('Weekly objectives', () => {
+  it('carries an objective into next week once, keeping its description and area', () => {
+    const items = [{ id: 'a', text: 'Hold to target', status: 'open' as const, notes: 'No early exits', area: 'Early exit', evidence: 'Cut 2 of 5', notion: { pageId: 'x' } }];
+    const r = carryForward(items, [], 'a');
+    expect(r.items[0].status).toBe('carried');
+    expect(r.next).toEqual([{ id: expect.any(String), text: 'Hold to target', status: 'open', notes: 'No early exits', area: 'Early exit' }]);
+    expect(carryForward(r.items, r.next, 'a').next).toHaveLength(1);
+  });
+  it('writes the objective fields and Carried forward status to Notion', () => {
+    const ds = { object: 'data_source', id: 'p', title: [], last_edited_time: '', properties: {
+      Name: { id: 't', name: 'Name', type: 'title', title: {} }, Status: { id: 's', name: 'Status', type: 'select', select: { options: [] } },
+      Notes: { id: 'n', name: 'Notes', type: 'rich_text', rich_text: {} }, Evidence: { id: 'e', name: 'Evidence', type: 'rich_text', rich_text: {} },
+      Improved: { id: 'i', name: 'Improved', type: 'select', select: { options: [] } },
+    } } as unknown as NotionDataSource;
+    const out = planProperties(ds, { dataSourceId: 'p', item: { id: 'x', text: 'Hold', status: 'carried', notes: 'No early exits', evidence: 'Cut 2 of 5', improved: 'partly' }, period: 'week', start: '2026-12-07', end: '2026-12-13' });
+    expect(out.Status).toEqual({ select: { name: 'Carried forward' } });
+    expect(out.Notes).toEqual({ rich_text: [{ type: 'text', text: { content: 'No early exits' } }] });
+    expect(out.Evidence).toEqual({ rich_text: [{ type: 'text', text: { content: 'Cut 2 of 5' } }] });
+    expect(out.Improved).toEqual({ select: { name: 'Partly' } });
+  });
+});

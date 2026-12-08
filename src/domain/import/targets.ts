@@ -238,8 +238,10 @@ export function createPlanTarget(repo: PlanRepository): ImportTarget {
         (r) => {
           const v = r.values;
           const period = periodOfKind(typeof v.kind === 'string' ? v.kind : null);
-          const status = (['open', 'kept', 'missed'].includes(v.status as string) ? v.status : 'open') as PlanStatus;
+          const status = (['open', 'kept', 'missed', 'carried'].includes(v.status as string) ? v.status : 'open') as PlanStatus;
           const item: PlanItem = { id: `n_${r.record.id}`, text: String(v.text), status, notion: { pageId: r.record.id, url: r.record.url } };
+          for (const k of ['notes', 'area', 'evidence'] as const) if (typeof v[k] === 'string' && v[k]) item[k] = v[k] as string;
+          if (v.improved === 'yes' || v.improved === 'partly' || v.improved === 'no') item.improved = v.improved;
           if (typeof v.source === 'string' && v.source.includes('=')) {
             item.source = v.source.trim();
             item.goal = v.goal === 'better_r' ? 'better_r' : 'fewer';

@@ -5,7 +5,9 @@ import type { NotionClient } from './client';
 export type { SyncPlanRequest };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-const STATUS = { open: 'Open', kept: 'Kept', missed: 'Missed' } as const;
+const STATUS = { open: 'Open', kept: 'Kept', missed: 'Missed', carried: 'Carried forward' } as const;
+const IMPROVED = { yes: 'Yes', partly: 'Partly', no: 'No' } as const;
+const text = (s: string) => ({ rich_text: s ? [{ type: 'text', text: { content: s.slice(0, 2000) } }] : [] });
 
 export function planProperties(ds: NotionDataSource, req: SyncPlanRequest): Record<string, unknown> {
   const props = Object.values(ds.properties) as NotionPropertySchema[];
@@ -23,6 +25,13 @@ export function planProperties(ds: NotionDataSource, req: SyncPlanRequest): Reco
   if (source && req.item.source) out[source.name] = { rich_text: [{ type: 'text', text: { content: req.item.source.slice(0, 2000) } }] };
   const goal = find(['select'], ['goal', 'target', 'aim']);
   if (goal && req.item.goal) out[goal.name] = { select: { name: req.item.goal === 'better_r' ? 'Better average R' : 'Fewer occurrences' } };
+  // Weekly objectives: only written when the item has them, so other plan rows keep their Notion values.
+  for (const [key, names] of [['notes', ['notes', 'description', 'detail']], ['area', ['area', 'mistake', 'performancearea']], ['evidence', ['evidence', 'assessment']]] as const) {
+    const col = find(['rich_text'], [...names]);
+    if (col && req.item[key] !== undefined) out[col.name] = text(req.item[key] ?? '');
+  }
+  const improved = find(['select'], ['improved', 'behaviourimproved', 'better']);
+  if (improved && req.item.improved) out[improved.name] = { select: { name: IMPROVED[req.item.improved] } };
   return out;
 }
 
