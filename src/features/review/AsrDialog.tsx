@@ -1,3 +1,4 @@
+import { plainError } from '../../domain/plainError';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { AsrDocument } from '../../domain/review/asr';
 import type { DataSourceConnector, SourceDataset } from '../../domain/source/types';
@@ -82,7 +83,7 @@ export function AsrDialog({
         const guess = list.find((d) => d.id === saved) ?? list.find((d) => d.id === fromCentre) ?? list.find((d) => /review/i.test(d.name) && !/daily/i.test(d.name));
         setTarget(guess?.id ?? '');
       })
-      .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : 'Could not load databases.'));
+      .catch((e: unknown) => setLoadError(plainError(e, 'Could not load databases.')));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
@@ -106,7 +107,7 @@ export function AsrDialog({
       setState({ kind: 'done', url: page.url });
       onPublished?.();
     } catch (e) {
-      setState({ kind: 'error', message: e instanceof Error ? e.message : 'Something went wrong.' });
+      setState({ kind: 'error', message: plainError(e) });
     }
   };
 
@@ -141,7 +142,7 @@ export function AsrDialog({
           <p>
             <strong>Your review page is ready.</strong>
             <br />
-            <span className="muted">Scorecard, charts and trades are filled in — add your reflections in Notion.</span>
+            <span className="muted">Scorecard, charts, trades and your reflection are filled in.</span>
           </p>
           <div className="dialog__actions">
             <button className="btn btn--ghost" onClick={onClose}>
@@ -199,7 +200,7 @@ export function AsrDialog({
                 <Icon name="check" size={12} /> Scorecard vs last period, setups, best & worst trades, behaviour tags, flow and missed trades
               </li>
               <li>
-                <Icon name="check" size={12} /> Reflection prompts and an action list to fill in
+                <Icon name="check" size={12} /> Reflection questions, with any answers you wrote here, and an action list
               </li>
               {charts.map((c) => (
                 <li key={c.key}>

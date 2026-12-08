@@ -92,6 +92,8 @@ export interface AsrInput {
   months?: Panel[];
   /** For "today" in elapsed-day calculations (tests). */
   today?: string;
+  /** Answers to the reflection questions, written in Tradelens (question → answer). */
+  reflection?: Record<string, string>;
 }
 
 const PERIOD_NAME: Record<ReviewPeriod, AsrProperties['period']> = { week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
@@ -137,7 +139,7 @@ function headline(p: PerformanceStats, noun: string): Rich {
 
 export const PLAN_LABEL: Record<ReviewPeriod, string> = { week: 'Objectives', month: 'Focus areas', quarter: 'Strategic objectives' };
 
-const REFLECTION: Record<ReviewPeriod, string[]> = {
+export const REFLECTION: Record<ReviewPeriod, string[]> = {
   week: [
     'Did my daily performance carry into the week’s result?',
     'Which commitments did I keep — and what got in the way of the others?',
@@ -455,7 +457,8 @@ export function buildAsr(input: AsrInput): AsrDocument {
   blocks.push({ type: 'heading', level: 2, text: 'Reflection' });
   for (const q of REFLECTION[period]) {
     blocks.push({ type: 'heading', level: 3, text: q });
-    blocks.push({ type: 'paragraph', rich: [] });
+    const answer = input.reflection?.[q]?.trim();
+    blocks.push({ type: 'paragraph', rich: answer ? [span(answer)] : [] });
   }
   blocks.push({ type: 'heading', level: 3, text: `${PLAN_LABEL[period]} for next ${noun}` });
   const next = (input.nextPlan ?? []).filter((i) => i.text.trim());

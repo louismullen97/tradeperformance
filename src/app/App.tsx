@@ -1,4 +1,7 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { loadCentre } from '../domain/centre/settings';
+import type { AutoSyncResult } from '../domain/centre/sync';
+import { plainError } from '../domain/plainError';
 import { ImportWizard } from '../features/import-wizard/ImportWizard';
 import type { ImportServices } from '../features/import-wizard/useImportWizard';
 import { JournalPage } from '../features/journal/JournalPage';
@@ -19,7 +22,7 @@ import { FlowZonePage } from '../features/psychology/FlowZonePage';
 import { TagsPerformance } from '../features/performance/TagsPerformance';
 import { EdgePage } from '../features/performance/EdgePage';
 import { StrategyPage } from '../features/strategy/StrategyPage';
-import { AppShell, type View } from './AppShell';
+import { AppShell, type SyncStatus, type View } from './AppShell';
 import { ModeBanner } from './ModeBanner';
 import { TestSiteBanner } from './TestSiteBanner';
 
@@ -45,7 +48,7 @@ function safeDecode(s: string): string {
 }
 
 function routeFromHash(fallback: View): Route {
-  const [head, sub, extra] = location.hash.replace(/^#\/?/, '').split('/');
+  const [head, sub, extra] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
   const view = (head === 'analysis' ? 'performance' : VIEWS.find((v) => v === head)) ?? fallback;
   return {
     view,
@@ -77,6 +80,7 @@ export function App({
   status,
   demo,
   hasTrades,
+  onSync,
 }: {
   services: ImportServices;
   accounts: AccountRepository;
@@ -88,6 +92,8 @@ export function App({
   status: ConnectionStatus;
   demo: boolean;
   hasTrades: boolean;
+  /** Pull fresh data from Notion; `force` skips the "synced recently" check. */
+  onSync?: (force: boolean) => Promise<AutoSyncResult>;
 }) {
   const fallback: View = hasTrades ? 'overview' : 'imports';
   const [route, setRoute] = useState<Route>(() => routeFromHash(fallback));
@@ -109,6 +115,25 @@ export function App({
     window.addEventListener(NOTION_SYNCED, onSynced);
     return () => window.removeEventListener(NOTION_SYNCED, onSynced);
   }, []);
+  const [sync, setSync] = useState<{ state: SyncStatus['state']; message?: string; lastSync?: string }>(() => ({ state: 'idle', lastSync: loadCentre().lastSync }));
+  const [unsent, setUnsent] = useState(() => tradeSync.pending().length);
+  useEffect(() => tradeSync.subscribe(() => setUnsent(tradeSync.pending().length)), [tradeSync]);
+  const runSync = useCallback(
+    async (force: boolean) => {
+      if (!onSync) return;
+      setSync((s) => ({ ...s, state: 'syncing' }));
+      try {
+        const r = await onSync(force);
+        if (r === 'synced') window.dispatchEvent(new Event(NOTION_SYNCED));
+        setSync({ state: 'idle', lastSync: loadCentre().lastSync, message: r === 'nothing_found' ? 'no Trading Centre databases found' : undefined });
+      } catch (e) {
+        setSync((s) => ({ ...s, state: 'error', message: plainError(e, "Couldn't reach Notion.") }));
+      }
+    },
+    [onSync],
+  );
+  // Keep Tradelens in step with Notion without a manual sync.
+  useEffect(() => void runSync(false), [runSync]);
   const showFresh = () => {
     setFreshData(false);
     setDataVersion((v) => v + 1);
@@ -125,6 +150,13 @@ export function App({
         live: !demo,
         title: demo ? 'Notion · Demo workspace' : `Notion · ${status.workspace ?? 'Connected'}`,
         subtitle: demo ? 'Demo data' : 'Live',
+        sync: onSync
+          ? {
+              ...sync,
+              message: sync.state === 'idle' && unsent ? `${unsent} edit${unsent === 1 ? '' : 's'} waiting to reach Notion` : sync.message,
+              onSync: () => void runSync(true),
+            }
+          : undefined,
       }}
     >
       <TestSiteBanner />
@@ -138,8 +170,8 @@ export function App({
       )}
       <Fragment key={dataVersion}>
         {view === 'imports' && demo && <ModeBanner status={status} />}
-        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} />}
-        {view === 'journal' && <JournalPage trades={trades} quickLog={demo ? undefined : { sync: tradeSync, connector: services.connector }} />}
+        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} />}
+        {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview trades={trades} />}
         {view === 'performance' && (sub === 'setup' || sub === 'timeframe') && <DimensionPerformance key={sub} trades={trades} sub={sub} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance trades={trades} />}

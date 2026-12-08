@@ -13,7 +13,10 @@ import { syncDailyReview } from '../../sources/http/reviewPublisher';
 import { centreTarget } from '../../domain/centre/settings';
 import { fmtR, fmtWinRate, Icon, signTone, Spinner, Stat } from '../../ui/primitives';
 import { TagPicker } from '../../ui/TagPicker';
+import { plainError } from '../../domain/plainError';
 import type { ReviewPublishing } from './ReviewPage';
+import { TradeCards } from './RatingReview';
+import { useTradeEditing } from './useTradeEditing';
 
 const DAY = 86_400_000;
 const TARGET_KEY = 'tradelens.daily.target.v1';
@@ -111,6 +114,7 @@ export function DailyReviewPage({
   const [datasets, setDatasets] = useState<SourceDataset[] | null>(null);
 
   useEffect(() => void tradeRepo.list().then(setTrades), [tradeRepo]);
+  const editing = useTradeEditing(trades, setTrades, { sync: publishing.sync, connector: publishing.connector, live: publishing.live });
   useEffect(() => void flowRepo?.list().then(setFlow), [flowRepo]);
   useEffect(() => void dailyRepo.list().then(setReviews), [dailyRepo]);
   useEffect(() => {
@@ -171,7 +175,7 @@ export function DailyReviewPage({
         setSync({ kind: 'saved', url: page.url, local: false });
       } else setSync({ kind: 'saved', local: true });
     } catch (e) {
-      setSync({ kind: 'error', message: e instanceof Error ? e.message : 'Could not save.' });
+      setSync({ kind: 'error', message: plainError(e, 'Could not save.') });
     }
   };
 
@@ -204,6 +208,18 @@ export function DailyReviewPage({
           </button>
         ))}
       </nav>
+
+      {taken.length > 0 && (
+        <section className="panel">
+          <header className="panel__head">
+            <div>
+              <h2 className="section-title">Assess {isToday ? "today's" : "the day's"} trades</h2>
+              <p className="section-sub">Tag what happened, re-rate each trade and note the lesson while it's fresh. Changes save as you go.</p>
+            </div>
+          </header>
+          <TradeCards trades={taken} {...editing} />
+        </section>
+      )}
 
       <div className="daily-grid">
         <section className="panel daily-form">

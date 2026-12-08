@@ -361,3 +361,14 @@
 .content > * + * {
   margin-top: var(--space-5);
 }
+.sidebar__conn-sub.is-error {
+  color: var(--side-error);
+}
+.sidebar__sync {
+  margin-left: auto;
+  color: var(--side-text-2);
+}
+.sidebar__sync:hover {
+  background: var(--side-hover);
+  color: var(--side-text);
+}

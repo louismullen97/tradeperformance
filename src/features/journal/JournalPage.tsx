@@ -1,4 +1,9 @@
-import { getDimension } from '../../domain/analytics/dimensions';
+import { applyFilter } from '../../domain/analytics/analytics';
+import { DIMENSIONS, getDimension } from '../../domain/analytics/dimensions';
+import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
+import { REVIEW_STATUS, reviewState, type ReviewState } from '../../domain/review/tradeReview';
+import { TradeAssessment } from '../review/RatingReview';
+import { useTradeEditing } from '../review/useTradeEditing';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeSync } from '../../domain/trades/writeback';
 import { QuickLogDialog } from './QuickLogDialog';
@@ -15,8 +20,12 @@ import { PageHeader } from '../../ui/PageHeader';
 import { Badge, fmtAmount, fmtDate, fmtPct, fmtR, fmtRisk, Icon, signTone, Stat } from '../../ui/primitives';
 
 type SortKey = 'trade_date' | 'result_r' | 'profit_loss_percentage' | 'risk_percentage';
-type Filters = { pair: string; setup: string; management: string; account: string; outcome: '' | Outcome; dataset: string; tag: string };
-const NO_FILTERS: Filters = { pair: '', setup: '', management: '', account: '', outcome: '', dataset: '', tag: '' };
+type Filters = JournalQuery;
+const NO_FILTERS: Filters = { dims: {} };
+/** Dimensions with their own dropdown; any other dimension in a link shows as a removable chip. */
+const SELECT_DIMS = ['currency_pair', 'setup', 'management_style', 'account'];
+const STATE_BADGE: Record<ReviewState, string> = { pending: 'badge--warning', ready: 'badge--info', reviewed: 'badge--positive' };
+const REVIEW_LABEL: Record<ReviewState, string> = { pending: 'Pending', ready: 'Ready', reviewed: 'Reviewed' };
 const TAG_SEP = '\u0001';
 
 const OUTCOME_LABEL: Record<Outcome, string> = { win: 'Win', loss: 'Loss', breakeven: 'BE' };
@@ -48,17 +57,14 @@ function formatOptional(v: TradeFieldValue, key: string) {
   return String(v);
 }
 
-/** A trade's tags, grouped: behaviour (good / mistake), technical, psychology, other and custom columns. */
+/** Tags the assessment doesn't edit: the general tags column and custom tag columns. */
 function TradeTags({ trade }: { trade: StandardTrade }) {
   const tags = tagsOf(trade);
-  const groups: { label: string; kind: 'behaviour' | 'technical' | 'psychology' | 'other' | 'custom'; values: string[] }[] = [
-    { label: 'Behaviour', kind: 'behaviour' as const, values: tags.behaviour },
-    { label: 'Technical', kind: 'technical' as const, values: tags.technical },
-    { label: 'Psychology', kind: 'psychology' as const, values: tags.psychology },
+  const groups: { label: string; kind: 'other' | 'custom'; values: string[] }[] = [
     { label: 'Other tags', kind: 'other' as const, values: tags.other },
     ...Object.entries(tags.custom).map(([label, values]) => ({ label, kind: 'custom' as const, values })),
   ].filter((g) => g.values.length);
-  if (!groups.length) return <p className="trade-tags trade-tags--empty muted small">No tags on this trade.</p>;
+  if (!groups.length) return null;
   return (
     <div className="trade-tags">
       {groups.map((g) => (
@@ -80,15 +86,22 @@ function TradeTags({ trade }: { trade: StandardTrade }) {
   );
 }
 
-export function JournalPage({ trades: repo, quickLog }: { trades: TradeRepository; quickLog?: { sync: TradeSync; connector: DataSourceConnector } }) {
+export function JournalPage({ trades: repo, sync, connector, live }: { trades: TradeRepository; sync: TradeSync; connector: DataSourceConnector; live: boolean }) {
   const [logging, setLogging] = useState(false);
   const [trades, setTrades] = useState<StandardTrade[] | null>(null);
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [filters, setFiltersState] = useState<Filters>(() => parseJournalQuery(location.hash));
+  // Keep the filters in the URL so any page can link to "these trades", without a hashchange re-render.
+  const setFilters = (f: Filters) => {
+    setFiltersState(f);
+    history.replaceState(null, '', journalLink(f));
+  };
+  const setDim = (key: string, value: string) => setFilters({ ...filters, dims: { ...filters.dims, [key]: value } });
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'trade_date', dir: -1 });
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const reload = useCallback(() => void repo.list().then((l) => setTrades(takenOnly(l))), [repo]);
   useEffect(reload, [reload]);
+  const editing = useTradeEditing(trades, setTrades, { sync, connector, live });
 
   const options = useMemo(() => {
     const all = trades ?? [];
@@ -104,13 +117,10 @@ export function JournalPage({ trades: repo, quickLog }: { trades: TradeRepositor
 
   const visible = useMemo(() => {
     const f = filters;
-    return (trades ?? [])
+    return applyFilter(trades ?? [], { dims: f.dims, from: f.from, to: f.to }, DIMENSIONS)
       .filter(
         (t) =>
-          (!f.pair || t.currency_pair === f.pair) &&
-          (!f.setup || t.setup === f.setup) &&
-          (!f.management || optionalText(t, 'management_style') === f.management) &&
-          (!f.account || accountsOf(t).includes(f.account)) &&
+          (!f.review || reviewState(t) === f.review) &&
           (!f.outcome || outcomeOf(t) === f.outcome) &&
           (!f.dataset || t.source.datasetId === f.dataset) &&
           (!f.tag || tagGroup(f.tag.split(TAG_SEP)[0]).values(t).includes(f.tag.split(TAG_SEP)[1])),
@@ -124,7 +134,8 @@ export function JournalPage({ trades: repo, quickLog }: { trades: TradeRepositor
   }, [trades, filters, sort]);
 
   const s = useMemo(() => summarise(visible), [visible]);
-  const filtered = Object.values(filters).some(Boolean);
+  const filtered = Object.values(filters.dims).some(Boolean) || Object.entries(filters).some(([k, v]) => k !== 'dims' && v);
+  const chipDims = Object.entries(filters.dims).filter(([k, v]) => v && !SELECT_DIMS.includes(k));
 
   const removeDataset = async (datasetId: string, name: string, count: number) => {
     if (!window.confirm(`Remove ${count} trades imported from “${name}”? Trading Centre syncs will skip it until you switch it back on. Your Notion data isn't affected.`)) return;
@@ -174,16 +185,14 @@ export function JournalPage({ trades: repo, quickLog }: { trades: TradeRepositor
       <JournalHead
         count={trades.length}
         actions={
-          quickLog && journals.length > 0 ? (
+          live && journals.length > 0 ? (
             <button className="btn btn--primary" onClick={() => setLogging(true)}>
               Log trade
             </button>
           ) : undefined
         }
       />
-      {quickLog && (
-        <QuickLogDialog open={logging} onClose={() => setLogging(false)} onLogged={reload} sync={quickLog.sync} connector={quickLog.connector} datasets={journals} />
-      )}
+      {live && <QuickLogDialog open={logging} onClose={() => setLogging(false)} onLogged={reload} sync={sync} connector={connector} datasets={journals} />}
 
       <div className="metrics metrics--5">
         <Stat label={filtered ? 'Trades (filtered)' : 'Trades'} value={s.count} foot={`${s.wins}W · ${s.losses}L · ${s.breakeven} BE`} />
@@ -218,23 +227,23 @@ export function JournalPage({ trades: repo, quickLog }: { trades: TradeRepositor
       <section className="panel">
         <header className="panel__head panel__head--wrap">
           <div className="filters">
-            <FilterSelect label="Pair" value={filters.pair} options={options.pairs} onChange={(pair) => setFilters({ ...filters, pair })} />
-            <FilterSelect label="Setup" value={filters.setup} options={options.setups} onChange={(setup) => setFilters({ ...filters, setup })} />
+            <FilterSelect label="Pair" value={filters.dims.currency_pair ?? ''} options={options.pairs} onChange={(v) => setDim('currency_pair', v)} />
+            <FilterSelect label="Setup" value={filters.dims.setup ?? ''} options={options.setups} onChange={(v) => setDim('setup', v)} />
             {options.managements.length > 0 && (
               <FilterSelect
                 label="Management"
-                value={filters.management}
+                value={filters.dims.management_style ?? ''}
                 options={options.managements}
-                onChange={(management) => setFilters({ ...filters, management })}
+                onChange={(v) => setDim('management_style', v)}
               />
             )}
             {options.accounts.length > 0 && (
-              <FilterSelect label="Account" value={filters.account} options={options.accounts} onChange={(account) => setFilters({ ...filters, account })} />
+              <FilterSelect label="Account" value={filters.dims.account ?? ''} options={options.accounts} onChange={(v) => setDim('account', v)} />
             )}
             {options.tags.length > 0 && (
               <FilterSelect
                 label="Tag"
-                value={filters.tag}
+                value={filters.tag ?? ''}
                 options={options.tags.map((o) => o.key)}
                 labels={Object.fromEntries(options.tags.map((o) => [o.key, o.label]))}
                 onChange={(tag) => setFilters({ ...filters, tag })}
@@ -242,15 +251,32 @@ export function JournalPage({ trades: repo, quickLog }: { trades: TradeRepositor
             )}
             <FilterSelect
               label="Outcome"
-              value={filters.outcome}
+              value={filters.outcome ?? ''}
               options={['win', 'loss', 'breakeven']}
               labels={OUTCOME_LABEL}
-              onChange={(outcome) => setFilters({ ...filters, outcome: outcome as Filters['outcome'] })}
+              onChange={(outcome) => setFilters({ ...filters, outcome: (outcome || undefined) as Filters['outcome'] })}
             />
+            <FilterSelect
+              label="Review"
+              value={filters.review ?? ''}
+              options={['pending', 'ready', 'reviewed']}
+              labels={REVIEW_LABEL}
+              onChange={(review) => setFilters({ ...filters, review: (review || undefined) as Filters['review'] })}
+            />
+            {chipDims.map(([k, v]) => (
+              <button key={k} className="btn btn--xs btn--ghost filter-chip" onClick={() => setDim(k, '')} aria-label={`Remove ${getDimension(k).label} filter`}>
+                {getDimension(k).label}: {v} <Icon name="x" size={12} />
+              </button>
+            ))}
+            {(filters.from || filters.to) && (
+              <button className="btn btn--xs btn--ghost filter-chip" onClick={() => setFilters({ ...filters, from: undefined, to: undefined })} aria-label="Remove date filter">
+                {filters.from ? fmtDate(filters.from) : 'Start'} – {filters.to ? fmtDate(filters.to) : 'today'} <Icon name="x" size={12} />
+              </button>
+            )}
             {options.datasets.length > 1 && (
               <FilterSelect
                 label="Journal"
-                value={filters.dataset}
+                value={filters.dataset ?? ''}
                 options={options.datasets.map((d) => d.datasetId)}
                 labels={Object.fromEntries(options.datasets.map((d) => [d.datasetId, d.datasetName]))}
                 onChange={(dataset) => setFilters({ ...filters, dataset })}
@@ -315,11 +341,12 @@ export function JournalPage({ trades: repo, quickLog }: { trades: TradeRepositor
                       <td>
                         <Badge tone={OUTCOME_TONE[outcome]}>{OUTCOME_LABEL[outcome]}</Badge>
                       </td>
-                      <td>
+                      <td className="journal-table__end">
+                        <span className={`review-dot review-dot--${reviewState(t)}`} title={REVIEW_STATUS[reviewState(t)]} aria-label={REVIEW_STATUS[reviewState(t)]} />
                         <button
                           className="icon-btn"
                           aria-expanded={open}
-                          aria-label="Show trade details"
+                          aria-label="Show and assess this trade"
                           onClick={(e) => {
                             e.stopPropagation();
                             setExpanded(open ? null : t.id);
@@ -358,6 +385,12 @@ export function JournalPage({ trades: repo, quickLog }: { trades: TradeRepositor
                                 <dd>{t.source.datasetName}</dd>
                               </div>
                             </dl>
+                          </div>
+                          <div className="journal-assess">
+                            <h3 className="label">
+                              Assessment <span className={`badge ${STATE_BADGE[reviewState(t)]}`}>{REVIEW_STATUS[reviewState(t)]}</span>
+                            </h3>
+                            <TradeAssessment t={t} {...editing} />
                           </div>
                         </td>
                       </tr>

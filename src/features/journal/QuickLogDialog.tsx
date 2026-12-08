@@ -4,13 +4,31 @@ import type { DataSourceConnector, SourceProperty } from '../../domain/source/ty
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import type { TradeSync } from '../../domain/trades/writeback';
 import { Icon, Spinner } from '../../ui/primitives';
+import { plainError } from '../../domain/plainError';
 import { TagPicker } from '../../ui/TagPicker';
 
 /** What you log at the time of the trade. Post-trade fields are filled in later, in the weekly review. */
-const FIELDS = [
-  'trade_date', 'currency_pair', 'direction', 'setup', 'trading_session', 'timeframe', 'entry_type', 'management_style', 'account',
-  'risk_percentage', 'profit_loss_percentage', 'execution_rating', 'technical_tags', 'psychology_tags',
-];
+const BASIC = ['trade_date', 'currency_pair', 'direction', 'setup', 'account', 'risk_percentage', 'profit_loss_percentage', 'missed_reason'];
+const MORE = ['trading_session', 'timeframe', 'entry_type', 'management_style', 'execution_rating', 'technical_tags', 'psychology_tags'];
+/** Values most traders repeat trade to trade, pre-filled from the last trade logged here. */
+const REMEMBER = ['account', 'risk_percentage', 'trading_session', 'timeframe', 'management_style', 'entry_type'];
+const MEMORY_KEY = 'tradelens.quicklog.v1';
+
+function remembered(): Record<string, TradeFieldValue> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(MEMORY_KEY) ?? '{}');
+    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => REMEMBER.includes(k))) : {};
+  } catch {
+    return {};
+  }
+}
+function remember(values: Record<string, TradeFieldValue>) {
+  try {
+    localStorage.setItem(MEMORY_KEY, JSON.stringify(Object.fromEntries(REMEMBER.filter((k) => values[k] !== null && values[k] !== undefined && values[k] !== '').map((k) => [k, values[k]]))));
+  } catch {
+    // Storage unavailable: the next log just starts blank.
+  }
+}
 const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percentage', 'profit_loss_percentage']);
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -37,14 +55,16 @@ export function QuickLogDialog({
   const [props, setProps] = useState<Record<string, SourceProperty> | null>(null);
   const [values, setValues] = useState<Record<string, TradeFieldValue>>({});
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
+  const [missedTrade, setMissedTrade] = useState(false);
 
   useEffect(() => {
     const d = ref.current;
     if (open && d && !d.open) d.showModal();
     if (!open && d?.open) d.close();
     if (open) {
-      setValues({ trade_date: today() });
+      setValues({ ...remembered(), trade_date: today() });
       setState({ kind: 'idle' });
+      setMissedTrade(false);
       setDatasetId((id) => id || datasets[0]?.id || '');
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -57,14 +77,23 @@ export function QuickLogDialog({
       try {
         const [cols, schema] = await Promise.all([sync.columnsOf(datasetId), connector.getSchema(datasetId)]);
         const byId = new Map(schema.properties.map((p) => [p.id, p]));
-        setProps(Object.fromEntries(Object.entries(cols).flatMap(([k, id]) => (byId.has(id) ? [[k, byId.get(id)!]] : []))));
+        const next: Record<string, SourceProperty> = Object.fromEntries(Object.entries(cols).flatMap(([k, id]) => (byId.has(id) ? [[k, byId.get(id)!]] : [])));
+        setProps(next);
+        // Drop remembered values this journal can't take (a column it lacks, or an option it doesn't have).
+        setValues((prev) =>
+          Object.fromEntries(Object.entries(prev).filter(([k, v]) => k === 'trade_date' || (next[k] && (!next[k].options?.length || typeof v !== 'string' || next[k].options!.includes(v))))),
+        );
       } catch (e) {
-        setState({ kind: 'error', message: e instanceof Error ? e.message : "Couldn't read the journal's columns." });
+        setState({ kind: 'error', message: plainError(e, "Couldn't read the journal's columns.") });
       }
     })();
   }, [open, datasetId, sync, connector]);
 
-  const shown = FIELDS.filter((k) => props?.[k]);
+  const statusOption = (re: RegExp) => props?.trade_status?.options?.find((o) => re.test(o)) ?? null;
+  const canMiss = !!statusOption(/miss/i);
+  const shownBasic = BASIC.filter((k) => props?.[k] && (k !== 'missed_reason' || missedTrade));
+  const shownMore = MORE.filter((k) => props?.[k]);
+  const moreFilled = shownMore.filter((k) => values[k] !== undefined && values[k] !== null && !(Array.isArray(values[k]) && !(values[k] as string[]).length)).length;
   const set = (k: string, v: TradeFieldValue) => setValues((prev) => ({ ...prev, [k]: v }));
   const missing = [...REQUIRED].filter((k) => props?.[k] && (values[k] === undefined || values[k] === null || values[k] === ''));
   const sending = state.kind === 'sending';
@@ -74,24 +103,26 @@ export function QuickLogDialog({
     if (!ds || !props) return;
     setState({ kind: 'sending' });
     const extra: Record<string, TradeFieldValue> = {};
-    const taken = props.trade_status?.options?.find((o) => /taken/i.test(o)) ?? null;
-    if (taken) extra.trade_status = taken;
-    if (props.review_status) extra.review_status = 'Pending review';
+    const status = missedTrade ? statusOption(/miss/i) : statusOption(/taken/i);
+    if (status) extra.trade_status = status;
+    if (props.review_status && !missedTrade) extra.review_status = 'Pending review';
     try {
       const trade = await sync.log(ds, { ...values, ...extra }, (k, v) =>
         DEF.get(k)?.unit === 'percent' && props[k]?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v,
       );
+      remember(values);
       onLogged(trade);
       onClose();
     } catch (e) {
-      setState({ kind: 'error', message: e instanceof Error ? e.message : 'Something went wrong.' });
+      setState({ kind: 'error', message: plainError(e) });
     }
   };
 
   const input = (k: string) => {
     const def = DEF.get(k)!;
     const prop = props![k];
-    const label = `${def.label}${REQUIRED.has(k) ? '' : ' (optional)'}`;
+    const base = missedTrade && k === 'profit_loss_percentage' ? 'Would-be P/L %' : def.label;
+    const label = `${base}${REQUIRED.has(k) ? '' : ' (optional)'}`;
     const v = values[k];
     if (def.valueKind === 'string_list')
       return <TagPicker key={k} label={label} tone="neutral" options={prop.options ?? []} value={Array.isArray(v) ? v : []} onChange={(x) => set(k, x)} />;
@@ -150,7 +181,7 @@ export function QuickLogDialog({
           <h2 id="quick-log-title" className="section-title">
             Log trade
           </h2>
-          <p className="section-sub">The basics now. Behaviour, review tags and lessons come in your weekly review.</p>
+          <p className="section-sub">The basics now. Your usual account, risk and session are filled in from your last log; assess the trade later.</p>
         </div>
         <button className="icon-btn" onClick={onClose} aria-label="Close" disabled={sending}>
           <Icon name="x" size={14} />
@@ -172,7 +203,35 @@ export function QuickLogDialog({
             </span>
           </label>
         )}
-        {!props ? state.kind !== 'error' && <p className="muted"><Spinner /> Reading your journal…</p> : <div className="quick-log__grid">{shown.map(input)}</div>}
+        {canMiss && (
+          <div className="segmented" role="radiogroup" aria-label="Trade type">
+            <button type="button" role="radio" aria-checked={!missedTrade} className={!missedTrade ? 'is-active' : ''} onClick={() => setMissedTrade(false)}>
+              Taken
+            </button>
+            <button type="button" role="radio" aria-checked={missedTrade} className={missedTrade ? 'is-active' : ''} onClick={() => setMissedTrade(true)}>
+              Missed
+            </button>
+          </div>
+        )}
+        {!props ? (
+          state.kind !== 'error' && (
+            <p className="muted">
+              <Spinner /> Reading your journal…
+            </p>
+          )
+        ) : (
+          <>
+            <div className="quick-log__grid">{shownBasic.map(input)}</div>
+            {shownMore.length > 0 && (
+              <details className="quick-log__more">
+                <summary>
+                  More details <span className="muted">({moreFilled ? `${moreFilled} filled` : 'session, timeframe, tags…'})</span>
+                </summary>
+                <div className="quick-log__grid">{shownMore.map(input)}</div>
+              </details>
+            )}
+          </>
+        )}
         {state.kind === 'error' && (
           <p className="notice notice--error" role="alert">
             <Icon name="alert" size={14} /> {state.message}

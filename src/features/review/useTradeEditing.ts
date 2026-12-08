@@ -1,0 +1,74 @@
+import { useEffect, useState } from 'react';
+import { statusChange } from '../../domain/review/tradeReview';
+import type { DataSourceConnector } from '../../domain/source/types';
+import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
+import type { SyncState, TradeSync } from '../../domain/trades/writeback';
+
+const CARD_FIELDS = ['technical_tags', 'psychology_tags', 'behaviour_tags', 'technical_review_tags', 'psychology_review_tags'];
+
+export interface TradeEditing {
+  /** Known tags per field key (journal options plus tags already used). */
+  options: Record<string, string[]>;
+  /** Field keys the journal has a column for; null = edit everything locally. */
+  fields: Set<string> | null;
+  syncState: (t: StandardTrade) => SyncState | 'synced';
+  onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void;
+  onRetry: () => void;
+  onOverwrite: (t: StandardTrade) => void;
+}
+
+/**
+ * Everything a page needs to assess trades in place: tag options, which columns
+ * exist, and an edit that saves locally, queues the Notion write and keeps
+ * Review Status in step. Shared by the Journal, Daily and Weekly reviews.
+ */
+export function useTradeEditing(
+  all: StandardTrade[] | null,
+  setAll: (fn: (prev: StandardTrade[] | null) => StandardTrade[] | null) => void,
+  ctx: { sync: TradeSync; connector: DataSourceConnector; live: boolean },
+): TradeEditing {
+  const { sync, connector, live } = ctx;
+  const [, setSyncVersion] = useState(0);
+  useEffect(() => sync.subscribe(() => setSyncVersion((v) => v + 1)), [sync]);
+  const [meta, setMeta] = useState<{ options: Record<string, string[]>; fields: Set<string> | null }>({ options: {}, fields: null });
+
+  const datasetKey = [...new Set((all ?? []).filter((t) => t.source.kind === 'notion').map((t) => t.source.datasetId))].sort().join(',');
+  useEffect(() => {
+    if (!live || !all || !datasetKey) return;
+    const datasets = [...new Map(all.filter((t) => t.source.kind === 'notion').map((t) => [t.source.datasetId, t])).values()];
+    let current = true;
+    void (async () => {
+      const options: Record<string, string[]> = {};
+      const fields = new Set<string>();
+      for (const t of datasets) {
+        const cols = await sync.columns(t);
+        const schema = await connector.getSchema(t.source.datasetId).catch(() => null);
+        for (const [key, propId] of Object.entries(cols)) {
+          fields.add(key);
+          options[key] = [...(options[key] ?? []), ...(schema?.properties.find((p) => p.id === propId)?.options ?? [])];
+        }
+      }
+      if (current) setMeta({ options, fields });
+    })().catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [datasetKey, live, connector, sync]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const used = (k: string) => (all ?? []).flatMap((t) => (Array.isArray(t.optional[k]) ? (t.optional[k] as string[]) : []));
+  const options = Object.fromEntries(CARD_FIELDS.map((k) => [k, [...new Set([...(meta.options[k] ?? []), ...used(k)])]]));
+
+  return {
+    options,
+    fields: meta.fields,
+    syncState: (t) => sync.stateOf(t.id),
+    onEdit: (t, changes) =>
+      void (async () => {
+        const status = statusChange({ ...t, optional: { ...t.optional, ...changes } });
+        const updated = await sync.edit(t, status ? { ...changes, review_status: status } : changes);
+        setAll((prev) => (prev ? prev.map((x) => (x.id === t.id ? updated : x)) : prev));
+      })(),
+    onRetry: () => void sync.flush(),
+    onOverwrite: (t) => void sync.flush(t.id),
+  };
+}

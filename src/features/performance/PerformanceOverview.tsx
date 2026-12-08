@@ -18,6 +18,7 @@ import type { StandardTrade } from '../../domain/trades/types';
 import { EquityCurve } from '../../ui/charts/EquityCurve';
 import { takenOnly } from '../../domain/trades/status';
 import { BreakdownTable } from './BreakdownTable';
+import { journalLink } from '../../domain/journal/journalQuery';
 import { PerformanceTabs } from './PerformanceTabs';
 import { FilterSelect } from '../../ui/FilterSelect';
 import { Badge, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
@@ -145,7 +146,7 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
                   ))}
                 </div>
               </header>
-              <BreakdownTable rows={rows} label={getDimension(activeGroup.key).label} />
+              <BreakdownTable rows={rows} label={getDimension(activeGroup.key).label} onSelect={(v) => (location.hash = journalLink({ dims: { ...dims, [activeGroup.key]: v }, from: filter.from, to: filter.to }))} />
             </section>
           )}
 

@@ -2,8 +2,9 @@ import { originalRating, ratingGaps, reviewRating } from '../../domain/review/ra
 import { REVIEW_STATUS, reviewProgress, reviewState, type ReviewState } from '../../domain/review/tradeReview';
 import { behaviourTone } from '../../domain/tags/tags';
 import type { SyncState } from '../../domain/trades/writeback';
+import type { TradeEditing } from './useTradeEditing';
 import { TagPicker } from '../../ui/TagPicker';
-import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
+import type { StandardTrade } from '../../domain/trades/types';
 import { fmtDate, fmtR, Icon, signTone } from '../../ui/primitives';
 
 type Tone = 'gain' | 'loss' | 'neutral';
@@ -24,147 +25,131 @@ const SYNC_LABEL: Record<SyncState, string> = { pending: 'Saving…', failed: 'N
 const listOf = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 const behaviourToneOf = (tag: string): Tone => (behaviourTone(tag) === 'good' ? 'gain' : behaviourTone(tag) === 'bad' ? 'loss' : 'neutral');
 
+/** The post-trade assessment of one trade: pre- and post-trade tags, review rating and lesson. */
+export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverwrite }: { t: StandardTrade } & Omit<TradeEditing, 'onRetry'>) {
+  const has = (k: string) => !fields || fields.has(k);
+  const orig = originalRating(t);
+  const rev = reviewRating(t);
+  const picker = (f: { key: string; label: string }, toneOf?: (tag: string) => Tone) =>
+    has(f.key) && <TagPicker key={f.key} label={f.label} tone="neutral" toneOf={toneOf} options={options[f.key] ?? []} value={listOf(t.optional[f.key])} onChange={(v) => onEdit(t, { [f.key]: v })} />;
+  return (
+    <div className="trade-card__body">
+      <div>
+        <h3 className="label trade-card__group">Before the trade</h3>
+        {PRE.map((f) => picker(f))}
+      </div>
+      <div>
+        <h3 className="label trade-card__group">After the trade</h3>
+        {POST.map((f) => picker(f, f.key === 'behaviour_tags' ? behaviourToneOf : undefined))}
+        {has('review_rating') && (
+          <div className="daily-field">
+            <span className="label">Review rating {orig !== null && <span className="muted">(at the time: {orig}/5)</span>}</span>
+            <span className="rate-picker" role="radiogroup" aria-label={`Review rating for ${t.currency_pair} on ${t.trade_date}`}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button key={n} role="radio" aria-checked={rev === n} className={`rate-picker__btn ${rev === n ? 'is-active' : ''}`} onClick={() => onEdit(t, { review_rating: rev === n ? null : n })}>
+                  {n}
+                </button>
+              ))}
+            </span>
+          </div>
+        )}
+        {has('lesson') && (
+          <label className="daily-field">
+            <span className="label">Lesson</span>
+            <textarea
+              className="textarea"
+              rows={2}
+              placeholder="The one thing to take from this trade"
+              defaultValue={typeof t.optional.lesson === 'string' ? t.optional.lesson : ''}
+              onBlur={(e) => e.target.value !== (t.optional.lesson ?? '') && onEdit(t, { lesson: e.target.value || null })}
+            />
+          </label>
+        )}
+        {syncState(t) === 'conflict' && (
+          <p className="notice notice--error" role="alert">
+            This trade was changed in Notion after your last sync. Sync to load the Notion version, or{' '}
+            <button className="btn btn--ghost btn--sm" onClick={() => onOverwrite(t)}>
+              keep my changes
+            </button>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Trades as collapsible assessment cards; only the next one awaiting assessment starts open. */
+export function TradeCards({ trades, ...edit }: { trades: StandardTrade[] } & TradeEditing) {
+  const firstPending = trades.findIndex((t) => reviewState(t) === 'pending');
+  const unsaved = trades.filter((t) => ['failed', 'conflict'].includes(edit.syncState(t)));
+  return (
+    <>
+      {unsaved.length > 0 && (
+        <p className="notice notice--error rate-error" role="alert">
+          <Icon name="alert" size={14} /> {unsaved.length} trade{unsaved.length === 1 ? '' : 's'} saved in Tradelens but not yet in Notion.{' '}
+          <button className="btn btn--ghost btn--sm" onClick={edit.onRetry}>
+            Retry
+          </button>
+        </p>
+      )}
+      <ul className="trade-cards">
+        {trades.map((t, i) => {
+          const state = reviewState(t);
+          const sync = edit.syncState(t);
+          return (
+            <li key={t.id}>
+              <details className="trade-card" open={i === firstPending}>
+                <summary className="trade-card__head">
+                  <span className="rate-row__main">
+                    <span className="strong">
+                      {t.currency_pair} <span className="muted">· {t.setup}</span>
+                    </span>
+                    <span className="muted small">{fmtDate(t.trade_date)}</span>
+                  </span>
+                  <span className={`num ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</span>
+                  <span className={`badge ${STATE_BADGE[state]}`}>{REVIEW_STATUS[state]}</span>
+                  {sync !== 'synced' && <span className={`badge ${sync === 'pending' ? 'badge--info' : 'badge--negative'}`}>{SYNC_LABEL[sync]}</span>}
+                  {t.source.recordUrl && (
+                    <a className="icon-btn" href={t.source.recordUrl} target="_blank" rel="noreferrer" aria-label="Open in Notion" onClick={(e) => e.stopPropagation()}>
+                      <Icon name="external" size={14} />
+                    </a>
+                  )}
+                  <Icon name="chevronDown" size={14} className="trade-card__chev" />
+                </summary>
+                <TradeAssessment t={t} {...edit} />
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
 /**
  * Weekly: every trade of the week as a card. Fill in or correct its pre- and
  * post-trade tags, re-rate it and note the lesson, without leaving the review.
  */
-export function TradeReviewCards({
-  trades,
-  options,
-  fields,
-  syncState,
-  onEdit,
-  onRetry,
-  onOverwrite,
-  reflectionDone,
-}: {
-  trades: StandardTrade[];
-  /** Known tags per field key (journal options plus tags already used). */
-  options: Record<string, string[]>;
-  /** Field keys the journal has a column for; null = edit everything locally. */
-  fields: Set<string> | null;
-  syncState: (t: StandardTrade) => SyncState | 'synced';
-  onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void;
-  onRetry: () => void;
-  onOverwrite: (t: StandardTrade) => void;
-  reflectionDone: boolean;
-}) {
+export function TradeReviewCards({ trades, ...edit }: { trades: StandardTrade[] } & TradeEditing) {
   const p = reviewProgress(trades);
-  // Progressive disclosure: open only the next trade that needs assessing.
-  const firstPending = trades.findIndex((t) => reviewState(t) === 'pending');
-  const has = (k: string) => !fields || fields.has(k);
-  const unsaved = trades.filter((t) => ['failed', 'conflict'].includes(syncState(t)));
   return (
-    <section className="panel">
+    <section className="panel" id="review-trades">
       <header className="panel__head">
         <div>
-          <h2 className="section-title">This week's trades</h2>
-          <p className="section-sub">
-            Finish each trade's assessment here. Changes save to Notion as you go. Publishing the weekly review marks assessed trades as reviewed.
-          </p>
+          <h2 className="section-title">Assess this week's trades</h2>
+          <p className="section-sub">Tag what happened, re-rate each trade and note the lesson. Changes save to Notion as you go.</p>
         </div>
       </header>
       <div className="panel__body review-progress">
         <span className="strong">
-          {p.reviewed} of {p.total} reviewed
+          {p.reviewed + p.ready} of {p.total} assessed
         </span>
         <span className="review-progress__bar" aria-hidden="true">
           <span className="review-progress__reviewed" style={{ width: `${(p.reviewed / Math.max(1, p.total)) * 100}%` }} />
           <span className="review-progress__ready" style={{ width: `${(p.ready / Math.max(1, p.total)) * 100}%` }} />
         </span>
-        <span className="muted small">
-          {p.pending} awaiting assessment · {p.ready} ready for weekly review · Weekly reflection {reflectionDone ? 'published' : 'not published yet'}
-        </span>
       </div>
-      {unsaved.length > 0 && (
-        <p className="notice notice--error rate-error" role="alert">
-          <Icon name="alert" size={14} /> {unsaved.length} trade{unsaved.length === 1 ? '' : 's'} saved in Tradelens but not yet in Notion.{' '}
-          <button className="btn btn--ghost btn--sm" onClick={onRetry}>
-            Retry
-          </button>
-        </p>
-      )}
-      {trades.length === 0 ? (
-        <p className="panel__body muted">No trades this week.</p>
-      ) : (
-        <ul className="trade-cards">
-          {trades.map((t, i) => {
-            const state = reviewState(t);
-            const sync = syncState(t);
-            const orig = originalRating(t);
-            const rev = reviewRating(t);
-            const picker = (f: { key: string; label: string }, toneOf?: (tag: string) => Tone) =>
-              has(f.key) && (
-                <TagPicker key={f.key} label={f.label} tone="neutral" toneOf={toneOf} options={options[f.key] ?? []} value={listOf(t.optional[f.key])} onChange={(v) => onEdit(t, { [f.key]: v })} />
-              );
-            return (
-              <li key={t.id}>
-                <details className="trade-card" open={i === firstPending}>
-                  <summary className="trade-card__head">
-                    <span className="rate-row__main">
-                      <span className="strong">
-                        {t.currency_pair} <span className="muted">· {t.setup}</span>
-                      </span>
-                      <span className="muted small">{fmtDate(t.trade_date)}</span>
-                    </span>
-                    <span className={`num ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</span>
-                    <span className={`badge ${STATE_BADGE[state]}`}>{REVIEW_STATUS[state]}</span>
-                    {sync !== 'synced' && <span className={`badge ${sync === 'pending' ? 'badge--info' : 'badge--negative'}`}>{SYNC_LABEL[sync]}</span>}
-                    {t.source.recordUrl && (
-                      <a className="icon-btn" href={t.source.recordUrl} target="_blank" rel="noreferrer" aria-label="Open in Notion" onClick={(e) => e.stopPropagation()}>
-                        <Icon name="external" size={14} />
-                      </a>
-                    )}
-                    <Icon name="chevronDown" size={14} className="trade-card__chev" />
-                  </summary>
-                  <div className="trade-card__body">
-                    <div>
-                      <h3 className="label trade-card__group">Before the trade</h3>
-                      {PRE.map((f) => picker(f))}
-                    </div>
-                    <div>
-                      <h3 className="label trade-card__group">After the trade</h3>
-                      {POST.map((f) => picker(f, f.key === 'behaviour_tags' ? behaviourToneOf : undefined))}
-                      {has('review_rating') && (
-                        <div className="daily-field">
-                          <span className="label">Review rating {orig !== null && <span className="muted">(at the time: {orig}/5)</span>}</span>
-                          <span className="rate-picker" role="radiogroup" aria-label={`Review rating for ${t.currency_pair} on ${t.trade_date}`}>
-                            {[1, 2, 3, 4, 5].map((n) => (
-                              <button key={n} role="radio" aria-checked={rev === n} className={`rate-picker__btn ${rev === n ? 'is-active' : ''}`} onClick={() => onEdit(t, { review_rating: rev === n ? null : n })}>
-                                {n}
-                              </button>
-                            ))}
-                          </span>
-                        </div>
-                      )}
-                      {has('lesson') && (
-                        <label className="daily-field">
-                          <span className="label">Lesson</span>
-                          <textarea
-                            className="textarea"
-                            rows={2}
-                            placeholder="The one thing to take from this trade"
-                            defaultValue={typeof t.optional.lesson === 'string' ? t.optional.lesson : ''}
-                            onBlur={(e) => e.target.value !== (t.optional.lesson ?? '') && onEdit(t, { lesson: e.target.value || null })}
-                          />
-                        </label>
-                      )}
-                      {sync === 'conflict' && (
-                        <p className="notice notice--error" role="alert">
-                          This trade was changed in Notion after your last sync. Sync to load the Notion version, or{' '}
-                          <button className="btn btn--ghost btn--sm" onClick={() => onOverwrite(t)}>
-                            keep my changes
-                          </button>
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </details>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {trades.length === 0 ? <p className="panel__body muted">No trades this week.</p> : <TradeCards trades={trades} {...edit} />}
     </section>
   );
 }

@@ -1,4 +1,7 @@
-import type { PlanRepository } from '../../domain/review/daily';
+import { hasContent, planKey, type DailyRepository, type PlanRepository } from '../../domain/review/daily';
+import { periodRange } from '../../domain/analytics/review';
+import { todayTasks } from '../../domain/review/today';
+import { journalLink } from '../../domain/journal/journalQuery';
 import { activeFocusAreas } from '../../domain/review/focus';
 import { FocusAreas } from '../review/FocusAreas';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
@@ -30,7 +33,7 @@ function initialMonth(trades: StandardTrade[]): { year: number; month: number } 
   return { year: Number(target.slice(0, 4)), month: Number(target.slice(5, 7)) - 1 };
 }
 
-export function OverviewPage({ trades: repo, plans, accounts }: { trades: TradeRepository; plans?: PlanRepository; accounts?: AccountRepository }) {
+export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades: TradeRepository; plans?: PlanRepository; accounts?: AccountRepository; daily?: DailyRepository }) {
   const [trades, setTrades] = useState<StandardTrade[] | null>(null);
   const [boxes, setBoxesState] = useState(loadBoxes);
   const [editing, setEditing] = useState(false);
@@ -42,6 +45,8 @@ export function OverviewPage({ trades: repo, plans, accounts }: { trades: TradeR
   const [metric, setMetric] = useState<CalendarMetric>('r');
   const [selected, setSelected] = useState<string | null>(null);
   const [news, setNews] = useState<Map<string, NewsEvent[]>>(new Map());
+  const [dailyLogged, setDailyLogged] = useState(true);
+  useEffect(() => void daily?.get(todayIso()).then((d) => setDailyLogged(!!d && hasContent(d))), [daily]);
 
   // High-impact economic news for the visible month (optional — empty on failure).
   useEffect(() => {
@@ -90,6 +95,9 @@ export function OverviewPage({ trades: repo, plans, accounts }: { trades: TradeR
   }
 
   const day = selected ? days.get(selected) : undefined;
+  const week = periodRange('week', todayIso());
+  const openObjectives = plans ? plans.get(planKey('week', week.start)).filter((i) => i.text.trim() && i.status === 'open').length : 0;
+  const tasks = todayTasks(trades, todayIso(), { dailyLogged: !daily || dailyLogged, openObjectives });
   const moveMonth = (delta: number) => {
     const d = new Date(Date.UTC(ym.year, ym.month + delta, 1));
     setYm({ year: d.getUTCFullYear(), month: d.getUTCMonth() });
@@ -98,6 +106,21 @@ export function OverviewPage({ trades: repo, plans, accounts }: { trades: TradeR
   return (
     <div className="page">
       <PageHead onCustomise={() => setEditing((e) => !e)} />
+
+      <nav className="today" aria-label="To do">
+        <span className="today__title">To do</span>
+        {tasks.length === 0 ? (
+          <span className="today__done">
+            <Icon name="check" size={14} /> All caught up
+          </span>
+        ) : (
+          tasks.map((t) => (
+            <a key={t.key} className="today__task" href={t.href}>
+              {t.label} <Icon name="arrowRight" size={12} />
+            </a>
+          ))
+        )}
+      </nav>
 
       {boxes.length > 0 && (
         <div className="metrics metrics--fit" style={{ '--n': fitColumns(boxes.length) } as CSSProperties}>
@@ -155,6 +178,11 @@ export function OverviewPage({ trades: repo, plans, accounts }: { trades: TradeR
             {day && (
               <span className={`panel__aside num ${signTone(metricValue(day, metric))}`}>{fmtMetric(metricValue(day, metric), metric)}</span>
             )}
+            {selected && (
+              <a className="btn btn--sm btn--ghost" href={`#/review/day/${selected}`}>
+                Review this day
+              </a>
+            )}
           </header>
           {day ? (
             <ul className="day-list">
@@ -185,6 +213,11 @@ export function OverviewPage({ trades: repo, plans, accounts }: { trades: TradeR
             <Badge tone="neutral">{fmtDate(trades.reduce((a, t) => (t.trade_date < a ? t.trade_date : a), trades[0].trade_date))}</Badge>
             <span className="muted">to</span>
             <Badge tone="neutral">{fmtDate(trades.reduce((a, t) => (t.trade_date > a ? t.trade_date : a), ''))}</Badge>
+            {selected && (
+              <a className="link" href={journalLink({ from: selected, to: selected })}>
+                This day in the Journal
+              </a>
+            )}
             <a className="link" href="#/journal">
               All trades <Icon name="arrowRight" size={12} />
             </a>

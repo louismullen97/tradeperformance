@@ -397,7 +397,7 @@ export function PlanPanel({
   onNextChange: (items: PlanItem[]) => void;
 }) {
   return (
-    <section className="panel">
+    <section className="panel" id="review-objectives">
       <header className="panel__head">
         <div>
           <h2 className="section-title">{title}</h2>

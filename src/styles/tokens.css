@@ -90,6 +90,7 @@
   --side-hover: rgba(255, 255, 255, 0.05);
   --side-active: rgba(255, 255, 255, 0.085);
   --side-border: rgba(255, 255, 255, 0.07);
+  --side-error: #ff9a9f;
 
   /* ── Typography ───────────────────────────────────────────────────── */
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;

@@ -9,7 +9,6 @@ import { LocalStoragePlaybookRepository, LocalStorageRows, withPlaybook } from '
 import type { AccountProfile } from './domain/accounts/accounts';
 import { removeForeignData } from './domain/centre/cleanup';
 import { autoSync } from './domain/centre/sync';
-import { NOTION_SYNCED } from './app/App';
 import { loadCentre } from './domain/centre/settings';
 import { LocalStorageDailyRepository, LocalStoragePlanRepository } from './domain/review/daily';
 import { LocalStorageTradeRepository } from './domain/trades/repository';
@@ -92,15 +91,21 @@ async function main() {
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App accounts={accounts} services={services} trades={tradeRepo} tradeSync={tradeSync} flow={flow} daily={daily} plans={plans} status={status} demo={demo} hasTrades={hasTrades} />
+      <App
+        accounts={accounts}
+        services={services}
+        trades={tradeRepo}
+        tradeSync={tradeSync}
+        flow={flow}
+        daily={daily}
+        plans={plans}
+        status={status}
+        demo={demo}
+        hasTrades={hasTrades}
+        onSync={demo ? undefined : (force) => autoSync(services, tradeSync, force ? { minGapMs: 0 } : {})}
+      />
     </StrictMode>,
   );
-
-  // Keep Tradelens in step with Notion without a manual sync; a failure just leaves the last synced data.
-  if (!demo)
-    void autoSync(services, tradeSync)
-      .then((r) => r === 'synced' && window.dispatchEvent(new Event(NOTION_SYNCED)))
-      .catch(() => {});
 }
 
 void main();

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Icon, type IconName } from '../ui/primitives';
+import { Icon, relativeTime, Spinner, type IconName } from '../ui/primitives';
 
 export type View = 'overview' | 'journal' | 'performance' | 'strategy' | 'review' | 'psychology' | 'missed' | 'imports';
 
@@ -25,7 +25,6 @@ const NAV: { section: string; items: { label: string; icon: IconName; view?: Vie
     section: 'Data',
     items: [
       { label: 'Imports', icon: 'upload', view: 'imports' },
-      { label: 'Data sources', icon: 'database' },
     ],
   },
 ];
@@ -41,6 +40,15 @@ const CRUMBS: Record<View, string[]> = {
   imports: ['Data', 'Imports'],
 };
 
+function syncLine(s: SyncStatus): string {
+  if (s.state === 'syncing') return 'Syncing…';
+  if (s.state === 'error') return s.message ?? "Couldn't sync";
+  const mins = s.lastSync ? Math.round((Date.now() - Date.parse(s.lastSync)) / 60_000) : null;
+  const ago = mins === null ? '' : mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 24 * 60 ? `${Math.round(mins / 60)} h ago` : relativeTime(s.lastSync);
+  const when = s.lastSync ? `Synced ${ago}` : 'Not synced yet';
+  return s.message ? `${when} · ${s.message}` : when;
+}
+
 function Logo() {
   return (
     <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
@@ -50,10 +58,19 @@ function Logo() {
   );
 }
 
+export interface SyncStatus {
+  state: 'idle' | 'syncing' | 'error';
+  lastSync?: string;
+  /** Plain-language reason when state is 'error', or a note (e.g. edits still waiting). */
+  message?: string;
+  onSync: () => void;
+}
+
 export interface ConnectionInfo {
   live: boolean;
   title: string;
   subtitle: string;
+  sync?: SyncStatus;
 }
 
 export function AppShell({ children, connection, view, sub }: { children: ReactNode; connection: ConnectionInfo; view: View; sub?: string }) {
@@ -100,8 +117,15 @@ export function AppShell({ children, connection, view, sub }: { children: ReactN
             <span className={`status-dot ${connection.live ? 'status-dot--live' : 'status-dot--idle'}`} />
             <div className="sidebar__conn-text">
               <div className="sidebar__conn-title">{connection.title}</div>
-              <div className="sidebar__conn-sub">{connection.subtitle}</div>
+              <div className={`sidebar__conn-sub ${connection.sync?.state === 'error' ? 'is-error' : ''}`} role="status">
+                {connection.sync ? syncLine(connection.sync) : connection.subtitle}
+              </div>
             </div>
+            {connection.sync && (
+              <button className="icon-btn sidebar__sync" onClick={connection.sync.onSync} disabled={connection.sync.state === 'syncing'} aria-label="Sync with Notion now" title="Sync now">
+                {connection.sync.state === 'syncing' ? <Spinner /> : <Icon name="refresh" size={14} />}
+              </button>
+            )}
           </div>
         </div>
       </aside>

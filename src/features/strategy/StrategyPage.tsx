@@ -21,6 +21,7 @@ import type { TradeRepository } from '../../domain/trades/repository';
 import type { TradeStatus } from '../../domain/trades/status';
 import type { TradeSummary } from '../../domain/trades/summary';
 import type { StandardTrade } from '../../domain/trades/types';
+import { journalLink } from '../../domain/journal/journalQuery';
 import { PageHeader } from '../../ui/PageHeader';
 import { fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 
@@ -140,6 +141,12 @@ export function StrategyPage({ trades: repo, setup: routeSetup, plans }: { trade
       {header}
 
       <div className="filter-bar">
+        {active.counts.taken > 0 && (
+          // shortcut: matches the setup's main spelling only; variants ("3 touch") need a setup-key filter in the Journal.
+          <a className="link small filter-bar__end" href={journalLink({ dims: { setup: active.label } })}>
+            View {active.counts.taken} live trade{active.counts.taken === 1 ? '' : 's'} in the Journal <Icon name="arrowRight" size={12} />
+          </a>
+        )}
         <div className="segmented" role="group" aria-label="Include">
           {STATUSES.map((s) => (
             <button key={s} aria-pressed={statuses.includes(s)} className={statuses.includes(s) ? 'is-active' : ''} onClick={() => toggleStatus(s)} title={STATUS_HINT[s]}>
