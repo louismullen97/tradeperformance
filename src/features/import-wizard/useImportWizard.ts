@@ -1,3 +1,4 @@
+import { plainError } from '../../domain/plainError';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { canInclude, defaultDecision, type RecordDecision } from '../../domain/import/importService';
 import type { ImportResult, ImportTarget, ImportTargetKey } from '../../domain/import/targets';
@@ -66,7 +67,7 @@ export function useImportWizard(services: ImportServices) {
       setSavedIds(new Set(ids));
       void loadMissingCounts(list);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load databases.');
+      setError(plainError(e, 'Could not load databases.'));
     } finally {
       setBusy(null);
     }
@@ -102,7 +103,7 @@ export function useImportWizard(services: ImportServices) {
       }
       setStep('map');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load the database.');
+      setError(plainError(e, 'Could not load the database.'));
     } finally {
       setBusy(null);
     }
@@ -181,7 +182,7 @@ export function useImportWizard(services: ImportServices) {
       setBatch(result);
       setStep('done');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Import failed.');
+      setError(plainError(e, 'Import failed.'));
     } finally {
       setBusy(null);
     }

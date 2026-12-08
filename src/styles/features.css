@@ -3128,3 +3128,69 @@ button.highlight:hover {
   color: var(--accent-text);
   cursor: pointer;
 }
+.account__links {
+  display: flex;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+.review-details {
+  display: grid;
+  gap: var(--space-4);
+}
+.review-details > summary {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--accent-text);
+  cursor: pointer;
+}
+
+/* Journal on phones: each trade is a card, filters behind a toggle. */
+.journal-filters-toggle {
+  display: none;
+}
+@media (max-width: 600px) {
+  .journal-filters-toggle {
+    display: inline-flex;
+  }
+  .journal-filters:not(.is-open) {
+    display: none;
+  }
+  .journal-table thead,
+  .journal-table .jt-opt {
+    display: none;
+  }
+  .journal-table,
+  .journal-table tbody,
+  .journal-table .detail-row,
+  .journal-table .detail-row > td {
+    display: block;
+    width: 100%;
+  }
+  .journal-table .row {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    grid-template-areas:
+      'pair r end'
+      'setup pl end'
+      'date out end';
+    align-items: center;
+    column-gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-bottom: var(--border-width) solid var(--border);
+  }
+  .journal-table .row > td {
+    border: 0;
+    padding: 2px var(--space-3);
+    background: none;
+  }
+  .journal-table .row.is-open {
+    background: var(--surface-subtle);
+  }
+  .journal-table .jt-pair { grid-area: pair; }
+  .journal-table .jt-setup { grid-area: setup; color: var(--text-2); }
+  .journal-table .jt-date { grid-area: date; color: var(--text-3); font-size: var(--text-sm); }
+  .journal-table .jt-r { grid-area: r; }
+  .journal-table .jt-pl { grid-area: pl; }
+  .journal-table .jt-out { grid-area: out; justify-self: end; }
+  .journal-table .row > .journal-table__end { grid-area: end; }
+}

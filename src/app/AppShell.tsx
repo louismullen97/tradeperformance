@@ -1,43 +1,29 @@
 import { useState, type ReactNode } from 'react';
 import { Icon, relativeTime, Spinner, type IconName } from '../ui/primitives';
 
-export type View = 'overview' | 'journal' | 'performance' | 'strategy' | 'review' | 'psychology' | 'missed' | 'imports';
+export type View = 'overview' | 'journal' | 'performance' | 'strategy' | 'review' | 'psychology' | 'missed' | 'imports' | 'accounts' | 'settings';
 
-const NAV: { section: string; items: { label: string; icon: IconName; view?: View }[] }[] = [
-  {
-    section: 'Trading',
-    items: [
-      { label: 'Dashboard', icon: 'grid', view: 'overview' },
-      { label: 'Journal', icon: 'book', view: 'journal' },
-      { label: 'Performance', icon: 'chart', view: 'performance' },
-      { label: 'Strategy', icon: 'sparkle', view: 'strategy' },
-      { label: 'Review Centre', icon: 'refresh', view: 'review' },
-    ],
-  },
-  {
-    section: 'Behaviour',
-    items: [
-      { label: 'Psychology', icon: 'layers', view: 'psychology' },
-      { label: 'Missed trades', icon: 'search', view: 'missed' },
-    ],
-  },
-  {
-    section: 'Data',
-    items: [
-      { label: 'Imports', icon: 'upload', view: 'imports' },
-    ],
-  },
+/** Six destinations; the views folded into one (e.g. Missed under Journal) light up their parent. */
+const NAV: { label: string; icon: IconName; view: View; also?: View[] }[] = [
+  { label: 'Dashboard', icon: 'grid', view: 'overview' },
+  { label: 'Journal', icon: 'book', view: 'journal', also: ['missed'] },
+  { label: 'Review', icon: 'refresh', view: 'review' },
+  { label: 'Analyse', icon: 'chart', view: 'performance', also: ['strategy', 'psychology'] },
+  { label: 'Accounts', icon: 'layers', view: 'accounts' },
+  { label: 'Settings', icon: 'settings', view: 'settings', also: ['imports'] },
 ];
 
 const CRUMBS: Record<View, string[]> = {
   overview: ['Dashboard'],
-  journal: ['Trading', 'Journal'],
-  performance: ['Trading', 'Performance'],
-  strategy: ['Trading', 'Strategy'],
-  review: ['Trading', 'Review Centre'],
-  psychology: ['Behaviour', 'Psychology'],
-  missed: ['Behaviour', 'Missed trades'],
-  imports: ['Data', 'Imports'],
+  journal: ['Journal'],
+  missed: ['Journal', 'Missed'],
+  review: ['Review'],
+  performance: ['Analyse'],
+  strategy: ['Analyse', 'Setups'],
+  psychology: ['Analyse', 'Psychology'],
+  accounts: ['Accounts'],
+  settings: ['Settings'],
+  imports: ['Settings', 'Import a database'],
 };
 
 function syncLine(s: SyncStatus): string {
@@ -85,32 +71,17 @@ export function AppShell({ children, connection, view, sub }: { children: ReactN
           <span>Tradelens</span>
         </a>
         <nav className="sidebar__nav">
-          {NAV.map((group) => (
-            <div key={group.section} className="sidebar__group">
-              <div className="sidebar__section">{group.section}</div>
-              {group.items.map((item) => {
-                const active = item.view === view;
-                return (
-                  <a
-                    key={item.label}
-                    href={item.view ? `#/${item.view}` : '#'}
-                    onClick={(e) => {
-                      if (!item.view) e.preventDefault();
-                      setOpen(false);
-                    }}
-                    className={`sidebar__link ${active ? 'is-active' : ''} ${item.view ? '' : 'is-disabled'}`}
-                    aria-current={active ? 'page' : undefined}
-                    aria-disabled={!item.view}
-                    title={item.view ? undefined : 'Coming soon'}
-                  >
-                    <Icon name={item.icon} />
-                    <span>{item.label}</span>
-                    {!item.view && <span className="sidebar__soon">Soon</span>}
-                  </a>
-                );
-              })}
-            </div>
-          ))}
+          <div className="sidebar__group">
+            {NAV.map((item) => {
+              const active = item.view === view || !!item.also?.includes(view);
+              return (
+                <a key={item.label} href={`#/${item.view}`} onClick={() => setOpen(false)} className={`sidebar__link ${active ? 'is-active' : ''}`} aria-current={active ? 'page' : undefined}>
+                  <Icon name={item.icon} />
+                  <span>{item.label}</span>
+                </a>
+              );
+            })}
+          </div>
         </nav>
         <div className="sidebar__foot">
           <div className="sidebar__conn">

@@ -1,22 +1,19 @@
+import type { ReactNode } from 'react';
 import { PageHeader } from '../../ui/PageHeader';
 
-export type PerformanceSub = 'overview' | 'setup' | 'timeframe' | 'tags' | 'edge';
+export type PerformanceSub = 'overview' | 'tags' | 'edge';
+export type AnalyseTab = PerformanceSub | 'setups' | 'psychology' | 'flow';
 
+/** Analyse groups Performance, Strategy (setups) and Psychology under one set of tabs. */
 const TABS = [
   { key: 'overview', label: 'Overview', href: '#/performance' },
-  { key: 'setup', label: 'Setup', href: '#/performance/setup' },
-  { key: 'timeframe', label: 'Timeframe', href: '#/performance/timeframe' },
+  { key: 'setups', label: 'Setups', href: '#/strategy' },
   { key: 'tags', label: 'Tags', href: '#/performance/tags' },
+  { key: 'psychology', label: 'Psychology', href: '#/psychology' },
+  { key: 'flow', label: 'Flow', href: '#/psychology/flow' },
   { key: 'edge', label: 'Edge', href: '#/performance/edge' },
 ];
 
-export function PerformanceTabs({ active }: { active: PerformanceSub }) {
-  return (
-    <PageHeader
-      title="Performance"
-      description="How your trades perform across setups, timeframes and conditions."
-      tabs={TABS}
-      activeTab={active}
-    />
-  );
+export function PerformanceTabs({ active, description, actions }: { active: AnalyseTab; description?: ReactNode; actions?: ReactNode }) {
+  return <PageHeader title="Analyse" description={description ?? 'How your trades perform across setups, tags and conditions.'} tabs={TABS} activeTab={active} actions={actions} />;
 }

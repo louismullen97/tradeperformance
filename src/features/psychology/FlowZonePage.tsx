@@ -101,9 +101,9 @@ export function FlowZonePage({ trades: tradeRepo, flow: flowRepo }: { trades: Tr
           <h2 className="section-title">Start logging your Flow Zone</h2>
           <p className="muted">
             Create a <strong>Flow Log</strong> database in Notion with Date, Time of day, Flow (1–10), Positive flow and Negative flow. Check in each morning, midday and
-            afternoon, then import it on the Imports page as a <strong>Flow log</strong>.
+            afternoon, then import it in Settings as a <strong>Flow log</strong>.
           </p>
-          <a className="btn btn--primary" href="#/imports">
+          <a className="btn btn--primary" href="#/settings">
             Import flow log <Icon name="arrowRight" />
           </a>
         </div>

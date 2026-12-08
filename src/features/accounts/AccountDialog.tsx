@@ -1,0 +1,168 @@
+import { useEffect, useRef, useState } from 'react';
+import { ACCOUNT_FIELDS, type AccountProfile } from '../../domain/accounts/accounts';
+import { plainError } from '../../domain/plainError';
+import type { DataSourceConnector, SourceProperty } from '../../domain/source/types';
+import type { MappingConfigRepository } from '../../domain/mapping/repository';
+import type { UpdateTradeRequest } from '../../domain/trades/writeback';
+import { Icon, Spinner } from '../../ui/primitives';
+
+type Values = Record<string, string | number | null>;
+
+const fromProfile = (p: AccountProfile | null, name: string): Values => ({
+  account_name: p?.name ?? name,
+  account_type: p?.type ?? null,
+  starting_balance: p?.startingBalance ?? null,
+  profit_target: p?.profitTarget ?? null,
+  max_drawdown: p?.maxDrawdown ?? null,
+  daily_loss_limit: p?.dailyLossLimit ?? null,
+  drawdown_type: p?.drawdownType ?? null,
+  account_status: p?.status ?? null,
+  start_date: p?.startDate ?? null,
+});
+
+/** Add an account to the Accounts database in Notion, or edit one. Only the columns the database has are shown. */
+export function AccountDialog({
+  target,
+  datasetId,
+  connector,
+  mappings,
+  send,
+  onClose,
+  onSaved,
+}: {
+  /** null = closed; `profile` null = a new account (optionally named after one seen on trades). */
+  target: { profile: AccountProfile | null; name: string } | null;
+  datasetId: string;
+  connector: DataSourceConnector;
+  mappings: MappingConfigRepository;
+  send: (req: UpdateTradeRequest) => Promise<unknown>;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [values, setValues] = useState<Values>({});
+  const [props, setProps] = useState<Record<string, SourceProperty> | null>(null);
+  const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
+  const sending = state.kind === 'sending';
+
+  useEffect(() => {
+    const d = ref.current;
+    if (target && d && !d.open) d.showModal();
+    if (!target && d?.open) d.close();
+    if (!target) return;
+    setValues(fromProfile(target.profile, target.name));
+    setState({ kind: 'idle' });
+    setProps(null);
+    void (async () => {
+      try {
+        const [config, schema] = await Promise.all([mappings.find('notion', datasetId, 'accounts'), connector.getSchema(datasetId)]);
+        const byId = new Map(schema.properties.map((p) => [p.id, p]));
+        setProps(Object.fromEntries(Object.entries(config?.entries ?? {}).flatMap(([k, e]) => (e.propertyId && byId.has(e.propertyId) ? [[k, byId.get(e.propertyId)!]] : []))));
+      } catch (e) {
+        setState({ kind: 'error', message: plainError(e, "Couldn't read the Accounts database.") });
+      }
+    })();
+  }, [target, datasetId, connector, mappings]);
+
+  const fields = ACCOUNT_FIELDS.filter((f) => props?.[f.key]);
+  const set = (k: string, v: string | number | null) => setValues((prev) => ({ ...prev, [k]: v }));
+
+  const submit = async () => {
+    if (!props || !target) return;
+    setState({ kind: 'sending' });
+    try {
+      const out: Record<string, string | number | null> = {};
+      for (const f of fields) {
+        const v = values[f.key] === '' ? null : values[f.key];
+        // Percent columns hold fractions in Notion (10% = 0.1).
+        out[props[f.key].id] = f.unit === 'percent' && props[f.key].numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v;
+      }
+      await send({ dataSourceId: datasetId, pageId: target.profile?.source.recordId, values: out });
+      onSaved();
+      onClose();
+    } catch (e) {
+      setState({ kind: 'error', message: plainError(e) });
+    }
+  };
+
+  return (
+    <dialog ref={ref} className="dialog" onClose={onClose} onCancel={(e) => sending && e.preventDefault()} aria-labelledby="account-dialog-title">
+      <header className="dialog__head">
+        <div>
+          <h2 id="account-dialog-title" className="section-title">
+            {target?.profile ? `Edit ${target.profile.name}` : 'Add account'}
+          </h2>
+          <p className="section-sub">Saved to your Accounts database in Notion. The name must match the Account on your trades.</p>
+        </div>
+        <button className="icon-btn" onClick={onClose} aria-label="Close" disabled={sending}>
+          <Icon name="x" size={14} />
+        </button>
+      </header>
+      <div className="dialog__body quick-log">
+        {!props ? (
+          state.kind !== 'error' && (
+            <p className="muted">
+              <Spinner /> Reading your Accounts database…
+            </p>
+          )
+        ) : (
+          <div className="quick-log__grid">
+            {fields.map((f) => {
+              const v = values[f.key];
+              const options = props[f.key].options;
+              const numeric = f.valueKind === 'number';
+              return (
+                <label key={f.key} className="field">
+                  <span className="label">{f.label}</span>
+                  {options?.length ? (
+                    <span className="select">
+                      <select value={v === null || v === undefined ? '' : String(v)} onChange={(e) => set(f.key, e.target.value || null)} disabled={sending}>
+                        <option value="">—</option>
+                        {options.map((o) => (
+                          <option key={o}>{o}</option>
+                        ))}
+                      </select>
+                      <Icon name="chevronDown" size={12} className="select__chevron" />
+                    </span>
+                  ) : (
+                    <span className={f.unit === 'percent' ? 'input-unit' : undefined}>
+                      <input
+                        className="quick-log__input"
+                        type={f.valueKind === 'date' ? 'date' : numeric ? 'number' : 'text'}
+                        inputMode={numeric ? 'decimal' : undefined}
+                        step={numeric ? 'any' : undefined}
+                        value={v === null || v === undefined ? '' : String(v)}
+                        onChange={(e) => set(f.key, numeric ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value)}
+                        disabled={sending}
+                      />
+                      {f.unit === 'percent' && <span>%</span>}
+                    </span>
+                  )}
+                </label>
+              );
+            })}
+          </div>
+        )}
+        {state.kind === 'error' && (
+          <p className="notice notice--error" role="alert">
+            <Icon name="alert" size={14} /> {state.message}
+          </p>
+        )}
+        <div className="dialog__actions">
+          <button className="btn btn--ghost" onClick={onClose} disabled={sending}>
+            Cancel
+          </button>
+          <button className="btn btn--primary" onClick={() => void submit()} disabled={!props || !values.account_name || sending}>
+            {sending ? (
+              <>
+                <Spinner /> Saving to Notion…
+              </>
+            ) : (
+              'Save'
+            )}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}

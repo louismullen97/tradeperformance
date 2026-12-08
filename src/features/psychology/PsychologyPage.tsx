@@ -63,7 +63,7 @@ export function PsychologyPage({ trades: repo, flow: flowRepo }: { trades: Trade
           <p className="muted">
             Add a <strong>Psychology</strong> multi-select to your Notion journal (e.g. Felt calm, Fear of losing, FOMO), tag your trades — including missed ones — and re-import.
           </p>
-          <a className="btn btn--primary" href="#/imports">
+          <a className="btn btn--primary" href="#/settings">
             Re-import <Icon name="arrowRight" />
           </a>
         </div>

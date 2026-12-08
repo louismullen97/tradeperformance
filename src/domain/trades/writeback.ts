@@ -1,3 +1,4 @@
+import { plainError } from '../plainError';
 import type { MappingConfigRepository } from '../mapping/repository';
 import type { TradeRepository } from './repository';
 import { tradeId, type StandardTrade, type TradeFieldValue } from './types';
@@ -160,7 +161,7 @@ export class TradeSync {
         if (trade) await this.trades.upsertMany([{ ...trade, source: { ...trade.source, recordLastEditedTime: lastEditedTime } }]);
       } catch (e) {
         const state: SyncState = e instanceof EditConflict ? 'conflict' : 'failed';
-        this.save(this.queue.map((q) => (q.tradeId === item.tradeId ? { ...q, state, error: e instanceof Error ? e.message : 'Sync failed.' } : q)));
+        this.save(this.queue.map((q) => (q.tradeId === item.tradeId ? { ...q, state, error: plainError(e, 'Sync failed.') } : q)));
       }
     }
   }

@@ -1,3 +1,4 @@
+import { plainError } from '../plainError';
 import type { ImportResult, ImportTarget } from '../import/targets';
 import type { MappingConfigRepository } from '../mapping/repository';
 import { reconcileMapping } from '../mapping/reconcile';
@@ -59,7 +60,7 @@ export async function syncCentre(
         out[d.dataset.id] = { status: 'synced', result };
       }
     } catch (e) {
-      out[d.dataset.id] = { status: 'error', message: e instanceof Error ? e.message : 'Sync failed.' };
+      out[d.dataset.id] = { status: 'error', message: plainError(e, 'Sync failed.') };
     }
     onProgress?.(d.dataset.id, out[d.dataset.id]);
   }

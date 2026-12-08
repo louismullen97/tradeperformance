@@ -12,7 +12,6 @@ import { TRADE_FIELDS } from '../../domain/fields/registry';
 import { tagGroup, tagGroups, tagsOf, toneOf } from '../../domain/tags/tags';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { takenOnly } from '../../domain/trades/status';
-import { setExcluded } from '../../domain/centre/settings';
 import { amountOf, outcomeOf, summarise, type Outcome } from '../../domain/trades/summary';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import { FilterSelect } from '../../ui/FilterSelect';
@@ -98,6 +97,7 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
   const setDim = (key: string, value: string) => setFilters({ ...filters, dims: { ...filters.dims, [key]: value } });
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'trade_date', dir: -1 });
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const reload = useCallback(() => void repo.list().then((l) => setTrades(takenOnly(l))), [repo]);
   useEffect(reload, [reload]);
@@ -135,15 +135,8 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
 
   const s = useMemo(() => summarise(visible), [visible]);
   const filtered = Object.values(filters.dims).some(Boolean) || Object.entries(filters).some(([k, v]) => k !== 'dims' && v);
+  const activeFilters = Object.values(filters.dims).filter(Boolean).length + (['review', 'outcome', 'tag', 'dataset'] as const).filter((k) => filters[k]).length + Number(!!(filters.from || filters.to));
   const chipDims = Object.entries(filters.dims).filter(([k, v]) => v && !SELECT_DIMS.includes(k));
-
-  const removeDataset = async (datasetId: string, name: string, count: number) => {
-    if (!window.confirm(`Remove ${count} trades imported from “${name}”? Trading Centre syncs will skip it until you switch it back on. Your Notion data isn't affected.`)) return;
-    setExcluded(datasetId, true);
-    await repo.removeDataset(datasetId);
-    setFilters(NO_FILTERS);
-    reload();
-  };
 
   const header = (key: SortKey, label: string) => (
     <th className="num">
@@ -166,7 +159,7 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
           </span>
           <h2 className="step-title">No trades yet</h2>
           <p className="step-sub">Import a trade journal from Notion and your trades will appear here.</p>
-          <a className="btn btn--primary" href="#/imports">
+          <a className="btn btn--primary" href="#/settings">
             Import trades <Icon name="arrowRight" />
           </a>
         </div>
@@ -226,7 +219,10 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
 
       <section className="panel">
         <header className="panel__head panel__head--wrap">
-          <div className="filters">
+          <button className="btn btn--sm btn--ghost journal-filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
+            Filters{activeFilters ? ` (${activeFilters})` : ''} <Icon name="chevronDown" size={12} className={filtersOpen ? 'flip' : ''} />
+          </button>
+          <div className={`filters journal-filters ${filtersOpen ? 'is-open' : ''}`}>
             <FilterSelect label="Pair" value={filters.dims.currency_pair ?? ''} options={options.pairs} onChange={(v) => setDim('currency_pair', v)} />
             <FilterSelect label="Setup" value={filters.dims.setup ?? ''} options={options.setups} onChange={(v) => setDim('setup', v)} />
             {options.managements.length > 0 && (
@@ -290,6 +286,14 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
           </div>
           <span className="panel__aside muted">
             {visible.length} of {trades.length}
+            {filtered && (
+              <>
+                {' · '}
+                <a className="link" href={journalLink({ dims: filters.dims, from: filters.from, to: filters.to }, '#/performance')}>
+                  Analyse these trades
+                </a>
+              </>
+            )}
           </span>
         </header>
 
@@ -328,17 +332,17 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
                 return (
                   <Fragment key={t.id}>
                     <tr className={`row ${open ? 'is-open' : ''}`} onClick={() => setExpanded(open ? null : t.id)}>
-                      <td>{fmtDate(t.trade_date)}</td>
-                      <td className="strong">{t.currency_pair}</td>
-                      <td>{direction ? <span className={`side side--${direction}`}>{direction === 'long' ? 'Long' : direction === 'short' ? 'Short' : direction}</span> : <span className="muted">—</span>}</td>
-                      <td>{t.setup}</td>
-                      {hasManagement && <td>{optionalText(t, 'management_style') ?? <span className="muted">—</span>}</td>}
-                      <td>{optionalText(t, 'trading_session') ?? <span className="muted">—</span>}</td>
-                      <td className="num">{fmtRisk(t.risk_percentage)}</td>
-                      <td className={`num ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</td>
-                      <td className={`num ${signTone(t.profit_loss_percentage)}`}>{fmtPct(t.profit_loss_percentage)}</td>
-                      {hasAmount && <td className={`num ${signTone(amountOf(t))}`}>{fmtAmount(amountOf(t))}</td>}
-                      <td>
+                      <td className="jt-date">{fmtDate(t.trade_date)}</td>
+                      <td className="strong jt-pair">{t.currency_pair}</td>
+                      <td className="jt-opt">{direction ? <span className={`side side--${direction}`}>{direction === 'long' ? 'Long' : direction === 'short' ? 'Short' : direction}</span> : <span className="muted">—</span>}</td>
+                      <td className="jt-setup">{t.setup}</td>
+                      {hasManagement && <td className="jt-opt">{optionalText(t, 'management_style') ?? <span className="muted">—</span>}</td>}
+                      <td className="jt-opt">{optionalText(t, 'trading_session') ?? <span className="muted">—</span>}</td>
+                      <td className="num jt-opt">{fmtRisk(t.risk_percentage)}</td>
+                      <td className={`num jt-r ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</td>
+                      <td className={`num jt-pl ${signTone(t.profit_loss_percentage)}`}>{fmtPct(t.profit_loss_percentage)}</td>
+                      {hasAmount && <td className={`num jt-opt ${signTone(amountOf(t))}`}>{fmtAmount(amountOf(t))}</td>}
+                      <td className="jt-out">
                         <Badge tone={OUTCOME_TONE[outcome]}>{OUTCOME_LABEL[outcome]}</Badge>
                       </td>
                       <td className="journal-table__end">
@@ -404,42 +408,15 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
         {visible.length === 0 && <p className="empty">No trades match these filters.</p>}
       </section>
 
-      <section className="panel">
-        <header className="panel__head">
-          <h3 className="section-title">Imported from</h3>
-          <a className="btn btn--xs" href="#/imports">
-            <Icon name="refresh" size={12} /> Re-import / add journal
-          </a>
-        </header>
-        <ul className="source-list">
-          {options.datasets.map((d) => {
-            const n = trades.filter((t) => t.source.datasetId === d.datasetId).length;
-            const last = trades
-              .filter((t) => t.source.datasetId === d.datasetId)
-              .reduce((a, t) => (t.source.importedAt > a ? t.source.importedAt : a), '');
-            return (
-              <li key={d.datasetId}>
-                <span className="source-mark source-mark--sm" aria-hidden="true">
-                  N
-                </span>
-                <div className="source-list__main">
-                  <strong>{d.datasetName}</strong>
-                  <span className="muted">
-                    {n} trades · last imported {last ? new Date(last).toLocaleString() : '—'}
-                  </span>
-                </div>
-                <button className="btn btn--xs btn--ghost" onClick={() => void removeDataset(d.datasetId, d.datasetName, n)}>
-                  Remove
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
     </div>
   );
 }
 
+export const JOURNAL_TABS = [
+  { key: 'taken', label: 'Taken', href: '#/journal' },
+  { key: 'missed', label: 'Missed', href: '#/missed' },
+];
+
 function JournalHead({ count, actions }: { count: number; actions?: React.ReactNode }) {
-  return <PageHeader title="Journal" meta={count > 0 ? count : undefined} description="Every trade you've taken, standardised from your Notion journal." actions={actions} />;
+  return <PageHeader title="Journal" meta={count > 0 ? count : undefined} description="Every trade you've taken, standardised from your Notion journal." actions={actions} tabs={JOURNAL_TABS} activeTab="taken" />;
 }

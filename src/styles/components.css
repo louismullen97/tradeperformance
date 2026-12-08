@@ -1092,3 +1092,9 @@ th.num .sort-btn {
     grid-template-columns: 1fr;
   }
 }
+a.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}

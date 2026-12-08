@@ -41,3 +41,11 @@ describe('todayTasks', () => {
     expect(todayTasks([], '2026-11-28', { dailyLogged: false, openObjectives: 0 })).toEqual([]);
   });
 });
+
+describe('journalLink base', () => {
+  it('gives the same filters under another page', () => {
+    const link = journalLink({ dims: { setup: 'Insurance Entry' }, from: '2026-11-01' }, '#/performance');
+    expect(link).toBe('#/performance?setup=Insurance+Entry&from=2026-11-01');
+    expect(parseJournalQuery(link)).toEqual({ dims: { setup: 'Insurance Entry' }, from: '2026-11-01' });
+  });
+});

@@ -5,6 +5,7 @@ import { journalLink } from '../../domain/journal/journalQuery';
 import { activeFocusAreas } from '../../domain/review/focus';
 import { FocusAreas } from '../review/FocusAreas';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { getDimension } from '../../domain/analytics/dimensions';
 import { dailyStats, performance } from '../../domain/analytics/analytics';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { takenOnly } from '../../domain/trades/status';
@@ -22,6 +23,7 @@ import { fmtMetric, metricValue, TradeCalendar, type CalendarMetric } from './Tr
 /** Up to 6 per row, balanced across rows (8 boxes → 4 + 4, not 6 + 2). */
 const fitColumns = (n: number) => Math.ceil(n / Math.ceil(n / 6));
 
+const accountsOf = getDimension('account').values;
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const longDate = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -34,7 +36,11 @@ function initialMonth(trades: StandardTrade[]): { year: number; month: number } 
 }
 
 export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades: TradeRepository; plans?: PlanRepository; accounts?: AccountRepository; daily?: DailyRepository }) {
-  const [trades, setTrades] = useState<StandardTrade[] | null>(null);
+  const [allTrades, setTrades] = useState<StandardTrade[] | null>(null);
+  const [account, setAccount] = useState('');
+  const accountNames = useMemo(() => [...new Set((allTrades ?? []).flatMap(accountsOf))].sort((a, b) => a.localeCompare(b)), [allTrades]);
+  // The switcher drives the boxes, calendar and day panel; the to-do strip and accounts stay across all accounts.
+  const trades = useMemo(() => (account && allTrades ? allTrades.filter((t) => accountsOf(t).includes(account)) : allTrades), [allTrades, account]);
   const [boxes, setBoxesState] = useState(loadBoxes);
   const [editing, setEditing] = useState(false);
   const setBoxes = (b: string[]) => {
@@ -76,7 +82,7 @@ export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades:
 
   if (!trades || !ym) return null;
 
-  if (trades.length === 0) {
+  if (allTrades!.length === 0) {
     return (
       <div className="page">
         <PageHead />
@@ -86,7 +92,7 @@ export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades:
           </span>
           <h2 className="step-title">Your trading calendar lives here</h2>
           <p className="step-sub">Import your journal from Notion to see your daily results and streaks.</p>
-          <a className="btn btn--primary" href="#/imports">
+          <a className="btn btn--primary" href="#/settings">
             Import trades <Icon name="arrowRight" />
           </a>
         </div>
@@ -97,7 +103,7 @@ export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades:
   const day = selected ? days.get(selected) : undefined;
   const week = periodRange('week', todayIso());
   const openObjectives = plans ? plans.get(planKey('week', week.start)).filter((i) => i.text.trim() && i.status === 'open').length : 0;
-  const tasks = todayTasks(trades, todayIso(), { dailyLogged: !daily || dailyLogged, openObjectives });
+  const tasks = todayTasks(allTrades!, todayIso(), { dailyLogged: !daily || dailyLogged, openObjectives });
   const moveMonth = (delta: number) => {
     const d = new Date(Date.UTC(ym.year, ym.month + delta, 1));
     setYm({ year: d.getUTCFullYear(), month: d.getUTCMonth() });
@@ -106,6 +112,16 @@ export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades:
   return (
     <div className="page">
       <PageHead onCustomise={() => setEditing((e) => !e)} />
+
+      {accountNames.length > 1 && (
+        <div className="segmented" role="radiogroup" aria-label="Account">
+          {['', ...accountNames].map((a) => (
+            <button key={a || 'all'} type="button" role="radio" aria-checked={account === a} className={account === a ? 'is-active' : ''} onClick={() => setAccount(a)}>
+              {a || 'All accounts'}
+            </button>
+          ))}
+        </div>
+      )}
 
       <nav className="today" aria-label="To do">
         <span className="today__title">To do</span>
@@ -168,7 +184,7 @@ export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades:
         onMetricChange={setMetric}
       />
 
-      {accounts && <AccountsPanel trades={trades} repo={accounts} today={todayIso()} />}
+      {accounts && <AccountsPanel trades={allTrades!} repo={accounts} today={todayIso()} />}
 
       {plans && activeFocusAreas(plans.entries()).length > 0 && <FocusAreas entries={activeFocusAreas(plans.entries())} trades={trades} today={todayIso()} compact />}
 

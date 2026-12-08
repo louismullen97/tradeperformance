@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { allAccounts, type AccountProfile, type AccountProgress, type AccountRepository } from '../../domain/accounts/accounts';
 import type { StandardTrade } from '../../domain/trades/types';
+import { journalLink } from '../../domain/journal/journalQuery';
 import { Badge, fmtAmount, fmtPct, signTone } from '../../ui/primitives';
 
 /** Unsigned, for limits and progress ("1.5% of 10%"). */
@@ -22,7 +23,7 @@ function LimitBar({ label, used, value, limit }: { label: string; used: number |
   );
 }
 
-function AccountCard({ a }: { a: AccountProgress }) {
+function AccountCard({ a, links, onEdit }: { a: AccountProgress; links?: boolean; onEdit?: (a: AccountProgress) => void }) {
   const p = a.profile;
   const breached = (a.drawdownUsed ?? 0) >= 1 || (a.dailyUsed ?? 0) >= 1;
   const passed = (a.targetProgress ?? 0) >= 1;
@@ -62,16 +63,43 @@ function AccountCard({ a }: { a: AccountProgress }) {
       <LimitBar label={/static/i.test(p?.drawdownType ?? '') ? 'Max drawdown (from start)' : 'Max drawdown (from peak)'} used={a.drawdownUsed} value={a.drawdownPct} limit={p?.maxDrawdown ?? null} />
       <LimitBar label="Today's loss" used={a.dailyUsed} value={Math.max(0, -a.todayPct)} limit={p?.dailyLossLimit ?? null} />
       {!p && <p className="goal__help">No target or limits set</p>}
+      {links && (
+        <footer className="account__links">
+          <a className="link small" href={journalLink({ dims: { account: a.name } })}>
+            Trades in the Journal
+          </a>
+          {onEdit && (
+            <button className="link small" onClick={() => onEdit(a)}>
+              {p ? 'Edit' : 'Add to Notion'}
+            </button>
+          )}
+        </footer>
+      )}
     </article>
   );
 }
 
 /** Every account's progress to target and against its loss limits, plus all accounts combined. */
-export function AccountsPanel({ trades, repo, today }: { trades: StandardTrade[]; repo: AccountRepository; today: string }) {
+export function AccountsPanel({
+  trades,
+  repo,
+  today,
+  links,
+  onEdit,
+  actions,
+}: {
+  trades: StandardTrade[];
+  repo: AccountRepository;
+  today: string;
+  /** On the Accounts page: a Journal link (and edit, when Notion is writable) on each card. */
+  links?: boolean;
+  onEdit?: (a: AccountProgress) => void;
+  actions?: React.ReactNode;
+}) {
   const [profiles, setProfiles] = useState<AccountProfile[]>([]);
   useEffect(() => void repo.list().then(setProfiles), [repo]);
   const accounts = allAccounts(profiles, trades, today);
-  if (accounts.length === 0) return null;
+  if (accounts.length === 0) return links ? <p className="panel panel__body muted">No accounts yet. Fill in the Account on your trades, or add one here.</p> : null;
   const sized = accounts.filter((a) => a.profile?.startingBalance);
   const balance = sized.reduce((s, a) => s + a.profile!.startingBalance!, 0);
   const net = sized.reduce((s, a) => s + (a.netAmount ?? 0), 0);
@@ -91,10 +119,11 @@ export function AccountsPanel({ trades, repo, today }: { trades: StandardTrade[]
             )}
           </p>
         </div>
+        {actions}
       </header>
       <div className="goal-grid">
         {accounts.map((a) => (
-          <AccountCard key={a.name} a={a} />
+          <AccountCard key={a.name} a={a} links={links} onEdit={onEdit} />
         ))}
       </div>
       {accounts.some((a) => !a.profile) && (

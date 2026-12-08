@@ -117,7 +117,7 @@ function TagList({ title, items, empty, tone = 'neutral' }: { title: string; ite
 const rFormat = (v: number) => (v === 0 ? '0' : `${v > 0 ? '+' : ''}${Number(v.toFixed(2))}R`);
 
 const HEADER = {
-  title: 'Review Centre',
+  title: 'Review',
   description: 'A single home for your review process — daily ASRs feed your weekly, monthly and quarterly reviews.',
 };
 const PERIOD_ADJ: Record<ReviewPeriod, string> = {
@@ -126,8 +126,10 @@ const PERIOD_ADJ: Record<ReviewPeriod, string> = {
   quarter: 'quarterly',
 };
 /** Weekly: the work first (trades, objectives, reflection), then the reading. */
-const WEEK_ORDER = ['metrics', 'subs', 'trades', 'plan', 'reflection', 'setups', 'tags', 'best', 'missed', 'equity', 'missedEq', 'disc', 'gaps'];
-const PERIOD_ORDER = ['metrics', 'subs', 'equity', 'missedEq', 'disc', 'gaps', 'best', 'setups', 'tags', 'missed'];
+const WEEK_ORDER = ['focus', 'metrics', 'subs', 'trades', 'plan', 'reflection', 'setups', 'tags', 'best', 'missed', 'equity', 'missedEq', 'disc', 'gaps'];
+const PERIOD_ORDER = ['metrics', 'subs', 'focus', 'opps', 'details'];
+/** Month and quarter: the supporting panels, folded under "Details". */
+const DETAIL_ORDER = ['equity', 'missedEq', 'disc', 'gaps', 'best', 'setups', 'tags', 'missed'];
 
 const PLAN_HINT: Record<ReviewPeriod, string> = {
   week: 'The objectives you set last week. Assess each one: completed, carried forward or dropped.',
@@ -373,6 +375,7 @@ function PeriodReview({
       : []),
   ];
 
+  const focusPanel = (focusEntries.length > 0 || period === 'month') && <FocusAreas entries={focusEntries} trades={allTaken} today={today} onClose={closeFocus} />;
   const sections: Record<string, React.ReactNode> = {
     metrics: (
       <div className="metrics metrics--6">
@@ -461,8 +464,12 @@ function PeriodReview({
         {period !== 'week' && <ScoreTrend rows={rows} />}
         {period === 'quarter' && <PatternsPanel {...patterns(taken)} />}
         {period !== 'week' && <RepeatableTagsPanel tags={repeatableTags(taken, rows)} />}
-        {period === 'month' && <GapsPanel g={opportunityGaps(taken, missed, rows, today)} onFocus={addFocus} focused={focusedSources} />}
       </>
+    ),
+    opps: period === 'month' && (
+      <div id="review-gaps">
+        <GapsPanel g={opportunityGaps(taken, missed, rows, today)} onFocus={addFocus} focused={focusedSources} />
+      </div>
     ),
     best: (
       <div className="grid-2">
@@ -637,18 +644,32 @@ function PeriodReview({
         }
       />
 
-      {(focusEntries.length > 0 || period === 'month') && <FocusAreas entries={focusEntries} trades={allTaken} today={today} onClose={closeFocus} />}
-
       {taken.length === 0 && missed.length === 0 ? (
-        <div className="empty-state panel">
+        <>
+          {focusPanel}
+          <div className="empty-state panel">
           <h2 className="section-title">No trades this {noun}</h2>
           <p className="muted">Use the arrows to step to a {noun} with trades.</p>
-        </div>
+          </div>
+        </>
       ) : (
         <>
           {period === 'week' && <WeekChecklist steps={weekSteps} published={published} onPublish={() => setAsrOpen(true)} />}
           {(period === 'week' ? WEEK_ORDER : PERIOD_ORDER).map((k) => (
-            <Fragment key={k}>{sections[k]}</Fragment>
+            <Fragment key={k}>
+              {k === 'focus' ? (
+                focusPanel
+              ) : k === 'details' ? (
+                <details className="review-details">
+                  <summary>Details: equity, discipline, ratings, best and worst trades, setups, tags and missed trades</summary>
+                  {DETAIL_ORDER.map((d) => (
+                    <Fragment key={d}>{sections[d]}</Fragment>
+                  ))}
+                </details>
+              ) : (
+                sections[k]
+              )}
+            </Fragment>
           ))}
         </>
       )}

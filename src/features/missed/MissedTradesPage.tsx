@@ -10,6 +10,7 @@ import { LineChart } from '../../ui/charts/LineChart';
 import { PageHeader } from '../../ui/PageHeader';
 import { fmtDate, fmtPct, fmtR, Icon, signTone, Stat } from '../../ui/primitives';
 import { BreakdownTable } from '../performance/BreakdownTable';
+import { JOURNAL_TABS } from '../journal/JournalPage';
 
 const REAL_COLOR = 'var(--series-1)';
 const POTENTIAL_COLOR = 'var(--series-2)';
@@ -44,7 +45,7 @@ export function MissedTradesPage({ trades: repo }: { trades: TradeRepository }) 
 
   return (
     <div className="page">
-      <PageHeader title="Missed trades" description="Valid setups you didn't take, and what they would have done." />
+      <PageHeader title="Journal" description="Missed trades: valid setups you didn't take, and what they would have done." tabs={JOURNAL_TABS} activeTab="missed" />
 
       {missed.length === 0 ? (
         <div className="panel empty-state">
@@ -56,7 +57,7 @@ export function MissedTradesPage({ trades: repo }: { trades: TradeRepository }) 
             Log missed trades in the same Notion journal: set <strong>Trade Status</strong> to <strong>Missed</strong>, add the <strong>Missed Reason</strong>, and fill in Risk and Result as
             the trade would have played out. Then re-import — missed trades stay out of your journal and performance stats and appear only here.
           </p>
-          <a className="btn btn--primary" href="#/imports">
+          <a className="btn btn--primary" href="#/settings">
             Re-import <Icon name="arrowRight" />
           </a>
         </div>

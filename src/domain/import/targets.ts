@@ -169,7 +169,7 @@ export function createDailyTarget(repo: DailyRepository): ImportTarget {
       { key: 'performance_score', label: 'Performance', format: 'number' },
       { key: 'flow_score', label: 'Flow', format: 'number' },
     ],
-    destination: { label: 'Open Review Centre', href: '#/review/day' },
+    destination: { label: 'Open Review', href: '#/review/day' },
     async commit(report, decisions, dataset) {
       const entries: DailyReview[] = [];
       const skipped: SkippedRecord[] = [];
@@ -230,7 +230,7 @@ export function createPlanTarget(repo: PlanRepository): ImportTarget {
       { key: 'period_start', label: 'Period', format: 'date' },
       { key: 'status', label: 'Status', format: 'text' },
     ],
-    destination: { label: 'Open Review Centre', href: '#/review/week' },
+    destination: { label: 'Open Review', href: '#/review/week' },
     commit: (report, decisions) =>
       commitRows(
         report,

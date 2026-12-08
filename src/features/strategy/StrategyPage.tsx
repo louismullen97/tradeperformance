@@ -22,7 +22,7 @@ import type { TradeStatus } from '../../domain/trades/status';
 import type { TradeSummary } from '../../domain/trades/summary';
 import type { StandardTrade } from '../../domain/trades/types';
 import { journalLink } from '../../domain/journal/journalQuery';
-import { PageHeader } from '../../ui/PageHeader';
+import { PerformanceTabs } from '../performance/PerformanceTabs';
 import { fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 
 const STATUS_HINT: Record<TradeStatus, string> = {
@@ -95,12 +95,21 @@ export function StrategyPage({ trades: repo, setup: routeSetup, plans }: { trade
   if (!all) return null;
 
   const header = (
-    <PageHeader
-      title="Strategy"
-      description="Everything you've recorded for each setup — live, missed and backtested — pooled across years, so you can see which conditions and habits actually move the result."
-      tabs={setups.map((s) => ({ key: s.key, label: s.label, href: `#/strategy/${encodeURIComponent(s.key)}`, badge: String(s.total) }))}
-      activeTab={active?.key}
-    />
+    <>
+      <PerformanceTabs
+        active="setups"
+        description="Everything you've recorded for each setup — live, missed and backtested — pooled across years, so you can see which conditions and habits actually move the result."
+      />
+      {setups.length > 0 && (
+        <nav className="pills" aria-label="Setups">
+          {setups.map((s) => (
+            <a key={s.key} href={`#/strategy/${encodeURIComponent(s.key)}`} className={`pill ${s.key === active?.key ? 'is-active' : ''}`} aria-current={s.key === active?.key ? 'page' : undefined}>
+              {s.label} <span className="subnav__badge">{s.total}</span>
+            </a>
+          ))}
+        </nav>
+      )}
+    </>
   );
 
   if (!active) {

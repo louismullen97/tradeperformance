@@ -103,6 +103,7 @@ async function main() {
         demo={demo}
         hasTrades={hasTrades}
         onSync={demo ? undefined : (force) => autoSync(services, tradeSync, force ? { minGapMs: 0 } : {})}
+        sendEdit={demo ? undefined : (req) => sendTradeEdit(NOTION_API, req)}
       />
     </StrictMode>,
   );

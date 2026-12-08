@@ -18,10 +18,10 @@ import type { StandardTrade } from '../../domain/trades/types';
 import { EquityCurve } from '../../ui/charts/EquityCurve';
 import { takenOnly } from '../../domain/trades/status';
 import { BreakdownTable } from './BreakdownTable';
-import { journalLink } from '../../domain/journal/journalQuery';
+import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
 import { PerformanceTabs } from './PerformanceTabs';
 import { FilterSelect } from '../../ui/FilterSelect';
-import { Badge, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
+import { Badge, fmtDate, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 
 const PRESETS: { key: RangePreset; label: string }[] = [
   { key: 'all', label: 'All time' },
@@ -37,8 +37,19 @@ const FILTER_KEYS = ['strategy', 'setup', 'timeframe', 'management_style', 'trad
 export function PerformanceOverview({ trades: repo }: { trades: TradeRepository }) {
   const [all, setAll] = useState<StandardTrade[] | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
-  const [preset, setPreset] = useState<RangePreset>('all');
-  const [dims, setDims] = useState<Record<string, string>>({});
+  // Filters live in the URL, in the Journal's format, so "these trades" link both ways.
+  const [query, setQueryState] = useState<JournalQuery>(() => parseJournalQuery(location.hash));
+  const setQuery = (q: JournalQuery) => {
+    setQueryState(q);
+    history.replaceState(null, '', journalLink(q, '#/performance'));
+  };
+  const dims = query.dims;
+  const setDims = (d: Record<string, string>) => setQuery({ ...query, dims: d });
+  const preset = PRESETS.find((p) => {
+    const r = presetRange(p.key);
+    return r.from === query.from && r.to === query.to;
+  })?.key;
+  const setPreset = (k: RangePreset) => setQuery({ ...query, ...presetRange(k) });
   const [groupBy, setGroupBy] = useState('setup');
   const [tagSource, setTagSource] = useState<string>('all');
 
@@ -46,8 +57,8 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
 
   const dimensions = useMemo(() => availableDimensions(all ?? []), [all]);
   const filterDims = FILTER_KEYS.map((k) => dimensions.find((d) => d.key === k)).filter((d) => !!d);
-  const filter: TradeFilter = { dims, ...presetRange(preset) };
-  const trades = useMemo(() => applyFilter(all ?? [], filter, dimensions), [all, dims, preset, dimensions]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filter: TradeFilter = { dims, from: query.from, to: query.to };
+  const trades = useMemo(() => applyFilter(all ?? [], filter, dimensions), [all, query, dimensions]); // eslint-disable-line react-hooks/exhaustive-deps
   const perf = useMemo(() => performance(trades), [trades]);
   const equity = useMemo(() => {
     const sorted = [...trades].sort((a, b) => a.trade_date.localeCompare(b.trade_date));
@@ -66,6 +77,7 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
 
   if (!all) return null;
   const filtered = preset !== 'all' || Object.values(dims).some(Boolean);
+  const extraDims = Object.entries(dims).filter(([k, v]) => v && !FILTER_KEYS.includes(k));
 
   return (
     <div className="page">
@@ -75,7 +87,7 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
         <div className="panel empty-state">
           <h2 className="step-title">Nothing to analyse yet</h2>
           <p className="step-sub">Import a journal to see breakdowns by setup, session and tags.</p>
-          <a className="btn btn--primary" href="#/imports">
+          <a className="btn btn--primary" href="#/settings">
             Import trades <Icon name="arrowRight" />
           </a>
         </div>
@@ -90,6 +102,11 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
                 </button>
               ))}
             </div>
+            {!preset && (
+              <button className="btn btn--xs btn--ghost filter-chip" onClick={() => setPreset('all')} aria-label="Remove date filter">
+                {query.from ? fmtDate(query.from) : 'Start'} – {query.to ? fmtDate(query.to) : 'today'} <Icon name="x" size={12} />
+              </button>
+            )}
             <div className="filters">
               {filterDims.map((d) => (
                 <FilterSelect
@@ -100,18 +117,22 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
                   onChange={(v) => setDims({ ...dims, [d.key]: v })}
                 />
               ))}
+              {extraDims.map(([k, v]) => (
+                <button key={k} className="btn btn--xs btn--ghost filter-chip" onClick={() => setDims({ ...dims, [k]: '' })} aria-label={`Remove ${getDimension(k).label} filter`}>
+                  {getDimension(k).label}: {v} <Icon name="x" size={12} />
+                </button>
+              ))}
               {filtered && (
-                <button
-                  className="btn btn--xs btn--ghost"
-                  onClick={() => {
-                    setDims({});
-                    setPreset('all');
-                  }}
-                >
+                <button className="btn btn--xs btn--ghost" onClick={() => setQuery({ dims: {} })}>
                   <Icon name="x" size={12} /> Clear
                 </button>
               )}
             </div>
+            {filtered && (
+              <a className="link small filter-bar__end" href={journalLink(query)}>
+                View these {trades.length} trades in the Journal <Icon name="arrowRight" size={12} />
+              </a>
+            )}
           </div>
 
           <div className="metrics metrics--6">
@@ -199,7 +220,7 @@ export function TagAnalysis({
 
       {sources.length === 0 ? (
         <div className="panel__body muted">
-          No tags imported yet. Map your Positive / Negative tag columns on the <a className="link" href="#/imports">Imports</a> page and re-import.
+          No tags imported yet. Map your Positive / Negative tag columns on the <a className="link" href="#/settings">Settings</a> and re-import.
         </div>
       ) : rows.length === 0 || trades.length === 0 ? (
         <div className="panel__body muted">No tagged trades in this selection.</div>

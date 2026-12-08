@@ -16,12 +16,13 @@ const REVIEW = ['pending', 'ready', 'reviewed'];
 const OUTCOME = ['win', 'loss', 'breakeven'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export function journalLink(q: Partial<JournalQuery>): string {
+/** A link to the Journal with these filters; `base` '#/performance' gives the same filters in Analyse. */
+export function journalLink(q: Partial<JournalQuery>, base = '#/journal'): string {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(q.dims ?? {})) if (v) p.set(k, v);
   for (const k of ['from', 'to', 'review', 'outcome', 'tag', 'dataset'] as const) if (q[k]) p.set(k, q[k]!);
   const s = p.toString();
-  return `#/journal${s ? `?${s}` : ''}`;
+  return `${base}${s ? `?${s}` : ''}`;
 }
 
 /** Reads a hash like "#/journal?setup=3%20Touch"; unknown keys and bad values are ignored. */

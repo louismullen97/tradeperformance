@@ -84,7 +84,7 @@ export function TagsPerformance({ trades: repo }: { trades: TradeRepository }) {
             <Icon name="layers" size={20} />
           </span>
           <h2 className="section-title">No tags imported yet</h2>
-          <p className="muted">Map your positive, negative, psychology tags or trade rating on the Imports page and re-import.</p>
+          <p className="muted">Map your positive, negative, psychology tags or trade rating in Settings and re-import.</p>
         </div>
       ) : (
         <>

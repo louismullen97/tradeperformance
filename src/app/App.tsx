@@ -7,7 +7,6 @@ import type { ImportServices } from '../features/import-wizard/useImportWizard';
 import { JournalPage } from '../features/journal/JournalPage';
 import { MissedTradesPage } from '../features/missed/MissedTradesPage';
 import { OverviewPage } from '../features/overview/OverviewPage';
-import { DimensionPerformance } from '../features/performance/DimensionPerformance';
 import { PerformanceOverview } from '../features/performance/PerformanceOverview';
 import { PsychologyPage } from '../features/psychology/PsychologyPage';
 import { ReviewPage, type ReviewTab } from '../features/review/ReviewPage';
@@ -22,6 +21,9 @@ import { FlowZonePage } from '../features/psychology/FlowZonePage';
 import { TagsPerformance } from '../features/performance/TagsPerformance';
 import { EdgePage } from '../features/performance/EdgePage';
 import { StrategyPage } from '../features/strategy/StrategyPage';
+import { SettingsPage } from '../features/settings/SettingsPage';
+import { AccountsPage } from '../features/accounts/AccountsPage';
+import type { UpdateTradeRequest } from '../domain/trades/writeback';
 import { AppShell, type SyncStatus, type View } from './AppShell';
 import { ModeBanner } from './ModeBanner';
 import { TestSiteBanner } from './TestSiteBanner';
@@ -37,7 +39,7 @@ interface Route {
   setup?: string;
 }
 
-const VIEWS: View[] = ['overview', 'journal', 'performance', 'strategy', 'review', 'psychology', 'missed', 'imports'];
+const VIEWS: View[] = ['overview', 'journal', 'performance', 'strategy', 'review', 'psychology', 'missed', 'imports', 'accounts', 'settings'];
 
 function safeDecode(s: string): string {
   try {
@@ -49,18 +51,19 @@ function safeDecode(s: string): string {
 
 function routeFromHash(fallback: View): Route {
   const [head, sub, extra] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
-  const view = (head === 'analysis' ? 'performance' : VIEWS.find((v) => v === head)) ?? fallback;
+  // Old links: Performance › Setup is now Analyse › Setups; Timeframe is a grouping on the Overview.
+  const view = (head === 'analysis' ? 'performance' : head === 'performance' && sub === 'setup' ? 'strategy' : VIEWS.find((v) => v === head)) ?? fallback;
   return {
     view,
-    sub: sub === 'setup' || sub === 'timeframe' || sub === 'tags' || sub === 'edge' ? sub : 'overview',
+    sub: sub === 'tags' || sub === 'edge' ? sub : 'overview',
     psych: sub === 'flow' ? 'flow' : 'overview',
     period: sub === 'month' || sub === 'week' || sub === 'quarter' ? sub : 'day',
     date: sub === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(extra ?? '') ? extra : undefined,
-    setup: view === 'strategy' && sub ? safeDecode(sub) : undefined,
+    setup: head === 'strategy' && sub ? safeDecode(sub) : undefined,
   };
 }
 
-const SUB_LABEL: Record<string, string> = { setup: 'Setup', timeframe: 'Timeframe', tags: 'Tags', edge: 'Edge', flow: 'Flow Zone', day: 'Daily', week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
+const SUB_LABEL: Record<string, string> = { tags: 'Tags', edge: 'Edge', flow: 'Flow', day: 'Daily', week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
 
 
 /** Fired after a background sync brought in fresh data from Notion. */
@@ -81,6 +84,7 @@ export function App({
   demo,
   hasTrades,
   onSync,
+  sendEdit,
 }: {
   services: ImportServices;
   accounts: AccountRepository;
@@ -94,8 +98,10 @@ export function App({
   hasTrades: boolean;
   /** Pull fresh data from Notion; `force` skips the "synced recently" check. */
   onSync?: (force: boolean) => Promise<AutoSyncResult>;
+  /** Write a page to a Notion database (absent in demo mode). */
+  sendEdit?: (req: UpdateTradeRequest) => Promise<unknown>;
 }) {
-  const fallback: View = hasTrades ? 'overview' : 'imports';
+  const fallback: View = hasTrades ? 'overview' : 'settings';
   const [route, setRoute] = useState<Route>(() => routeFromHash(fallback));
 
   useEffect(() => {
@@ -169,11 +175,10 @@ export function App({
         </p>
       )}
       <Fragment key={dataVersion}>
-        {view === 'imports' && demo && <ModeBanner status={status} />}
+        {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
         {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} />}
         {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview trades={trades} />}
-        {view === 'performance' && (sub === 'setup' || sub === 'timeframe') && <DimensionPerformance key={sub} trades={trades} sub={sub} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance trades={trades} />}
         {view === 'performance' && sub === 'edge' && <EdgePage trades={trades} />}
         {view === 'strategy' && <StrategyPage trades={trades} setup={setup} plans={plans} />}
@@ -184,6 +189,8 @@ export function App({
         {view === 'psychology' && psych === 'flow' && <FlowZonePage trades={trades} flow={flow} />}
         {view === 'missed' && <MissedTradesPage trades={trades} />}
         {view === 'imports' && <ImportWizard services={services} />}
+        {view === 'settings' && <SettingsPage services={services} trades={trades} live={!demo} />}
+        {view === 'accounts' && <AccountsPage trades={trades} accounts={accounts} services={services} send={sendEdit ?? null} onSaved={() => void runSync(true)} />}
       </Fragment>
     </AppShell>
   );
