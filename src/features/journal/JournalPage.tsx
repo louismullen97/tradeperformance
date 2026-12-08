@@ -1,3 +1,6 @@
+import type { DataSourceConnector } from '../../domain/source/types';
+import type { TradeSync } from '../../domain/trades/writeback';
+import { QuickLogDialog } from './QuickLogDialog';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
 import { tagGroup, tagGroups, tagsOf, toneOf } from '../../domain/tags/tags';
@@ -73,7 +76,8 @@ function TradeTags({ trade }: { trade: StandardTrade }) {
   );
 }
 
-export function JournalPage({ trades: repo }: { trades: TradeRepository }) {
+export function JournalPage({ trades: repo, quickLog }: { trades: TradeRepository; quickLog?: { sync: TradeSync; connector: DataSourceConnector } }) {
+  const [logging, setLogging] = useState(false);
   const [trades, setTrades] = useState<StandardTrade[] | null>(null);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'trade_date', dir: -1 });
@@ -155,13 +159,27 @@ export function JournalPage({ trades: repo }: { trades: TradeRepository }) {
     );
   }
 
+  // Notion journals, the one with the latest trade first.
+  const journals = [...new Map([...trades].sort((a, b) => b.trade_date.localeCompare(a.trade_date)).filter((t) => t.source.kind === 'notion').map((t) => [t.source.datasetId, { id: t.source.datasetId, name: t.source.datasetName }])).values()];
   const optionalKeys = TRADE_FIELDS.filter((f) => !f.required && !['trade_notes', 'profit_loss_amount', 'management_style', 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags'].includes(f.key));
   const hasAmount = trades.some((t) => amountOf(t) !== null);
   const hasManagement = options.managements.length > 0;
 
   return (
     <div className="journal">
-      <JournalHead count={trades.length} />
+      <JournalHead
+        count={trades.length}
+        actions={
+          quickLog && journals.length > 0 ? (
+            <button className="btn btn--primary" onClick={() => setLogging(true)}>
+              Log trade
+            </button>
+          ) : undefined
+        }
+      />
+      {quickLog && (
+        <QuickLogDialog open={logging} onClose={() => setLogging(false)} onLogged={reload} sync={quickLog.sync} connector={quickLog.connector} datasets={journals} />
+      )}
 
       <div className="metrics metrics--5">
         <Stat label={filtered ? 'Trades (filtered)' : 'Trades'} value={s.count} foot={`${s.wins}W · ${s.losses}L · ${s.breakeven} BE`} />
@@ -385,6 +403,6 @@ export function JournalPage({ trades: repo }: { trades: TradeRepository }) {
   );
 }
 
-function JournalHead({ count }: { count: number }) {
-  return <PageHeader title="Journal" meta={count > 0 ? count : undefined} description="Every trade you've taken, standardised from your Notion journal." />;
+function JournalHead({ count, actions }: { count: number; actions?: React.ReactNode }) {
+  return <PageHeader title="Journal" meta={count > 0 ? count : undefined} description="Every trade you've taken, standardised from your Notion journal." actions={actions} />;
 }

@@ -2852,3 +2852,20 @@ button.highlight:hover {
     grid-template-columns: 24px minmax(0, 1fr) auto;
   }
 }
+/* Quick log */
+.quick-log {
+  display: grid;
+  gap: var(--space-4);
+}
+.quick-log__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+.quick-log__grid > .daily-field,
+.quick-log__grid .field:has(.rate-picker) {
+  grid-column: 1 / -1;
+}
+.quick-log__input {
+  padding: 0 var(--space-3);
+}

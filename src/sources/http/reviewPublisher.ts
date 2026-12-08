@@ -52,7 +52,7 @@ export async function syncPlanItem(baseUrl: string, body: import('../../domain/r
 }
 
 /** Sends a trade edit to its Notion page. A 409 means Notion has a newer version. */
-export async function sendTradeEdit(baseUrl: string, body: UpdateTradeRequest): Promise<{ lastEditedTime: string }> {
+export async function sendTradeEdit(baseUrl: string, body: UpdateTradeRequest): Promise<{ id: string; url: string; lastEditedTime: string }> {
   const res = await fetch(`${baseUrl}/trades`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -62,5 +62,5 @@ export async function sendTradeEdit(baseUrl: string, body: UpdateTradeRequest): 
   const message = (json as { error?: { message?: string } } | null)?.error?.message;
   if (res.status === 409) throw new EditConflict(message ?? 'Changed in Notion since your last sync.');
   if (!res.ok) throw new Error(message ?? `Couldn't save to Notion (HTTP ${res.status}).`);
-  return json as { lastEditedTime: string };
+  return json as { id: string; url: string; lastEditedTime: string };
 }

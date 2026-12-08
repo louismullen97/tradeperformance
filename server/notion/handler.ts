@@ -16,7 +16,7 @@ import { updateTradePage, type UpdateTradeRequest } from './trade';
  *   GET /data-sources/:id/records    → SourceRecord[]
  *   GET /data-sources/:id/count      → { count }
  *   POST /reviews                    → { id, url }  (creates an ASR page; needs Insert content)
- *   POST /trades                     → { id, url, lastEditedTime }  (updates columns on a trade's page; 409 if changed in Notion since sync)
+ *   POST /trades                     → { id, url, lastEditedTime }  (updates a trade's columns, or logs a new trade without pageId; 409 if changed in Notion since sync)
  *   POST /plans                      → { id, url }  (creates/updates/archives a Plans item)
  *   POST /daily                      → { id, url, created }  (creates/updates a Daily ASR page; needs Insert + Update content)
  */
@@ -102,7 +102,7 @@ const isValue = (v: unknown) => v === null || typeof v === 'string' || (typeof v
 
 function isTradeRequest(b: unknown): b is UpdateTradeRequest {
   const r = b as UpdateTradeRequest;
-  if (!r || !NOTION_ID.test(r.dataSourceId ?? '') || !NOTION_ID.test(r.pageId ?? '') || !r.values || typeof r.values !== 'object') return false;
+  if (!r || !NOTION_ID.test(r.dataSourceId ?? '') || (r.pageId !== undefined && !NOTION_ID.test(r.pageId)) || !r.values || typeof r.values !== 'object') return false;
   const entries = Object.entries(r.values);
   return entries.length > 0 && entries.length <= 40 && entries.every(([k, v]) => k.length <= 100 && isValue(v)) && (r.expectedLastEdited === undefined || !Number.isNaN(Date.parse(r.expectedLastEdited)));
 }
@@ -128,7 +128,7 @@ export async function handleNotionApi(request: Request, path: string, config: No
     if (isWrite) {
       const body = await readJson(request);
       if (path === '/trades') {
-        if (!isTradeRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, pageId, values, expectedLastEdited? }.' } });
+        if (!isTradeRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, pageId?, values, expectedLastEdited? }.' } });
         return json(200, await updateTradePage(client, body));
       }
       if (path === '/plans') {

@@ -24,12 +24,14 @@ export function toNotionValue(type: string, v: TradeFieldValue): unknown {
       return { rich_text: rich(v) };
     case 'title':
       return { title: rich(v) };
+    case 'date':
+      return { date: text(v) ? { start: text(v) } : null };
     default:
       throw new Error(`Tradelens can't edit "${type}" columns. Change this one in Notion.`);
   }
 }
 
-/** Updates columns on a trade's journal page. `values` is keyed by Notion property id, so renamed columns still work. */
+/** Updates columns on a trade's journal page, or logs a new trade when there's no `pageId`. `values` is keyed by Notion property id, so renamed columns still work. */
 export async function updateTradePage(client: NotionClient, req: UpdateTradeRequest): Promise<{ id: string; url: string; lastEditedTime: string }> {
   const ds = await client.retrieveDataSource(req.dataSourceId);
   const byId = new Map((Object.values(ds.properties) as NotionPropertySchema[]).map((p) => [p.id, p]));
@@ -38,6 +40,10 @@ export async function updateTradePage(client: NotionClient, req: UpdateTradeRequ
     const prop = byId.get(id);
     if (!prop) throw new Error('A column this edit uses no longer exists in your journal. Sync, then try again.');
     properties[prop.name] = toNotionValue(prop.type, value);
+  }
+  if (!req.pageId) {
+    const page = await client.request<{ id: string; url: string; last_edited_time: string }>('POST', '/pages', { parent: { type: 'data_source_id', data_source_id: ds.id }, properties });
+    return { id: page.id, url: page.url, lastEditedTime: page.last_edited_time };
   }
   if (req.expectedLastEdited) {
     // shortcut: Notion rounds last_edited_time to the minute, so a Notion edit in the same minute isn't caught; upgrade with webhooks.

@@ -1,6 +1,6 @@
 import type { MappingConfigRepository } from '../mapping/repository';
 import type { TradeRepository } from './repository';
-import type { StandardTrade, TradeFieldValue } from './types';
+import { tradeId, type StandardTrade, type TradeFieldValue } from './types';
 
 /**
  * Edits made to a trade in Tradelens: saved locally straight away, then sent
@@ -11,7 +11,8 @@ import type { StandardTrade, TradeFieldValue } from './types';
 /** Body of POST /api/notion/trades. `values` is keyed by Notion property id. */
 export interface UpdateTradeRequest {
   dataSourceId: string;
-  pageId: string;
+  /** Empty to log a new trade. */
+  pageId?: string;
   values: Record<string, TradeFieldValue>;
   /** The page's last-edited time when Tradelens last synced it; a newer one in Notion is a conflict. */
   expectedLastEdited?: string;
@@ -28,7 +29,7 @@ export interface PendingEdit extends UpdateTradeRequest {
 /** Thrown by `send` when Notion has a newer version of the page. */
 export class EditConflict extends Error {}
 
-export type SendEdit = (req: UpdateTradeRequest) => Promise<{ lastEditedTime: string }>;
+export type SendEdit = (req: UpdateTradeRequest) => Promise<{ id: string; url: string; lastEditedTime: string }>;
 
 const KEY = 'tradelens.tradeSync.v1';
 
@@ -74,8 +75,11 @@ export class TradeSync {
 
   /** Notion property ids for the trade's journal columns, keyed by Tradelens field key. */
   async columns(trade: StandardTrade): Promise<Record<string, string>> {
-    if (trade.source.kind !== 'notion') return {};
-    const config = (await this.mappings.find('notion', trade.source.datasetId, 'trades')) ?? (await this.mappings.find('notion', trade.source.datasetId));
+    return trade.source.kind === 'notion' ? this.columnsOf(trade.source.datasetId) : {};
+  }
+
+  async columnsOf(datasetId: string): Promise<Record<string, string>> {
+    const config = (await this.mappings.find('notion', datasetId, 'trades')) ?? (await this.mappings.find('notion', datasetId));
     const out: Record<string, string> = {};
     for (const [key, e] of Object.entries(config?.entries ?? {})) if (e.propertyId) out[key] = e.propertyId;
     return out;
@@ -100,6 +104,41 @@ export class TradeSync {
       void this.flush();
     }
     return updated;
+  }
+
+  /**
+   * Logs a new trade straight into the Notion journal, then keeps a local copy until the next sync.
+   * `toNotion` converts a value into the column's own format (e.g. 0.5% → 0.005 for percent columns).
+   * Not queued offline: a retried create could add the trade twice.
+   */
+  async log(
+    dataset: { id: string; name: string },
+    fields: Record<string, TradeFieldValue>,
+    toNotion: (key: string, v: TradeFieldValue) => TradeFieldValue = (_k, v) => v,
+  ): Promise<StandardTrade> {
+    if (!this.send) throw new Error('Connect your Notion workspace to log trades.');
+    const cols = await this.columnsOf(dataset.id);
+    const values = Object.fromEntries(Object.entries(fields).filter(([k, v]) => cols[k] && v !== null && v !== '').map(([k, v]) => [cols[k], toNotion(k, v)]));
+    const page = await this.send({ dataSourceId: dataset.id, values });
+    const { trade_date, currency_pair, setup, risk_percentage, profit_loss_percentage, ...optional } = fields;
+    const risk = Number(risk_percentage) || 0;
+    const pl = Number(profit_loss_percentage) || 0;
+    const trade: StandardTrade = {
+      id: tradeId('notion', dataset.id, page.id),
+      trade_date: String(trade_date),
+      currency_pair: String(currency_pair ?? ''),
+      setup: String(setup ?? ''),
+      risk_percentage: risk,
+      profit_loss_percentage: pl,
+      result_r: risk ? Math.round((pl / risk) * 100) / 100 : 0,
+      optional,
+      source: {
+        kind: 'notion', datasetId: dataset.id, datasetName: dataset.name, recordId: page.id, recordUrl: page.url,
+        recordLastEditedTime: page.lastEditedTime, mappingConfigId: '', batchId: 'quick-log', importedAt: new Date().toISOString(), originalValues: {},
+      },
+    };
+    await this.trades.upsertMany([trade]);
+    return trade;
   }
 
   /** Sends queued edits. `overwrite` sends a conflicted trade's edits anyway, replacing the Notion version. */

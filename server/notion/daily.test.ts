@@ -113,6 +113,15 @@ describe('review rating', () => {
     await expect(updateTradePage(client, { dataSourceId: 'ds', pageId: 'pg', values: { v: 3 }, expectedLastEdited: '2026-12-01T10:00:00.000Z' })).rejects.toBeInstanceOf(NotionApiError);
     expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
   });
+  it('logs a new trade into the journal when there is no page yet', async () => {
+    const { calls, client } = fakeNotion();
+    const res = await updateTradePage(client, { dataSourceId: 'ds', values: { v: 4, b: [] } });
+    expect(res.id).toBe('pg');
+    expect(calls.at(-1)).toEqual({ method: 'POST', path: '/pages', body: { parent: { type: 'data_source_id', data_source_id: 'ds' }, properties: {
+      'Review rating (1-5)': { number: 4 },
+      Behaviour: { multi_select: [] },
+    } } });
+  });
   it('syncs focus area source and goal to Plans', () => {
     const plansDs = { object: 'data_source', id: 'p', title: [], last_edited_time: '', properties: {
       Name: { id: 't', name: 'Name', type: 'title', title: {} }, Source: { id: 's', name: 'Source', type: 'rich_text', rich_text: {} }, Goal: { id: 'g', name: 'Goal', type: 'select', select: { options: [] } },

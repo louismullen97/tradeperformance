@@ -110,7 +110,7 @@ export function App({
       <TestSiteBanner />
       {view === 'imports' && demo && <ModeBanner status={status} />}
       {view === 'overview' && <OverviewPage trades={trades} goals={goals} plans={plans} />}
-      {view === 'journal' && <JournalPage trades={trades} />}
+      {view === 'journal' && <JournalPage trades={trades} quickLog={demo ? undefined : { sync: tradeSync, connector: services.connector }} />}
       {view === 'performance' && sub === 'overview' && <PerformanceOverview trades={trades} />}
       {view === 'performance' && (sub === 'setup' || sub === 'timeframe') && <DimensionPerformance key={sub} trades={trades} sub={sub} />}
       {view === 'performance' && sub === 'tags' && <TagsPerformance trades={trades} />}
