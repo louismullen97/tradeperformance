@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { LocalStorageGoalRepository } from '../domain/goals/goals';
 import { ImportWizard } from '../features/import-wizard/ImportWizard';
 import type { ImportServices } from '../features/import-wizard/useImportWizard';
@@ -61,6 +61,12 @@ const SUB_LABEL: Record<string, string> = { setup: 'Setup', timeframe: 'Timefram
 
 const goals = new LocalStorageGoalRepository();
 
+/** Fired after a background sync brought in fresh data from Notion. */
+export const NOTION_SYNCED = 'tradelens:notion-synced';
+
+/** True while the user is typing or has a dialog open, so the page shouldn't be swapped under them. */
+const busy = () => document.querySelector('dialog[open]') !== null || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName ?? '');
+
 export function App({
   services,
   trades,
@@ -94,6 +100,19 @@ export function App({
     return () => window.removeEventListener('hashchange', onHash);
   }, [fallback]);
 
+  // Re-mount the page after a background sync so it re-reads the fresh data.
+  const [dataVersion, setDataVersion] = useState(0);
+  const [freshData, setFreshData] = useState(false);
+  useEffect(() => {
+    const onSynced = () => (busy() ? setFreshData(true) : setDataVersion((v) => v + 1));
+    window.addEventListener(NOTION_SYNCED, onSynced);
+    return () => window.removeEventListener(NOTION_SYNCED, onSynced);
+  }, []);
+  const showFresh = () => {
+    setFreshData(false);
+    setDataVersion((v) => v + 1);
+  };
+
   const { view, sub, period, psych, date, setup } = route;
   const crumb =
     view === 'performance' && sub !== 'overview' ? SUB_LABEL[sub] : view === 'review' ? SUB_LABEL[period] : view === 'psychology' && psych === 'flow' ? SUB_LABEL.flow : undefined;
@@ -108,21 +127,31 @@ export function App({
       }}
     >
       <TestSiteBanner />
-      {view === 'imports' && demo && <ModeBanner status={status} />}
-      {view === 'overview' && <OverviewPage trades={trades} goals={goals} plans={plans} />}
-      {view === 'journal' && <JournalPage trades={trades} quickLog={demo ? undefined : { sync: tradeSync, connector: services.connector }} />}
-      {view === 'performance' && sub === 'overview' && <PerformanceOverview trades={trades} />}
-      {view === 'performance' && (sub === 'setup' || sub === 'timeframe') && <DimensionPerformance key={sub} trades={trades} sub={sub} />}
-      {view === 'performance' && sub === 'tags' && <TagsPerformance trades={trades} />}
-      {view === 'performance' && sub === 'edge' && <EdgePage trades={trades} />}
-      {view === 'strategy' && <StrategyPage trades={trades} setup={setup} plans={plans} />}
-      {view === 'review' && (
-        <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} />
+      {freshData && (
+        <p className="mode-banner" role="status">
+          New data from Notion.{' '}
+          <button className="btn btn--ghost btn--sm" onClick={showFresh}>
+            Show it
+          </button>
+        </p>
       )}
-      {view === 'psychology' && psych === 'overview' && <PsychologyPage trades={trades} flow={flow} />}
-      {view === 'psychology' && psych === 'flow' && <FlowZonePage trades={trades} flow={flow} />}
-      {view === 'missed' && <MissedTradesPage trades={trades} />}
-      {view === 'imports' && <ImportWizard services={services} />}
+      <Fragment key={dataVersion}>
+        {view === 'imports' && demo && <ModeBanner status={status} />}
+        {view === 'overview' && <OverviewPage trades={trades} goals={goals} plans={plans} />}
+        {view === 'journal' && <JournalPage trades={trades} quickLog={demo ? undefined : { sync: tradeSync, connector: services.connector }} />}
+        {view === 'performance' && sub === 'overview' && <PerformanceOverview trades={trades} />}
+        {view === 'performance' && (sub === 'setup' || sub === 'timeframe') && <DimensionPerformance key={sub} trades={trades} sub={sub} />}
+        {view === 'performance' && sub === 'tags' && <TagsPerformance trades={trades} />}
+        {view === 'performance' && sub === 'edge' && <EdgePage trades={trades} />}
+        {view === 'strategy' && <StrategyPage trades={trades} setup={setup} plans={plans} />}
+        {view === 'review' && (
+          <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} />
+        )}
+        {view === 'psychology' && psych === 'overview' && <PsychologyPage trades={trades} flow={flow} />}
+        {view === 'psychology' && psych === 'flow' && <FlowZonePage trades={trades} flow={flow} />}
+        {view === 'missed' && <MissedTradesPage trades={trades} />}
+        {view === 'imports' && <ImportWizard services={services} />}
+      </Fragment>
     </AppShell>
   );
 }

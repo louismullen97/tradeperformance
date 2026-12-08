@@ -58,6 +58,8 @@ export function AsrDialog({
   const [target, setTarget] = useState<string>('');
   const [include, setInclude] = useState<Set<string>>(() => new Set(charts.map((c) => c.key)));
   const [state, setState] = useState<State>({ kind: 'idle' });
+  /** Show the database picker; hidden while the Reviews database is already known. */
+  const [changing, setChanging] = useState(false);
 
   useEffect(() => {
     const d = ref.current;
@@ -158,25 +160,37 @@ export function AsrDialog({
             </p>
           )}
 
-          <label className="field">
-            <span className="label">Reviews database</span>
-            <span className="select">
-              <select value={target} onChange={(e) => setTarget(e.target.value)} disabled={!datasets || sending}>
-                <option value="">{datasets ? 'Choose a database…' : 'Loading databases…'}</option>
-                {datasets?.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.icon ? `${d.icon} ` : ''}
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-              <Icon name="chevronDown" size={12} className="select__chevron" />
-            </span>
-            <span className="muted small">
-              {loadError ??
-                'A new page is added to this database. Title, period, dates, Net R, win rate, trades and P/L fill matching properties automatically.'}
-            </span>
-          </label>
+          {target && !changing && datasets ? (
+            <p className="field">
+              <span className="label">Reviews database</span>
+              <span>
+                Publishing to <strong>{datasets.find((d) => d.id === target)?.name}</strong>{' '}
+                <button className="link small" onClick={() => setChanging(true)} disabled={sending}>
+                  Change
+                </button>
+              </span>
+            </p>
+          ) : (
+            <label className="field">
+              <span className="label">Reviews database</span>
+              <span className="select">
+                <select value={target} onChange={(e) => setTarget(e.target.value)} disabled={!datasets || sending}>
+                  <option value="">{datasets ? 'Choose a database…' : 'Loading databases…'}</option>
+                  {datasets?.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.icon ? `${d.icon} ` : ''}
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+                <Icon name="chevronDown" size={12} className="select__chevron" />
+              </span>
+              <span className="muted small">
+                {loadError ??
+                  'A new page is added to this database. Title, period, dates, Net R, win rate, trades and P/L fill matching properties automatically.'}
+              </span>
+            </label>
+          )}
 
           <fieldset className="dialog__fieldset">
             <legend className="label">Include</legend>

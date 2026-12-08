@@ -66,3 +66,25 @@ export async function syncCentre(
   saveCentre({ ...loadCentre(), roles: roles as Partial<Record<CentreRole, string[]>>, lastSync: new Date().toISOString() });
   return out;
 }
+
+export type AutoSyncResult = 'synced' | 'recent' | 'unsent_edits' | 'nothing_found';
+
+/**
+ * Background refresh when the app opens: finds the Trading Centre's databases and syncs them,
+ * so nobody has to pick or map anything. Skipped if it synced recently, or while edits made in
+ * Tradelens haven't reached Notion yet (a sync would overwrite them locally).
+ */
+export async function autoSync(
+  services: { connector: DataSourceConnector; mappings: MappingConfigRepository; targets: ImportTarget[] },
+  edits: { flush(): Promise<void>; pending(): { state: string }[] },
+  { now = Date.now(), lastSync = loadCentre().lastSync, minGapMs = 5 * 60_000 } = {},
+): Promise<AutoSyncResult> {
+  if (lastSync && now - Date.parse(lastSync) < minGapMs) return 'recent';
+  await edits.flush();
+  // Conflicts wait for the user's decision and don't block a refresh.
+  if (edits.pending().some((e) => e.state !== 'conflict')) return 'unsent_edits';
+  const detections = await detectCentre(services.connector, services.targets);
+  if (!detections.some((d) => d.role)) return 'nothing_found';
+  await syncCentre(detections, services);
+  return 'synced';
+}
