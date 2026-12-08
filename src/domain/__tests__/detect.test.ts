@@ -4,6 +4,7 @@ import { PLAYBOOK_FIELDS } from '../centre/playbook';
 import { ACCOUNT_FIELDS } from '../accounts/accounts';
 import { TRADE_FIELDS } from '../fields/registry';
 import { FLOW_FIELDS } from '../flow/flow';
+import { MOMENT_FIELDS } from '../moments/moments';
 import { DAILY_FIELDS, PLAN_FIELDS } from '../review/daily';
 import type { SourceProperty } from '../source/types';
 import { schemaFingerprint } from '../source/types';
@@ -14,7 +15,7 @@ const db = (name: string, props: [string, T][]) => {
   return { dataset: { id: name, kind: 'notion' as const, name, recordCount: 0 }, schema: { datasetId: name, properties, fingerprint: schemaFingerprint(properties) } };
 };
 
-const FIELDS = { trades: TRADE_FIELDS, daily: DAILY_FIELDS, flow: FLOW_FIELDS, plans: PLAN_FIELDS, playbook: PLAYBOOK_FIELDS, accounts: ACCOUNT_FIELDS };
+const FIELDS = { trades: TRADE_FIELDS, daily: DAILY_FIELDS, flow: FLOW_FIELDS, plans: PLAN_FIELDS, playbook: PLAYBOOK_FIELDS, accounts: ACCOUNT_FIELDS, moments: MOMENT_FIELDS };
 
 describe('Trading Centre detection', () => {
   const inputs = [
@@ -25,6 +26,7 @@ describe('Trading Centre detection', () => {
     db('Playbook', [['Setup', 'title'], ['Strategy', 'select'], ['Status', 'select'], ['Timeframes', 'multi_select'], ['Sessions', 'multi_select'], ['Entry rules', 'text'], ['Invalidation', 'text'], ['Screenshots', 'files']]),
     db('Reviews', [['Name', 'title'], ['Period', 'select'], ['Date', 'date'], ['Net R', 'number'], ['Win rate', 'number'], ['Trades', 'number'], ['P/L %', 'number']]),
     db('Accounts', [['Account', 'title'], ['Type', 'select'], ['Starting balance', 'number'], ['Profit target', 'number'], ['Max drawdown', 'number'], ['Daily loss limit', 'number'], ['Drawdown type', 'select'], ['Status', 'select'], ['Start date', 'date']]),
+    db('Daily Log', [['Name', 'title'], ['Logged', 'date'], ['Type', 'select'], ['Pair', 'select'], ['Setup', 'select'], ['Emotions', 'multi_select'], ['Thoughts & Feelings', 'text'], ['Outcome', 'select'], ['Outcome R', 'number']]),
     db('Missed Trades', [['Name', 'title'], ['Date', 'date'], ['Pairs', 'select'], ['Direction', 'select'], ['PNL(potential)', 'number'], ['Session', 'select'], ['Positive tags', 'multi_select'], ['Rating(1-5)', 'number']]),
   ];
   const result = detectRoles(inputs, FIELDS);
@@ -37,6 +39,7 @@ describe('Trading Centre detection', () => {
       Playbook: 'playbook',
       Reviews: 'reviews',
       Accounts: 'accounts',
+      'Daily Log': 'moments',
       'Missed Trades': null,
     });
   });

@@ -3,7 +3,8 @@ import { FLOW_FIELDS, type FlowEntry, type FlowRepository } from '../flow/flow';
 import type { FieldDefinition } from '../fields/types';
 import { DAILY_FIELDS, PLAN_FIELDS, periodOfKind, planKey, type DailyRepository, type DailyReview, type PlanItem, type PlanRepository, type PlanStatus } from '../review/daily';
 import { periodRange } from '../analytics/review';
-import { PLAYBOOK_FIELDS, type PlaybookEntry, type PlaybookRepository } from '../centre/playbook';
+import { PLAYBOOK_FIELDS, type LocalStorageRows, type PlaybookEntry, type PlaybookRepository } from '../centre/playbook';
+import { MOMENT_FIELDS, momentType, type Moment } from '../moments/moments';
 import { TRADE_FIELDS } from '../fields/registry';
 import { isExcluded, setExcluded } from '../centre/settings';
 import type { MappingConfig } from '../mapping/types';
@@ -16,7 +17,7 @@ import { buildImportBatch, canInclude, defaultDecision, type RecordDecision, typ
  * What an import produces. The same mapping/validation pipeline feeds every
  * target; only the field registry, preview and final write differ.
  */
-export type ImportTargetKey = 'trades' | 'flow' | 'daily' | 'plans' | 'playbook' | 'accounts';
+export type ImportTargetKey = 'trades' | 'flow' | 'daily' | 'plans' | 'playbook' | 'accounts' | 'moments';
 
 export interface PreviewColumn {
   key: string;
@@ -323,6 +324,46 @@ export function createAccountTarget(repo: AccountRepository): ImportTarget {
             drawdownType: textOrNull(v.drawdown_type),
             status: textOrNull(v.account_status),
             startDate: textOrNull(v.start_date),
+            source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
+          };
+        },
+        (rows) => repo.replaceDataset(dataset.id, rows),
+      ),
+  };
+}
+
+export function createMomentTarget(repo: LocalStorageRows<Moment>): ImportTarget {
+  return {
+    key: 'moments',
+    label: 'Daily log',
+    description: 'Moments logged during the session: setups taken, avoided or watched, and thoughts.',
+    noun: 'moments',
+    fields: MOMENT_FIELDS,
+    preview: [
+      { key: 'logged_at', label: 'Logged', format: 'text' },
+      { key: 'moment_type', label: 'Type', format: 'text' },
+      { key: 'currency_pair', label: 'Pair', format: 'text' },
+    ],
+    destination: { label: 'See today', href: '#/overview' },
+    commit: (report, decisions, dataset) =>
+      commitRows(
+        report,
+        decisions,
+        (r): Moment => {
+          const v = r.values;
+          return {
+            id: `${dataset.kind}:${dataset.id}:${r.record.id}`,
+            loggedAt: String(v.logged_at),
+            type: momentType(v.moment_type),
+            title: textOrNull(v.title),
+            pair: textOrNull(v.currency_pair),
+            setup: textOrNull(v.setup),
+            emotions: strings(v.emotions),
+            thoughts: textOrNull(v.thoughts),
+            actingOnIt: textOrNull(v.acting_on_it),
+            profitableResponse: textOrNull(v.profitable_response),
+            outcome: textOrNull(v.outcome),
+            outcomeR: numOrNull(v.outcome_r),
             source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
           };
         },

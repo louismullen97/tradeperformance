@@ -106,7 +106,12 @@ function isTradeRequest(b: unknown): b is UpdateTradeRequest {
   const r = b as UpdateTradeRequest;
   if (!r || !NOTION_ID.test(r.dataSourceId ?? '') || (r.pageId !== undefined && !NOTION_ID.test(r.pageId)) || !r.values || typeof r.values !== 'object') return false;
   const entries = Object.entries(r.values);
-  return entries.length > 0 && entries.length <= 40 && entries.every(([k, v]) => k.length <= 100 && isValue(v)) && (r.expectedLastEdited === undefined || !Number.isNaN(Date.parse(r.expectedLastEdited)));
+  const imagesOk =
+    r.images === undefined ||
+    (Array.isArray(r.images) &&
+      r.images.length <= 6 &&
+      r.images.every((i) => typeof i?.base64 === 'string' && /^image\/(png|jpeg|gif|webp)$/.test(i.contentType) && typeof i.filename === 'string' && /^[\w .-]{1,80}$/.test(i.filename)));
+  return imagesOk && entries.length > 0 && entries.length <= 40 && entries.every(([k, v]) => k.length <= 100 && isValue(v)) && (r.expectedLastEdited === undefined || !Number.isNaN(Date.parse(r.expectedLastEdited)));
 }
 
 function isDailyRequest(b: unknown): b is SyncDailyRequest {

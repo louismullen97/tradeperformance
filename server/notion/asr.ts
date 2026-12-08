@@ -8,10 +8,10 @@ import type { NotionClient } from './client';
 
 type NotionBlock = Record<string, unknown>;
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /** Base64 → bytes without Node's Buffer, so this runs on Cloudflare too. */
-function decodeBase64(b64: string): Uint8Array {
+export function decodeBase64(b64: string): Uint8Array {
   try {
     const bin = atob(b64);
     const out = new Uint8Array(bin.length);

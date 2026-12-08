@@ -131,3 +131,21 @@ describe('review rating', () => {
     expect(props.Goal).toEqual({ select: { name: 'Fewer occurrences' } });
   });
 });
+
+describe('screenshots on a new page', () => {
+  it('uploads each image and adds it to the page body', async () => {
+    const calls: string[] = [];
+    let children: unknown;
+    const impl = (async (input: URL, init: RequestInit) => {
+      const path = new URL(input).pathname.replace('/v1', '');
+      calls.push(`${init.method} ${path}`);
+      if (path.endsWith('/children')) children = JSON.parse(String(init.body)).children;
+      const json = path.startsWith('/data_sources/') ? ds : path === '/file_uploads' ? { id: 'up1' } : { id: 'pg', url: 'u', last_edited_time: '' };
+      return new Response(JSON.stringify(json));
+    }) as unknown as typeof fetch;
+    const client = new NotionClient({ token: 's', fetchImpl: impl, minIntervalMs: 0, sleep: async () => {} });
+    await updateTradePage(client, { dataSourceId: 'ds-1', values: { t: 'Avoided · USDJPY' }, images: [{ filename: 'a.png', contentType: 'image/png', base64: btoa('png-bytes') }] });
+    expect(calls).toEqual(['GET /data_sources/ds-1', 'POST /pages', 'POST /file_uploads', 'POST /file_uploads/up1/send', 'PATCH /blocks/pg/children']);
+    expect(children).toEqual([{ type: 'image', image: { type: 'file_upload', file_upload: { id: 'up1' } } }]);
+  });
+});

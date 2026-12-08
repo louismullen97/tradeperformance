@@ -25,6 +25,10 @@ import { StrategyPage } from '../features/strategy/StrategyPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { RuleStatus } from '../features/accounts/RuleStatus';
+import { MomentDialog } from '../features/moments/MomentDialog';
+import type { LocalStorageRows } from '../domain/centre/playbook';
+import { momentDay, type Moment } from '../domain/moments/moments';
+import type { TradeFieldValue } from '../domain/trades/types';
 import type { UpdateTradeRequest } from '../domain/trades/writeback';
 import { AppShell, type SyncStatus, type View } from './AppShell';
 import { ModeBanner } from './ModeBanner';
@@ -82,6 +86,7 @@ export function App({
   flow,
   daily,
   plans,
+  moments,
   status,
   demo,
   hasTrades,
@@ -95,6 +100,7 @@ export function App({
   flow: FlowRepository;
   daily: DailyRepository;
   plans: PlanRepository;
+  moments: LocalStorageRows<Moment>;
   status: ConnectionStatus;
   demo: boolean;
   hasTrades: boolean;
@@ -149,10 +155,24 @@ export function App({
 
   // Log trade from anywhere: into the Notion journal with the latest trade first.
   const [journals, setJournals] = useState<{ id: string; name: string }[] | null>(null);
-  const openLog = async () => {
+  const [logPrefill, setLogPrefill] = useState<Record<string, TradeFieldValue> | undefined>();
+  const openLog = async (prefill?: Record<string, TradeFieldValue>) => {
+    setLogPrefill(prefill);
     const all = await trades.list();
     if (!all.some((t) => t.source.kind === 'notion')) return void (location.hash = '#/settings');
     setJournals([...new Map([...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date)).filter((t) => t.source.kind === 'notion').map((t) => [t.source.datasetId, { id: t.source.datasetId, name: t.source.datasetName }])).values()]);
+  };
+
+  // One Moment pop-out for the whole app; a new one keeps its draft until it's saved.
+  const [moment, setMoment] = useState<{ open: boolean; current: Moment | null }>({ open: false, current: null });
+  const [newMoments, setNewMoments] = useState(0);
+  const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[] }>({ pairs: [], setups: [] });
+  const openMoment = (current: Moment | null) => {
+    void trades.list().then((all) => {
+      const recent = [...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date));
+      setSuggest({ pairs: [...new Set(recent.map((t) => t.currency_pair))], setups: [...new Set(recent.map((t) => t.setup))] });
+    });
+    setMoment({ open: true, current });
   };
 
   const { view, sub, period, psych, date, setup } = route;
@@ -165,6 +185,9 @@ export function App({
       action={
         <>
           <RuleStatus key={dataVersion} trades={trades} accounts={accounts} />
+          <button className="btn btn--ghost btn--sm" onClick={() => openMoment(null)}>
+            + Moment
+          </button>
           {!demo && hasTrades && (
             <button className="btn btn--primary btn--sm" onClick={() => void openLog()}>
               Log trade
@@ -186,7 +209,27 @@ export function App({
       }}
     >
       <TestSiteBanner />
-      {!demo && <QuickLogDialog open={!!journals?.length} onClose={() => setJournals(null)} onLogged={() => setDataVersion((v) => v + 1)} sync={tradeSync} connector={services.connector} datasets={journals ?? []} />}
+      <MomentDialog
+        key={moment.current?.id ?? `new-${newMoments}`}
+        open={moment.open}
+        moment={moment.current}
+        onClose={() => setMoment((m) => ({ ...m, open: false }))}
+        onSaved={(m) => {
+          if (!moment.current) setNewMoments((n) => n + 1);
+          setMoment((s) => (s.current ? { ...s, current: m } : { open: false, current: null }));
+          setDataVersion((v) => v + 1);
+        }}
+        onTookIt={(m) => {
+          setMoment({ open: false, current: null });
+          void openLog({ currency_pair: m.pair, setup: m.setup, trade_date: momentDay(m) });
+        }}
+        repo={moments}
+        sync={tradeSync}
+        live={!demo}
+        pairs={suggest.pairs}
+        setups={suggest.setups}
+      />
+      {!demo && <QuickLogDialog prefill={logPrefill} open={!!journals?.length} onClose={() => setJournals(null)} onLogged={() => setDataVersion((v) => v + 1)} sync={tradeSync} connector={services.connector} datasets={journals ?? []} />}
       {freshData && (
         <p className="mode-banner" role="status">
           New data from Notion.{' '}
@@ -197,7 +240,7 @@ export function App({
       )}
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
-        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} />}
+        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} />}
         {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview trades={trades} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance trades={trades} />}

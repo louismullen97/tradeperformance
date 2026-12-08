@@ -10,6 +10,9 @@ import { dailyStats, performance } from '../../domain/analytics/analytics';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { openOnly, takenOnly } from '../../domain/trades/status';
 import { AccountsPanel } from '../accounts/AccountsPanel';
+import { TodayTimeline } from '../moments/TodayTimeline';
+import type { LocalStorageRows } from '../../domain/centre/playbook';
+import type { Moment } from '../../domain/moments/moments';
 import type { AccountRepository } from '../../domain/accounts/accounts';
 import { amountOf } from '../../domain/trades/summary';
 import { DEFAULT_BOXES, loadBoxes, saveBoxes, STAT_BOXES } from '../../domain/dashboard/statBoxes';
@@ -36,7 +39,19 @@ function initialMonth(trades: StandardTrade[]): { year: number; month: number } 
   return { year: Number(target.slice(0, 4)), month: Number(target.slice(5, 7)) - 1 };
 }
 
-export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades: TradeRepository; plans?: PlanRepository; accounts?: AccountRepository; daily?: DailyRepository }) {
+export function OverviewPage({
+  trades: repo,
+  plans,
+  accounts,
+  daily,
+  moments,
+}: {
+  trades: TradeRepository;
+  plans?: PlanRepository;
+  accounts?: AccountRepository;
+  daily?: DailyRepository;
+  moments?: { repo: LocalStorageRows<Moment>; open: (m: Moment) => void; create: () => void };
+}) {
   const [allTrades, setTrades] = useState<StandardTrade[] | null>(null);
   const [account, setAccount] = useState('');
   const [openTrades, setOpenTrades] = useState(0);
@@ -140,6 +155,8 @@ export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades:
           ))
         )}
       </nav>
+
+      {moments && <TodayTimeline repo={moments.repo} trades={allTrades!} today={todayIso()} onOpen={moments.open} onNew={moments.create} />}
 
       {boxes.length > 0 && (
         <div className="metrics metrics--fit" style={{ '--n': fitColumns(boxes.length) } as CSSProperties}>

@@ -19,6 +19,8 @@ export interface UpdateTradeRequest {
   values: Record<string, TradeFieldValue>;
   /** The page's last-edited time when Tradelens last synced it; a newer one in Notion is a conflict. */
   expectedLastEdited?: string;
+  /** Screenshots (base64, no data: prefix) added to the page body as images. */
+  images?: { filename: string; contentType: string; base64: string }[];
 }
 
 export type SyncState = 'pending' | 'failed' | 'conflict';

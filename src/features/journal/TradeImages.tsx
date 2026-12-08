@@ -8,9 +8,11 @@ import { Icon, Spinner } from '../../ui/primitives';
 // Notion's file links last an hour; keep fetched lists a little less than that.
 const cache = new Map<string, { at: number; images: TradeImage[] }>();
 const FRESH_MS = 45 * 60_000;
+/** Drop a page's cached list after adding screenshots to it. */
+export const forgetImages = (id: string) => cache.delete(id);
 
 /** The trade's screenshots as thumbnails; click one to see it full size. */
-export function TradeImages({ trade, live }: { trade: StandardTrade; live: boolean }) {
+export function TradeImages({ trade, live }: { trade: Pick<StandardTrade, 'id' | 'optional' | 'currency_pair' | 'setup'> & { source: Pick<StandardTrade['source'], 'kind' | 'recordId'> }; live: boolean }) {
   const fromNotion = live && trade.source.kind === 'notion';
   const local = () => tradeImages((Array.isArray(trade.optional.screenshots) ? (trade.optional.screenshots as string[]) : []).map((url) => ({ url })));
   const [state, setState] = useState<{ kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; images: TradeImage[] }>(() => {

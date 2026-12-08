@@ -42,8 +42,11 @@ export function QuickLogDialog({
   sync,
   connector,
   datasets,
+  prefill,
 }: {
   open: boolean;
+  /** Values to start with, e.g. a Moment's pair and setup on "Took it". */
+  prefill?: Record<string, TradeFieldValue>;
   onClose: () => void;
   onLogged: (t: StandardTrade) => void;
   sync: TradeSync;
@@ -64,7 +67,7 @@ export function QuickLogDialog({
     if (open && d && !d.open) d.showModal();
     if (!open && d?.open) d.close();
     if (open) {
-      setValues({ ...remembered(), trade_date: today() });
+      setValues({ ...remembered(), trade_date: today(), ...prefill });
       setState({ kind: 'idle' });
       setKind('taken');
       setDatasetId((id) => id || datasets[0]?.id || '');

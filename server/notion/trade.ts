@@ -1,6 +1,7 @@
 import type { UpdateTradeRequest } from '../../src/domain/trades/writeback';
 import type { TradeFieldValue } from '../../src/domain/trades/types';
 import type { NotionPropertySchema } from '../../src/sources/notion/types';
+import { decodeBase64, MAX_IMAGE_BYTES } from './asr';
 import { NotionApiError, type NotionClient } from './client';
 
 export type { UpdateTradeRequest };
@@ -43,6 +44,7 @@ export async function updateTradePage(client: NotionClient, req: UpdateTradeRequ
   }
   if (!req.pageId) {
     const page = await client.request<{ id: string; url: string; last_edited_time: string }>('POST', '/pages', { parent: { type: 'data_source_id', data_source_id: ds.id }, properties });
+    await appendImages(client, page.id, req.images ?? []);
     return { id: page.id, url: page.url, lastEditedTime: page.last_edited_time };
   }
   if (req.expectedLastEdited) {
@@ -52,5 +54,19 @@ export async function updateTradePage(client: NotionClient, req: UpdateTradeRequ
       throw new NotionApiError(409, 'conflict', 'This trade was changed in Notion after your last sync.');
   }
   const page = await client.request<{ id: string; url: string; last_edited_time: string }>('PATCH', `/pages/${req.pageId}`, { properties });
+  await appendImages(client, page.id, req.images ?? []);
   return { id: page.id, url: page.url, lastEditedTime: page.last_edited_time };
+}
+
+/** Uploads screenshots to Notion and adds them to the end of the page body. */
+async function appendImages(client: NotionClient, pageId: string, images: NonNullable<UpdateTradeRequest['images']>) {
+  const children = [];
+  for (const img of images) {
+    const bytes = decodeBase64(img.base64);
+    if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) throw new Error(`${img.filename} is empty or over 5 MB.`);
+    const created = await client.request<{ id: string }>('POST', '/file_uploads', { mode: 'single_part', filename: img.filename, content_type: img.contentType });
+    await client.sendFile(created.id, new Blob([bytes], { type: img.contentType }), img.filename);
+    children.push({ type: 'image', image: { type: 'file_upload', file_upload: { id: created.id } } });
+  }
+  if (children.length) await client.request('PATCH', `/blocks/${pageId}/children`, { children });
 }
