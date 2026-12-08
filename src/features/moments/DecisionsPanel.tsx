@@ -10,7 +10,7 @@ const OUTCOME_TONE: Record<string, string> = { 'Good skip': 'gain', Missed: 'los
  * Weekly review step: settle each setup you skipped or watched with one tap.
  * Unsettled ones come first; an optional R appears only after Good skip or Missed.
  */
-export function DecisionsPanel({ services, start, end, onOpen, onChange }: { services: MomentServices; start: string; end: string; onOpen: (m: Moment) => void; onChange: (settled: number, total: number) => void }) {
+export function DecisionsPanel({ services, start, end, onOpen, onChange }: { services: MomentServices; start: string; end: string; onOpen: (m: Moment) => void; onChange: (list: Moment[]) => void }) {
   const [list, setList] = useState<Moment[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +30,7 @@ export function DecisionsPanel({ services, start, end, onOpen, onChange }: { ser
     [services.repo, start, end],
   );
   const sum = decisionSummary(list ?? []);
-  useEffect(() => onChange(sum.settled, sum.total), [sum.settled, sum.total]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => void (list && onChange(list)), [list]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!list || list.length === 0) return null;
 
   const update = async (m: Moment, patch: Partial<Pick<Moment, 'outcome' | 'outcomeR'>>) => {

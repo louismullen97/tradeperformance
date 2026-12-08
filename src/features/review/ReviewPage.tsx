@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { breakdown, dailyEquity, performance } from '../../domain/analytics/analytics';
+import { breakdown, dailyEquity, dailyStats, performance } from '../../domain/analytics/analytics';
 import { getDimension } from '../../domain/analytics/dimensions';
 import { tagSummary, type TagTone } from '../../domain/tags/tags';
 import { periodRange, shiftPeriod, PERIOD_NOUN, type ReviewPeriod } from '../../domain/analytics/review';
@@ -30,8 +30,10 @@ import { useTradeEditing } from './useTradeEditing';
 import { plainError } from '../../domain/plainError';
 import { ReflectionPanel, WeekChecklist, type WeekStep } from './WeeklyFlow';
 import { DecisionsPanel } from '../moments/DecisionsPanel';
+import { EmotionInsights } from '../moments/EmotionInsights';
+import { OldYouPanel } from '../moments/OldYouPanel';
 import type { MomentServices } from '../moments/saveMoment';
-import type { Moment } from '../../domain/moments/moments';
+import { decisionSummary, momentDay, settleable, type Moment } from '../../domain/moments/moments';
 import { activeFocusAreas, MAX_ACTIVE_FOCUS } from '../../domain/review/focus';
 
 export interface ReviewPublishing {
@@ -129,8 +131,8 @@ const PERIOD_ADJ: Record<ReviewPeriod, string> = {
   quarter: 'quarterly',
 };
 /** Weekly: the work first (trades, objectives, reflection), then the reading. */
-const WEEK_ORDER = ['focus', 'metrics', 'subs', 'trades', 'decisions', 'plan', 'reflection', 'setups', 'tags', 'best', 'missed', 'equity', 'disc', 'gaps'];
-const PERIOD_ORDER = ['metrics', 'subs', 'focus', 'opps', 'details'];
+const WEEK_ORDER = ['focus', 'metrics', 'subs', 'trades', 'decisions', 'oldyou', 'plan', 'reflection', 'setups', 'tags', 'best', 'missed', 'equity', 'disc', 'gaps'];
+const PERIOD_ORDER = ['metrics', 'subs', 'oldyou', 'focus', 'opps', 'emotions', 'details'];
 /** Month and quarter: the supporting panels, folded under "Details". */
 const DETAIL_ORDER = ['equity', 'disc', 'gaps', 'best', 'setups', 'tags', 'missed'];
 
@@ -171,7 +173,10 @@ function PeriodReview({
   publishing: ReviewPublishing;
   moments?: MomentsAccess;
 }) {
-  const [decisions, setDecisions] = useState({ settled: 0, total: 0 });
+  const [momentList, setMomentList] = useState<Moment[]>([]);
+  useEffect(() => void moments?.services.repo.list().then(setMomentList), [moments?.services.repo]);
+  // Settling in the Decisions step updates the other Moment panels on the page straight away.
+  const mergeMoments = (changed: Moment[]) => setMomentList((all) => [...all.filter((m) => !changed.some((c) => c.id === m.id)), ...changed]);
   const [reviews, setReviews] = useState<DailyReview[]>([]);
   const [planVersion, setPlanVersion] = useState(0);
   const [planSync, setPlanSync] = useState<string | null>(null);
@@ -331,6 +336,8 @@ function PeriodReview({
     .slice(0, 3);
   const missedR = missed.filter((t) => t.result_r > 0).reduce((a, t) => a + t.result_r, 0);
   const noun = PERIOD_NOUN[period];
+  const periodMoments = momentList.filter((m) => momentDay(m) >= range.start && momentDay(m) <= range.end);
+  const decisions = decisionSummary(periodMoments.filter(settleable));
   const isCurrent = range.start <= todayIso() && todayIso() <= range.end;
   const potentialNet = perf.netR + missed.reduce((a, t) => a + t.result_r, 0);
   const asrCharts: AsrChart[] = [
@@ -411,8 +418,12 @@ function PeriodReview({
     disc: <DisciplinePanel d={disc} q={quality} />,
     trades: <>{period === 'week' && <TradeReviewCards trades={weekTrades} {...editing} />}</>,
     decisions: period === 'week' && moments && (
-      <DecisionsPanel key={key} services={moments.services} start={range.start} end={range.end} onOpen={moments.open} onChange={(settled, total) => setDecisions({ settled, total })} />
+      <DecisionsPanel key={key} services={moments.services} start={range.start} end={range.end} onOpen={moments.open} onChange={mergeMoments} />
     ),
+    oldyou: (
+      <OldYouPanel dayR={new Map([...dailyStats(taken).values()].map((d) => [d.date, d.netR]))} moments={momentList} start={range.start} end={range.end} label={range.label} />
+    ),
+    emotions: period !== 'week' && <EmotionInsights moments={periodMoments} title={`Your skips by emotion this ${noun}`} />,
     gaps: (
       <>
         <RatingGapsPanel trades={taken} />

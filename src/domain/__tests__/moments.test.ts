@@ -55,3 +55,36 @@ describe('Decisions', () => {
     });
   });
 });
+
+describe('Insights by emotion', () => {
+  const s = (id: string, emotions: string[], outcome: string | null, outcomeR: number | null = null): Moment => ({ ...m('2026-12-07', id), type: 'Avoided', emotions, outcome, outcomeR });
+  it('gives a verdict only with enough settled skips', async () => {
+    const { emotionInsights } = await import('../moments/moments');
+    const rows = emotionInsights([
+      s('1', ['Hesitant'], 'Missed', 2), s('2', ['Hesitant'], 'Missed', 1), s('3', ['Hesitant', 'News risk'], 'Missed'), s('4', ['Hesitant'], 'Good skip'),
+      s('5', ['News risk'], 'Good skip', 1), s('6', ['News risk'], 'Good skip'), s('7', ['Calm'], 'Good skip'), s('8', ['Calm'], null),
+    ]);
+    expect(rows.map((r) => [r.emotion, r.verdict, r.goodSkips, r.missed, r.rLeft])).toEqual([
+      ['Hesitant', 'holding_back', 1, 3, 3],
+      ['News risk', 'protecting', 2, 1, 0],
+      ['Calm', 'too_few', 1, 0, 0],
+    ]);
+  });
+});
+
+describe('Old you', () => {
+  it('takes every good skip as a loss (1R when none was entered)', async () => {
+    const { oldYouEquity } = await import('../moments/moments');
+    const skip = (day: string, outcome: string, outcomeR: number | null) => ({ ...m(day, `${day}${outcome}`), type: 'Avoided' as const, outcome, outcomeR });
+    const res = oldYouEquity(new Map([['2026-12-01', 2], ['2026-12-03', -1]]), [skip('2026-12-01', 'Good skip', 1.5), skip('2026-12-02', 'Good skip', null), skip('2026-12-02', 'Missed', 3), skip('2026-11-20', 'Good skip', 1)], '2026-12-01', '2026-12-07');
+    expect(res).toEqual({
+      points: [
+        { date: '2026-12-01', you: 2, oldYou: 0.5 },
+        { date: '2026-12-02', you: 2, oldYou: -0.5 },
+        { date: '2026-12-03', you: 1, oldYou: -1.5 },
+      ],
+      skips: 2,
+      kept: 2.5,
+    });
+  });
+});

@@ -1,3 +1,6 @@
+import { EmotionInsights } from '../moments/EmotionInsights';
+import type { LocalStorageRows } from '../../domain/centre/playbook';
+import type { Moment } from '../../domain/moments/moments';
 import { useEffect, useMemo, useState } from 'react';
 import { tagDifference, MIN_TAG_SAMPLE } from '../../domain/analytics/analytics';
 import { tagGroup } from '../../domain/tags/tags';
@@ -24,7 +27,9 @@ function CountBar({ value, max, kind }: { value: number; max: number; kind: 'gai
   );
 }
 
-export function PsychologyPage({ trades: repo, flow: flowRepo }: { trades: TradeRepository; flow?: FlowRepository }) {
+export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRepo }: { trades: TradeRepository; flow?: FlowRepository; moments?: LocalStorageRows<Moment> }) {
+  const [moments, setMoments] = useState<Moment[]>([]);
+  useEffect(() => void momentRepo?.list().then(setMoments), [momentRepo]);
   const [all, setAll] = useState<StandardTrade[] | null>(null);
   const [flow, setFlow] = useState<FlowEntry[]>([]);
   useEffect(() => void repo.list().then(setAll), [repo]);
@@ -53,6 +58,7 @@ export function PsychologyPage({ trades: repo, flow: flowRepo }: { trades: Trade
       <PsychologyTabs active="overview" description="How your state of mind relates to winners, losers and the trades you didn't take." />
 
       <InsightsPanel trades={taken} flow={flow} />
+      <EmotionInsights moments={moments} />
 
       {rows.length === 0 ? (
         <div className="empty-state panel">

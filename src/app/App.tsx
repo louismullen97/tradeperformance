@@ -247,7 +247,7 @@ export function App({
         {view === 'review' && (
           <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: { repo: moments, sync: tradeSync, live: !demo }, open: openMoment }} />
         )}
-        {view === 'psychology' && psych === 'overview' && <PsychologyPage trades={trades} flow={flow} />}
+        {view === 'psychology' && psych === 'overview' && <PsychologyPage trades={trades} flow={flow} moments={moments} />}
         {view === 'psychology' && psych === 'flow' && <FlowZonePage trades={trades} flow={flow} />}
         {view === 'missed' && <MissedTradesPage trades={trades} />}
         {view === 'imports' && <ImportWizard services={services} />}

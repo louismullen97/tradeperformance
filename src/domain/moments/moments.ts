@@ -179,3 +179,78 @@ export function decisionSummary(moments: Moment[]): DecisionSummary {
     rLeft: sumR(by('Missed')),
   };
 }
+
+// ── Insights: which feelings protect you and which cost you ──
+
+/** A good skip with no R entered counts as a 1R loss avoided (a full stop-out). */
+export const DEFAULT_SKIP_R = 1;
+/** Fewer settled skips than this and a feeling gets no verdict. */
+export const MIN_EMOTION_SAMPLE = 3;
+
+export type EmotionVerdict = 'protecting' | 'holding_back' | 'mixed' | 'too_few';
+
+export interface EmotionRow {
+  emotion: string;
+  goodSkips: number;
+  missed: number;
+  noTrigger: number;
+  rKept: number;
+  rLeft: number;
+  verdict: EmotionVerdict;
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** For every feeling tagged on settled skips: how often skipping was right, and the R it kept or left. */
+export function emotionInsights(moments: Moment[]): EmotionRow[] {
+  const by = new Map<string, Moment[]>();
+  for (const m of moments) if (settleable(m) && m.outcome) for (const e of m.emotions) by.set(e, [...(by.get(e) ?? []), m]);
+  return [...by.entries()]
+    .map(([emotion, list]): EmotionRow => {
+      const s = decisionSummary(list);
+      const decided = s.goodSkips + s.missed;
+      const share = decided ? s.goodSkips / decided : 0;
+      return {
+        emotion,
+        goodSkips: s.goodSkips,
+        missed: s.missed,
+        noTrigger: s.noTrigger,
+        rKept: s.rKept,
+        rLeft: s.rLeft,
+        verdict: decided < MIN_EMOTION_SAMPLE ? 'too_few' : share >= 0.65 ? 'protecting' : share <= 0.35 ? 'holding_back' : 'mixed',
+      };
+    })
+    .sort((a, b) => b.goodSkips + b.missed - (a.goodSkips + a.missed) || a.emotion.localeCompare(b.emotion));
+}
+
+// ── "Old you": the version of you that took the setups you rightly skipped ──
+
+export interface OldYouPoint {
+  date: string;
+  you: number;
+  oldYou: number;
+}
+
+/**
+ * Cumulative R by day for you, and for an old you who also took every good skip (each a loss).
+ * `dayR` is your net R per day (e.g. from dailyStats); days with only a skip still get a point.
+ */
+export function oldYouEquity(dayR: Map<string, number>, moments: Moment[], start: string, end: string): { points: OldYouPoint[]; skips: number; kept: number } {
+  const lost = new Map<string, number>();
+  let skips = 0;
+  for (const m of moments) {
+    const day = momentDay(m);
+    if (m.outcome !== 'Good skip' || day < start || day > end) continue;
+    skips++;
+    lost.set(day, (lost.get(day) ?? 0) + Math.abs(m.outcomeR ?? DEFAULT_SKIP_R));
+  }
+  let you = 0;
+  let old = 0;
+  const days = [...new Set([...[...dayR.keys()].filter((d) => d >= start && d <= end), ...lost.keys()])].sort();
+  const points = days.map((date) => {
+    you = r2(you + (dayR.get(date) ?? 0));
+    old = r2(old + (dayR.get(date) ?? 0) - (lost.get(date) ?? 0));
+    return { date, you, oldYou: old };
+  });
+  return { points, skips, kept: r2(you - old) };
+}
