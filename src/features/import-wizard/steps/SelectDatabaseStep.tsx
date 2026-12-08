@@ -26,8 +26,8 @@ export function SelectDatabaseStep({ wizard }: { wizard: ImportWizardModel }) {
         <div>
           <h2 className="step-title">{target.key === 'flow' ? 'Choose your flow log database' : 'Choose a trade database'}</h2>
           <p className="step-sub">
-            Databases shared with the Tradelens connection in {connector.label}. We read the structure and records — nothing is
-            written back to {connector.label}.
+            Databases shared with the Tradelens connection in {connector.label}. Tradelens reads the structure and records, and only
+            writes back when you log or review a trade, or save a review.
           </p>
         </div>
         <button className="btn btn--ghost" onClick={() => void wizard.loadDatasets()} disabled={busy !== null}>
