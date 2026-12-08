@@ -41,6 +41,7 @@ export async function saveMoment(
       outcome: draft.outcome,
       outcome_r: draft.outcomeR,
       updates: draft.updates,
+      trade: draft.tradeId,
     };
     const values = Object.fromEntries(Object.entries(byKey).filter(([k]) => cols[k]).map(([k, v]) => [cols[k], v]));
     const page = await sendTradeEdit('/api/notion', { dataSourceId: target, pageId: existing?.source.recordId, values, images });

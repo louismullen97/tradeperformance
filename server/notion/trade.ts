@@ -28,6 +28,9 @@ export function toNotionValue(type: string, v: TradeFieldValue): unknown {
       return { title: rich(v) };
     case 'date':
       return { date: text(v) ? { start: text(v) } : null };
+    case 'relation':
+      // Page ids, e.g. the trade a Moment became.
+      return { relation: text(v).split(/[,\s]+/).flatMap((id) => (/^[0-9a-f-]{32,36}$/i.test(id) ? [{ id }] : [])) };
     default:
       throw new Error(`Tradelens can't edit "${type}" columns. Change this one in Notion.`);
   }

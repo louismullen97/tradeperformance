@@ -5,6 +5,7 @@ import {
   momentDay,
   momentLabel,
   momentTime,
+  momentTrade,
   MOMENT_OUTCOMES,
   MOMENT_TYPES,
   parseUpdates,
@@ -14,7 +15,9 @@ import {
 } from '../../domain/moments/moments';
 import { plainError } from '../../domain/plainError';
 import type { UpdateTradeRequest } from '../../domain/trades/writeback';
-import { fmtDate, Icon, Spinner } from '../../ui/primitives';
+import { fmtDate, fmtR, Icon, signTone, Spinner } from '../../ui/primitives';
+import { journalLink } from '../../domain/journal/journalQuery';
+import type { StandardTrade } from '../../domain/trades/types';
 import { TagPicker } from '../../ui/TagPicker';
 import { TradeImages } from '../journal/TradeImages';
 import { saveMoment, type MomentServices } from './saveMoment';
@@ -65,6 +68,7 @@ export function MomentDialog({
   onSaved,
   onTookIt,
   services,
+  trades,
   pairs,
   setups,
 }: {
@@ -76,6 +80,8 @@ export function MomentDialog({
   /** "Took it" on a Watching Moment: log the trade with its pair and setup filled in. */
   onTookIt: (m: Moment) => void;
   services: MomentServices;
+  /** Your trades, for linking a Moment to the trade it became. */
+  trades: StandardTrade[];
   /** Pairs and setups from the journal, offered as suggestions. */
   pairs: string[];
   setups: string[];
@@ -92,6 +98,10 @@ export function MomentDialog({
   const [acting, setActing] = useState(moment?.actingOnIt ?? '');
   const [profitable, setProfitable] = useState(moment?.profitableResponse ?? '');
   const [outcome, setOutcome] = useState<string | null>(moment?.outcome ?? null);
+  const [tradeId, setTradeId] = useState<string | null>(moment?.tradeId ?? null);
+  const linked = momentTrade({ tradeId }, trades);
+  // Candidates: trades that day, the Moment's pair first.
+  const sameDay = moment ? trades.filter((t) => t.trade_date === momentDay(moment)).sort((a, b) => Number(b.currency_pair === moment.pair) - Number(a.currency_pair === moment.pair)) : [];
   const [shots, setShots] = useState<Shot[]>([]);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
@@ -142,6 +152,7 @@ export function MomentDialog({
           outcome,
           outcomeR: moment?.outcomeR ?? null,
           updates: log,
+          tradeId,
         },
         moment,
         services,
@@ -306,6 +317,39 @@ export function MomentDialog({
               <TagPicker label="How you feel now" tone="neutral" options={EMOTIONS} value={emotions} onChange={setEmotions} />
               {shotPicker}
             </div>
+
+            {(moment.type === 'Took' || tradeId) && (
+              <div className="field moment__trade">
+                <span className="label">The trade it became</span>
+                {linked ? (
+                  <span className="moment__linked">
+                    <a className="link" href={journalLink({ dims: { currency_pair: linked.currency_pair, setup: linked.setup }, from: linked.trade_date, to: linked.trade_date })} onClick={onClose}>
+                      {linked.currency_pair} · {linked.setup} · {fmtDate(linked.trade_date)}
+                    </a>
+                    <span className={`num ${signTone(linked.result_r)}`}>{linked.optional.trade_status === 'open' ? 'Still open' : fmtR(linked.result_r)}</span>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTradeId(null)} disabled={sending}>
+                      Unlink
+                    </button>
+                  </span>
+                ) : tradeId ? (
+                  <span className="small muted">Linked to a trade that isn't in Tradelens yet. Sync to see it.</span>
+                ) : sameDay.length ? (
+                  <span className="select">
+                    <select value="" onChange={(e) => setTradeId(e.target.value || null)} disabled={sending} aria-label="Link to a trade">
+                      <option value="">Link to a trade from {fmtDate(momentDay(moment))}…</option>
+                      {sameDay.map((t) => (
+                        <option key={t.id} value={t.source.recordId}>
+                          {t.currency_pair} · {t.setup} · {fmtR(t.result_r)}
+                        </option>
+                      ))}
+                    </select>
+                    <Icon name="chevronDown" size={12} className="select__chevron" />
+                  </span>
+                ) : (
+                  <span className="small muted">No trades logged on {fmtDate(momentDay(moment))} yet.</span>
+                )}
+              </div>
+            )}
 
             {settleable(moment) && (
               <div className="field">

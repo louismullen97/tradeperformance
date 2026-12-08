@@ -1,3 +1,5 @@
+import type { LocalStorageRows } from '../../domain/centre/playbook';
+import { momentDay, momentTime, tradeMoment, type Moment } from '../../domain/moments/moments';
 import { applyFilter } from '../../domain/analytics/analytics';
 import { DIMENSIONS, getDimension } from '../../domain/analytics/dimensions';
 import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
@@ -90,7 +92,21 @@ function TradeTags({ trade }: { trade: StandardTrade }) {
   );
 }
 
-export function JournalPage({ trades: repo, sync, connector, live }: { trades: TradeRepository; sync: TradeSync; connector: DataSourceConnector; live: boolean }) {
+export function JournalPage({
+  trades: repo,
+  sync,
+  connector,
+  live,
+  moments,
+}: {
+  trades: TradeRepository;
+  sync: TradeSync;
+  connector: DataSourceConnector;
+  live: boolean;
+  moments?: { repo: LocalStorageRows<Moment>; open: (m: Moment) => void };
+}) {
+  const [momentList, setMomentList] = useState<Moment[]>([]);
+  useEffect(() => void moments?.repo.list().then(setMomentList), [moments?.repo]);
   const [trades, setTrades] = useState<StandardTrade[] | null>(null);
   const [filters, setFiltersState] = useState<Filters>(() => parseJournalQuery(location.hash));
   // Keep the filters in the URL so any page can link to "these trades", without a hashchange re-render.
@@ -411,6 +427,16 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
                                   Open in Notion <Icon name="external" size={12} />
                                 </a>
                               )}
+                              {(() => {
+                                const m = moments && tradeMoment(t.source.recordId, momentList);
+                                return (
+                                  m && (
+                                    <button className="btn btn--ghost btn--sm journal__moment" onClick={() => moments!.open(m)}>
+                                      Open its Moment · logged {momentTime(m) ? `at ${momentTime(m)}` : momentDay(m)}
+                                    </button>
+                                  )
+                                );
+                              })()}
                             </div>
                             <TradeTags trade={t} />
                             <dl className="trade-detail__fields">

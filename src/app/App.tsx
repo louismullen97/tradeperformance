@@ -28,7 +28,8 @@ import { RuleStatus } from '../features/accounts/RuleStatus';
 import { MomentDialog } from '../features/moments/MomentDialog';
 import type { LocalStorageRows } from '../domain/centre/playbook';
 import { momentDay, type Moment } from '../domain/moments/moments';
-import type { TradeFieldValue } from '../domain/trades/types';
+import type { StandardTrade, TradeFieldValue } from '../domain/trades/types';
+import { saveMoment } from '../features/moments/saveMoment';
 import type { UpdateTradeRequest } from '../domain/trades/writeback';
 import { AppShell, type SyncStatus, type View } from './AppShell';
 import { ModeBanner } from './ModeBanner';
@@ -166,11 +167,25 @@ export function App({
   // One Moment pop-out for the whole app; a new one keeps its draft until it's saved.
   const [moment, setMoment] = useState<{ open: boolean; current: Moment | null }>({ open: false, current: null });
   const [newMoments, setNewMoments] = useState(0);
-  const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[] }>({ pairs: [], setups: [] });
+  const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[] }>({ pairs: [], setups: [], trades: [] });
+  const momentServices = { repo: moments, sync: tradeSync, live: !demo };
+  // "Took it": the Moment waiting for its trade to be logged, so the two get linked.
+  const [linkMoment, setLinkMoment] = useState<Moment | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const linkTrade = async (trade: StandardTrade) => {
+    if (!linkMoment) return;
+    const { id: _id, source: _s, ...draft } = linkMoment;
+    try {
+      await saveMoment({ ...draft, tradeId: trade.source.recordId }, linkMoment, momentServices);
+    } catch (e) {
+      setLinkError(plainError(e, "The trade was logged, but couldn't be linked to its Moment. Open the Moment to link it."));
+    }
+    setLinkMoment(null);
+  };
   const openMoment = (current: Moment | null) => {
     void trades.list().then((all) => {
       const recent = [...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date));
-      setSuggest({ pairs: [...new Set(recent.map((t) => t.currency_pair))], setups: [...new Set(recent.map((t) => t.setup))] });
+      setSuggest({ pairs: [...new Set(recent.map((t) => t.currency_pair))], setups: [...new Set(recent.map((t) => t.setup))], trades: recent });
     });
     setMoment({ open: true, current });
   };
@@ -221,13 +236,27 @@ export function App({
         }}
         onTookIt={(m) => {
           setMoment({ open: false, current: null });
+          setLinkMoment(m);
           void openLog({ currency_pair: m.pair, setup: m.setup, trade_date: momentDay(m) });
         }}
-        services={{ repo: moments, sync: tradeSync, live: !demo }}
+        services={momentServices}
+        trades={suggest.trades}
         pairs={suggest.pairs}
         setups={suggest.setups}
       />
-      {!demo && <QuickLogDialog prefill={logPrefill} open={!!journals?.length} onClose={() => setJournals(null)} onLogged={() => setDataVersion((v) => v + 1)} sync={tradeSync} connector={services.connector} datasets={journals ?? []} />}
+      {!demo && <QuickLogDialog prefill={logPrefill} open={!!journals?.length} onClose={() => {
+            setJournals(null);
+            setLinkMoment(null);
+          }}
+          onLogged={(t) => void linkTrade(t).then(() => setDataVersion((v) => v + 1))} sync={tradeSync} connector={services.connector} datasets={journals ?? []} />}
+      {linkError && (
+        <p className="mode-banner" role="alert">
+          {linkError}{' '}
+          <button className="btn btn--ghost btn--sm" onClick={() => setLinkError(null)}>
+            OK
+          </button>
+        </p>
+      )}
       {freshData && (
         <p className="mode-banner" role="status">
           New data from Notion.{' '}
@@ -239,13 +268,13 @@ export function App({
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
         {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} />}
-        {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} />}
+        {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview trades={trades} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance trades={trades} />}
         {view === 'performance' && sub === 'edge' && <EdgePage trades={trades} />}
         {view === 'strategy' && <StrategyPage trades={trades} setup={setup} plans={plans} />}
         {view === 'review' && (
-          <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: { repo: moments, sync: tradeSync, live: !demo }, open: openMoment }} />
+          <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: momentServices, open: openMoment }} />
         )}
         {view === 'psychology' && psych === 'overview' && <PsychologyPage trades={trades} flow={flow} moments={moments} />}
         {view === 'psychology' && psych === 'flow' && <FlowZonePage trades={trades} flow={flow} />}

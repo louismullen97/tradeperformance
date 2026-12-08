@@ -102,7 +102,8 @@ export type NotionPropertyValue = { id: string } & (
   | { type: 'unique_id'; unique_id: { prefix: string | null; number: number | null } }
   | { type: 'created_time'; created_time: string }
   | { type: 'last_edited_time'; last_edited_time: string }
-  | { type: 'people' | 'relation' | 'created_by' | 'last_edited_by' | 'button' | 'verification' | 'place' }
+  | { type: 'relation'; relation: { id: string }[] }
+  | { type: 'people' | 'created_by' | 'last_edited_by' | 'button' | 'verification' | 'place' }
 );
 
 export interface NotionPage {

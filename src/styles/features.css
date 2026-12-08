@@ -3619,3 +3619,12 @@ button.highlight:hover {
     grid-row: 3;
   }
 }
+.moment__linked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.journal__moment {
+  margin-left: var(--space-2);
+}

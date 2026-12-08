@@ -60,6 +60,7 @@ export const MOMENT_FIELDS: readonly FieldDefinition[] = [
   text('acting_on_it', 'Acting on it', ['Acting on it', 'What would acting on it look like?', 'Acting'], 'What would acting on it look like?'),
   text('profitable_response', 'Profitable response', ['Profitable response', 'How does the profitable version of you respond?', 'Profitable you'], 'How does the profitable version of you respond?'),
   text('outcome', 'Outcome', ['Outcome', 'Result', 'Verdict'], "For a skipped setup: Good skip, Missed or Didn't trigger."),
+  text('trade', 'Trade', ['Trade', 'Linked trade', 'Trade taken', 'Trades'], 'The trade it became (a relation to your Trade Journal).'),
   text('updates', 'Updates', ['Updates', 'Timeline', 'Log', 'Follow-ups'], 'Timestamped updates added as the moment developed.'),
   {
     key: 'outcome_r',
@@ -90,6 +91,8 @@ export interface Moment {
   outcomeR: number | null;
   /** One line per update: "10:32 — [Confident] Broke out, entering". */
   updates: string | null;
+  /** Notion page id of the trade it became. */
+  tradeId: string | null;
   source: { kind: SourceKind; datasetId: string; datasetName: string; recordId: string; recordUrl?: string };
 }
 
@@ -275,3 +278,14 @@ export function oldYouEquity(dayR: Map<string, number>, moments: Moment[], start
 /** The point of the chart in one line: trades rightly avoided, not R. */
 export const oldYouLine = (skips: number) =>
   `You avoided ${skips} trade${skips === 1 ? '' : 's'} you should have avoided. Old you took ${skips === 1 ? 'it' : 'them'}.`;
+
+const pageKey = (id: string) => id.replace(/-/g, '').toLowerCase();
+
+/** The trade a Moment became, matched by Notion page id. */
+export function momentTrade<T extends { source: { recordId: string } }>(m: Pick<Moment, 'tradeId'>, trades: T[]): T | undefined {
+  const ids = (m.tradeId ?? '').split(',').map(pageKey).filter(Boolean);
+  return ids.length ? trades.find((t) => ids.includes(pageKey(t.source.recordId))) : undefined;
+}
+
+/** The Moment a trade came from, if any. */
+export const tradeMoment = (recordId: string, moments: Moment[]) => moments.find((m) => (m.tradeId ?? '').split(',').map(pageKey).includes(pageKey(recordId)));

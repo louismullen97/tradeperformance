@@ -27,6 +27,8 @@ const DIRECT_TYPES: Record<string, SourcePropertyType> = {
   phone_number: 'text',
   unique_id: 'text',
   files: 'files',
+  // Linked page ids, comma-separated (e.g. a Moment's trade).
+  relation: 'text',
 };
 
 /** Value types whose result is only known from page data (formula, rollup). */
@@ -133,6 +135,8 @@ export function translateValue(v: NotionPropertyValue | undefined): SourceValue 
       return v.unique_id.number === null
         ? { kind: 'empty' }
         : { kind: 'text', text: `${v.unique_id.prefix ? `${v.unique_id.prefix}-` : ''}${v.unique_id.number}` };
+    case 'relation':
+      return textValue(v.relation.map((r) => r.id).join(','));
     case 'files':
       return {
         kind: 'files',

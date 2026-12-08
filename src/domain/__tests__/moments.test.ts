@@ -14,7 +14,7 @@ const m = (loggedAt: string, id = loggedAt): Moment => ({
   profitableResponse: null,
   outcome: null,
   outcomeR: null,
-  updates: null,
+  updates: null, tradeId: null,
   source: { kind: 'notion', datasetId: 'd', datasetName: 'Daily Log', recordId: id },
 });
 
@@ -86,5 +86,16 @@ describe('Old you', () => {
       skips: 2,
       kept: 2.5,
     });
+  });
+});
+
+describe('Moment ↔ trade link', () => {
+  it('matches Notion page ids with or without dashes', async () => {
+    const { momentTrade, tradeMoment } = await import('../moments/moments');
+    const trades = [{ id: 't1', source: { recordId: '2a1b3c4d-0000-1111-2222-333344445555' } }, { id: 't2', source: { recordId: 'ffff' } }];
+    expect(momentTrade({ tradeId: '2a1b3c4d000011112222333344445555' }, trades)?.id).toBe('t1');
+    expect(momentTrade({ tradeId: null }, trades)).toBeUndefined();
+    const linked = { ...m('2026-12-08', 'x'), tradeId: '2A1B3C4D-0000-1111-2222-333344445555' };
+    expect(tradeMoment('2a1b3c4d000011112222333344445555', [m('2026-12-08', 'y'), linked])?.id).toBe('x');
   });
 });
