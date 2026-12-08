@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useState } from 'react';
-import { LocalStorageGoalRepository } from '../domain/goals/goals';
 import { ImportWizard } from '../features/import-wizard/ImportWizard';
 import type { ImportServices } from '../features/import-wizard/useImportWizard';
 import { JournalPage } from '../features/journal/JournalPage';
@@ -52,7 +51,7 @@ function routeFromHash(fallback: View): Route {
     view,
     sub: sub === 'setup' || sub === 'timeframe' || sub === 'tags' || sub === 'edge' ? sub : 'overview',
     psych: sub === 'flow' ? 'flow' : 'overview',
-    period: sub === 'day' || sub === 'week' || sub === 'quarter' ? sub : 'month',
+    period: sub === 'month' || sub === 'week' || sub === 'quarter' ? sub : 'day',
     date: sub === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(extra ?? '') ? extra : undefined,
     setup: view === 'strategy' && sub ? safeDecode(sub) : undefined,
   };
@@ -60,7 +59,6 @@ function routeFromHash(fallback: View): Route {
 
 const SUB_LABEL: Record<string, string> = { setup: 'Setup', timeframe: 'Timeframe', tags: 'Tags', edge: 'Edge', flow: 'Flow Zone', day: 'Daily', week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
 
-const goals = new LocalStorageGoalRepository();
 
 /** Fired after a background sync brought in fresh data from Notion. */
 export const NOTION_SYNCED = 'tradelens:notion-synced';
@@ -140,7 +138,7 @@ export function App({
       )}
       <Fragment key={dataVersion}>
         {view === 'imports' && demo && <ModeBanner status={status} />}
-        {view === 'overview' && <OverviewPage trades={trades} goals={goals} plans={plans} accounts={accounts} />}
+        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} />}
         {view === 'journal' && <JournalPage trades={trades} quickLog={demo ? undefined : { sync: tradeSync, connector: services.connector }} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview trades={trades} />}
         {view === 'performance' && (sub === 'setup' || sub === 'timeframe') && <DimensionPerformance key={sub} trades={trades} sub={sub} />}
