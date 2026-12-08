@@ -11,6 +11,11 @@ There are two versions of Tradelens:
 | Address | tradeperformance.louismullen97.workers.dev | tradelens-staging.louismullen97.workers.dev |
 | Notion | Personal workspace (real 2026 journal) | Tradelens workspace (test template) |
 
+**Test Notion = the "Louis Mullen's Space" workspace** (integration "Tradelens Test"). Change it
+through the Notion API token saved on the cloud environment (api.notion.com), not the Notion
+connector: that connector reaches the personal workspace, whose "Tradelens Trading Centre" copy
+is not what the test site reads.
+
 **By default, make every change on `dev-2027` only.** Do not commit or push to `main`
 unless Louis explicitly says the change is for the live / 2026 version. If a request is
 ambiguous, assume 2027. When a fix does go to `main`, also merge `main` into `dev-2027`.
