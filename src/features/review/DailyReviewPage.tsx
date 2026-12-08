@@ -14,7 +14,8 @@ import { centreTarget } from '../../domain/centre/settings';
 import { fmtR, fmtWinRate, Icon, signTone, Spinner, Stat } from '../../ui/primitives';
 import { TagPicker } from '../../ui/TagPicker';
 import { plainError } from '../../domain/plainError';
-import type { ReviewPublishing } from './ReviewPage';
+import type { MomentsAccess, ReviewPublishing } from './ReviewPage';
+import { DayMoments } from '../moments/DayMoments';
 import { TradeCards } from './RatingReview';
 import { FlowCheckIn } from './FlowCheckIn';
 import { useTradeEditing } from './useTradeEditing';
@@ -95,14 +96,21 @@ export function DailyReviewPage({
   daily: dailyRepo,
   publishing,
   date: routeDate,
+  moments,
 }: {
   trades: TradeRepository;
   flow?: FlowRepository;
   daily: DailyRepository;
   publishing: ReviewPublishing;
   date?: string;
+  moments?: MomentsAccess;
 }) {
-  const [date, setDate] = useState(() => routeDate ?? lastWeekday(todayIso()));
+  const [date, setDay] = useState(() => routeDate ?? lastWeekday(todayIso()));
+  // Keep the day in the address, so it survives the page refreshing after a Moment is saved.
+  const setDate = (d: string) => {
+    setDay(d);
+    location.hash = `#/review/day/${d}`;
+  };
   const [trades, setTrades] = useState<StandardTrade[] | null>(null);
   const [flow, setFlow] = useState<FlowEntry[]>([]);
   const [reviews, setReviews] = useState<DailyReview[]>([]);
@@ -122,7 +130,7 @@ export function DailyReviewPage({
   useEffect(() => void flowRepo?.list().then(setFlow), [flowRepo]);
   useEffect(() => void dailyRepo.list().then(setReviews), [dailyRepo]);
   useEffect(() => {
-    if (routeDate) setDate(routeDate);
+    if (routeDate) setDay(routeDate);
   }, [routeDate]);
   useEffect(() => {
     flushRef.current(); // Leaving a day with an edit not yet autosaved: save it first.
@@ -231,6 +239,8 @@ export function DailyReviewPage({
           </button>
         ))}
       </nav>
+
+      {moments && <DayMoments repo={moments.services.repo} trades={trades} day={date} onOpen={(m) => moments.open(m)} onNew={() => moments.open(null, date === todayIso() ? undefined : date)} />}
 
       {taken.length > 0 && (
         <section className="panel">

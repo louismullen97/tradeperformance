@@ -159,3 +159,27 @@ describe('relation values', () => {
     expect(toNotionValue('relation', 'not an id')).toEqual({ relation: [] });
   });
 });
+
+describe('ensureTradeRelation', () => {
+  const run = async (props: Record<string, unknown>) => {
+    const calls: { method: string; body: unknown }[] = [];
+    const impl = (async (_input: URL, init: RequestInit) => {
+      calls.push({ method: init.method ?? 'GET', body: init.body ? JSON.parse(init.body as string) : undefined });
+      const json = init.method === 'PATCH' ? { properties: { Trade: { id: 'new', name: 'Trade', type: 'relation' } } } : { id: 'ds', properties: props };
+      return new Response(JSON.stringify(json), { status: 200 });
+    }) as typeof fetch;
+    const { ensureTradeRelation } = await import('./trade');
+    const res = await ensureTradeRelation(new NotionClient({ token: 's', fetchImpl: impl, minIntervalMs: 0, sleep: async () => {} }), 'ds', 'trades-ds');
+    return { res, calls };
+  };
+  it('reuses an existing Trade relation', async () => {
+    const { res, calls } = await run({ Trade: { id: 'r1', name: 'Trade', type: 'relation', relation: {} } });
+    expect(res).toEqual({ propertyId: 'r1' });
+    expect(calls).toHaveLength(1);
+  });
+  it('adds a two-way Trade relation when missing', async () => {
+    const { res, calls } = await run({ Name: { id: 't', name: 'Name', type: 'title' } });
+    expect(res).toEqual({ propertyId: 'new' });
+    expect(calls[1]).toEqual({ method: 'PATCH', body: { properties: { Trade: { relation: { data_source_id: 'trades-ds', dual_property: { synced_property_name: 'Moments' } } } } } });
+  });
+});

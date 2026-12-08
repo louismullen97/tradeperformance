@@ -25,7 +25,7 @@ export function OldYouPanel({ dayR, moments, start, end, label, chartRef: ref }:
           height={220}
           series={[
             { key: 'you', label: 'You', color: 'var(--chart-1)', points: points.map((p) => ({ date: p.date, value: p.you })) },
-            { key: 'old', label: 'Old you', color: 'var(--chart-ref)', reference: true, points: points.map((p) => ({ date: p.date, value: p.oldYou })) },
+            { key: 'old', label: 'Old you', color: 'var(--chart-ref)', points: points.map((p) => ({ date: p.date, value: p.oldYou })) },
           ]}
           format={(v) => fmtR(v)}
           ariaLabel={`Cumulative R for ${label}: you ${fmtR(points.at(-1)?.you ?? 0)}, old you ${fmtR(points.at(-1)?.oldYou ?? 0)}`}

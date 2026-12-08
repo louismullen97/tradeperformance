@@ -3628,3 +3628,112 @@ button.highlight:hover {
 .journal__moment {
   margin-left: var(--space-2);
 }
+
+/* Daily review: the day's Moments, each opening into how it developed. */
+.day-moments__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+}
+.day-moment {
+  border-radius: var(--radius-sm);
+}
+.day-moment[open] {
+  background: var(--surface-2, var(--surface-hover));
+}
+.day-moment__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  list-style: none;
+}
+.day-moment__row::-webkit-details-marker {
+  display: none;
+}
+.day-moment__row:hover {
+  background: var(--surface-hover);
+}
+.day-moment__chevron {
+  color: var(--text-3);
+  transition: transform 0.15s;
+}
+.day-moment[open] .day-moment__chevron {
+  transform: rotate(180deg);
+}
+.day-moment__body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-3) calc(44px + var(--space-3) + var(--space-2));
+}
+.day-moment__reflect {
+  margin: 0;
+  color: var(--text-2);
+}
+.day-moment__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+@media (max-width: 640px) {
+  .day-moment__body {
+    padding-left: var(--space-3);
+  }
+  .day-moment__row .timeline__type {
+    display: none;
+  }
+}
+
+/* Weekly equity: optional comparison lines. */
+.week-equity__toggles {
+  display: inline-flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.week-equity__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.week-equity__toggle:hover:not(:disabled) {
+  color: var(--text-1);
+}
+.week-equity__toggle.is-active {
+  border-color: var(--text-1);
+  color: var(--text-1);
+  font-weight: var(--weight-medium);
+}
+.week-equity__toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.week-equity__toggle {
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  #week-equity .panel__head {
+    flex-wrap: wrap;
+  }
+  #week-equity .section-sub {
+    display: none;
+  }
+  .week-equity__toggles {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+  }
+}

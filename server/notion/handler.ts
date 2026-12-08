@@ -4,7 +4,7 @@ import { createAsrPage, type CreateAsrRequest } from './asr';
 import { NotionApiError, NotionClient } from './client';
 import { upsertDailyPage, type SyncDailyRequest } from './daily';
 import { syncPlanPage, type SyncPlanRequest } from './plans';
-import { updateTradePage, type UpdateTradeRequest } from './trade';
+import { ensureTradeRelation, updateTradePage, type UpdateTradeRequest } from './trade';
 import { pageImages } from './images';
 
 /**
@@ -122,7 +122,7 @@ function isDailyRequest(b: unknown): b is SyncDailyRequest {
 /** `path` is relative to /api/notion, e.g. `/data-sources`. */
 export async function handleNotionApi(request: Request, path: string, config: NotionApiConfig): Promise<Response> {
   path = path.replace(/\/+$/, '') || '/';
-  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades'].includes(path);
+  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations'].includes(path);
   if (request.method !== 'GET' && !isWrite) return json(405, { error: { code: 'method_not_allowed', message: 'Method not allowed' } });
 
   if (!config.token) {
@@ -137,6 +137,11 @@ export async function handleNotionApi(request: Request, path: string, config: No
       if (path === '/trades') {
         if (!isTradeRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, pageId?, values, expectedLastEdited? }.' } });
         return json(200, await updateTradePage(client, body));
+      }
+      if (path === '/relations') {
+        const r = body as { dataSourceId?: string; tradesDataSourceId?: string } | null;
+        if (!NOTION_ID.test(r?.dataSourceId ?? '') || !NOTION_ID.test(r?.tradesDataSourceId ?? '')) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, tradesDataSourceId }.' } });
+        return json(200, await ensureTradeRelation(client, r!.dataSourceId!, r!.tradesDataSourceId!));
       }
       if (path === '/plans') {
         if (!isPlanRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, item, period, start, end }.' } });

@@ -23,6 +23,7 @@ import { fmtDate, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../u
 import { BreakdownTable } from '../performance/BreakdownTable';
 import { AsrDialog, type AsrChart } from './AsrDialog';
 import { DailyReviewPage } from './DailyReviewPage';
+import { WeekEquity } from './WeekEquity';
 import { DaySummaries, DisciplinePanel, GapsPanel, MonthByMonth, PatternsPanel, PlanPanel, RepeatableTagsPanel, ScoreTrend, SubPanels, type FocusCandidate } from './CentreSections';
 import { FocusAreas } from './FocusAreas';
 import { RatingGapsPanel, TradeReviewCards } from './RatingReview';
@@ -131,7 +132,7 @@ const PERIOD_ADJ: Record<ReviewPeriod, string> = {
   quarter: 'quarterly',
 };
 /** Weekly: the work first (trades, objectives, reflection), then the reading. */
-const WEEK_ORDER = ['focus', 'metrics', 'subs', 'trades', 'decisions', 'oldyou', 'plan', 'reflection', 'setups', 'tags', 'best', 'missed', 'equity', 'disc', 'gaps'];
+const WEEK_ORDER = ['focus', 'metrics', 'equity', 'subs', 'trades', 'decisions', 'plan', 'reflection', 'setups', 'tags', 'missed', 'disc', 'gaps'];
 const PERIOD_ORDER = ['metrics', 'subs', 'oldyou', 'focus', 'opps', 'emotions', 'details'];
 /** Month and quarter: the supporting panels, folded under "Details". */
 const DETAIL_ORDER = ['equity', 'disc', 'gaps', 'best', 'setups', 'tags', 'missed'];
@@ -142,14 +143,14 @@ const PLAN_HINT: Record<ReviewPeriod, string> = {
   quarter: 'Your strategic objectives for the quarter.',
 };
 
-type MomentsAccess = { services: MomentServices; open: (m: Moment) => void };
+export type MomentsAccess = { services: MomentServices; open: (m: Moment | null, day?: string) => void };
 
 export function ReviewPage(props: { trades: TradeRepository; period: ReviewTab; flow?: FlowRepository; daily: DailyRepository; plans: PlanRepository; publishing: ReviewPublishing; date?: string; moments?: MomentsAccess }) {
   if (props.period === 'day') {
     return (
       <div className="page">
         <PageHeader title={HEADER.title} description={HEADER.description} tabs={TABS} activeTab="day" />
-        <DailyReviewPage trades={props.trades} flow={props.flow} daily={props.daily} publishing={props.publishing} date={props.date} />
+        <DailyReviewPage trades={props.trades} flow={props.flow} daily={props.daily} publishing={props.publishing} date={props.date} moments={props.moments} />
       </div>
     );
   }
@@ -353,7 +354,7 @@ function PeriodReview({
           },
         ]
       : []),
-    ...(periodMoments.some((m) => m.outcome === 'Good skip')
+    ...(period !== 'week' && periodMoments.some((m) => m.outcome === 'Good skip')
       ? [{ key: 'oldyou', label: 'You vs old you', ref: oldYouRef, title: `You vs old you · ${range.label}`, subtitle: oldYouLine(periodMoments.filter((m) => m.outcome === 'Good skip').length) }]
       : []),
   ];
@@ -392,7 +393,9 @@ function PeriodReview({
         {period === 'quarter' && <SubPanels title="Months" panels={panels} />}
       </>
     ),
-    equity: (
+    equity: period === 'week' ? (
+      <WeekEquity taken={taken} missed={missed} moments={momentList} start={range.start} end={range.end} label={range.label} chartRef={equityRef} />
+    ) : (
       <section className="panel">
         <header className="panel__head">
           <h2 className="section-title">Equity this {noun}</h2>

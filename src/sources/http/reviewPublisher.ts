@@ -66,6 +66,14 @@ export async function sendTradeEdit(baseUrl: string, body: UpdateTradeRequest): 
   return json as { id: string; url: string; lastEditedTime: string };
 }
 
+/** Adds the Daily Log's "Trade" relation column if it's missing; returns its property id. */
+export async function ensureTradeRelation(baseUrl: string, dataSourceId: string, tradesDataSourceId: string): Promise<string> {
+  const res = await fetch(`${baseUrl}/relations`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ dataSourceId, tradesDataSourceId }) });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((json as { error?: { message?: string } } | null)?.error?.message ?? `Couldn't add the Trade column (HTTP ${res.status}).`);
+  return (json as { propertyId: string }).propertyId;
+}
+
 /** A trade page's screenshots with fresh links (GET /pages/:id/images). */
 export async function fetchTradeImages(baseUrl: string, pageId: string): Promise<TradeImage[]> {
   const res = await fetch(`${baseUrl}/pages/${encodeURIComponent(pageId)}/images`, { headers: { Accept: 'application/json' } });

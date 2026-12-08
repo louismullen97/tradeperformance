@@ -71,6 +71,7 @@ export function MomentDialog({
   trades,
   pairs,
   setups,
+  day,
 }: {
   open: boolean;
   /** Null for a new Moment. */
@@ -85,6 +86,8 @@ export function MomentDialog({
   /** Pairs and setups from the journal, offered as suggestions. */
   pairs: string[];
   setups: string[];
+  /** New Moment on a past day (YYYY-MM-DD); today when absent. */
+  day?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [type, setType] = useState<MomentType>(moment?.type ?? 'Watching');
@@ -139,7 +142,7 @@ export function MomentDialog({
     try {
       const saved = await saveMoment(
         {
-          loggedAt: moment?.loggedAt ?? localIsoNow(),
+          loggedAt: moment?.loggedAt ?? (day ? day + localIsoNow().slice(10) : localIsoNow()),
           type: nextType,
           title: moment?.title ?? null,
           pair: pair.trim() || null,
@@ -252,7 +255,7 @@ export function MomentDialog({
       <header className="dialog__head">
         <div>
           <h2 id="moment-title" className="section-title">
-            {moment && <span className={`moment__dot moment__type--${moment.type.toLowerCase()}`} aria-hidden="true" />} {moment ? momentLabel(moment) : 'New Moment'}
+            {moment && <span className={`moment__dot moment__type--${moment.type.toLowerCase()}`} aria-hidden="true" />} {moment ? momentLabel(moment) : day ? `New Moment · ${fmtDate(day)}` : 'New Moment'}
           </h2>
           <p className="section-sub">
             {moment ? `${moment.type} · ${fmtDate(momentDay(moment))}${time ? ` at ${time}` : ''}` : 'Capture it now in a few seconds. The reflection questions can wait for your daily review.'}

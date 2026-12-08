@@ -3,7 +3,7 @@ import { centreTarget } from '../../domain/centre/settings';
 import type { Moment } from '../../domain/moments/moments';
 import type { TradeFieldValue } from '../../domain/trades/types';
 import type { TradeSync, UpdateTradeRequest } from '../../domain/trades/writeback';
-import { sendTradeEdit } from '../../sources/http/reviewPublisher';
+import { ensureTradeRelation, sendTradeEdit } from '../../sources/http/reviewPublisher';
 import { forgetImages } from '../journal/TradeImages';
 
 export interface MomentServices {
@@ -28,6 +28,9 @@ export async function saveMoment(
     if (!target || target === 'local') throw new Error('Add a Daily Log database to your Trading Centre in Notion, then sync, to save Moments.');
     const cols = await sync.columnsOf(target, 'moments');
     if (!cols.logged_at || !cols.moment_type) throw new Error('Your Daily Log needs a date column and a Type column. Sync it in Settings, then try again.');
+    const tradesDs = centreTarget('trades');
+    // The Daily Log has no Trade column yet: add one, so the link lives in Notion too.
+    if (draft.tradeId && !cols.trade && tradesDs) cols.trade = await ensureTradeRelation('/api/notion', target, tradesDs);
     const byKey: Record<string, TradeFieldValue> = {
       logged_at: draft.loggedAt,
       moment_type: draft.type,

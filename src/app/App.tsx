@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { loadCentre } from '../domain/centre/settings';
 import type { AutoSyncResult } from '../domain/centre/sync';
 import { plainError } from '../domain/plainError';
@@ -12,7 +12,7 @@ import { PerformanceOverview } from '../features/performance/PerformanceOverview
 import { PsychologyPage } from '../features/psychology/PsychologyPage';
 import { ReviewPage, type ReviewTab } from '../features/review/ReviewPage';
 import type { DailyRepository, PlanRepository } from '../domain/review/daily';
-import type { PerformanceSub } from '../features/performance/PerformanceTabs';
+import { missedView, useAnalyseMissed, type PerformanceSub } from '../features/performance/PerformanceTabs';
 import type { ConnectionStatus } from '../sources/http/httpConnector';
 import type { FlowRepository } from '../domain/flow/flow';
 import type { TradeRepository } from '../domain/trades/repository';
@@ -165,7 +165,7 @@ export function App({
   };
 
   // One Moment pop-out for the whole app; a new one keeps its draft until it's saved.
-  const [moment, setMoment] = useState<{ open: boolean; current: Moment | null }>({ open: false, current: null });
+  const [moment, setMoment] = useState<{ open: boolean; current: Moment | null; day?: string }>({ open: false, current: null });
   const [newMoments, setNewMoments] = useState(0);
   const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[] }>({ pairs: [], setups: [], trades: [] });
   const momentServices = { repo: moments, sync: tradeSync, live: !demo };
@@ -182,13 +182,29 @@ export function App({
     }
     setLinkMoment(null);
   };
-  const openMoment = (current: Moment | null) => {
+  /** `day`: log a new Moment on a past day (from the daily review). */
+  const openMoment = (current: Moment | null, day?: string) => {
     void trades.list().then((all) => {
       const recent = [...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date));
       setSuggest({ pairs: [...new Set(recent.map((t) => t.currency_pair))], setups: [...new Set(recent.map((t) => t.setup))], trades: recent });
     });
-    setMoment({ open: true, current });
+    setMoment({ open: true, current, day });
   };
+
+  // M opens a new Moment, unless you're typing or another window is open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.key.toLowerCase() !== 'm' || e.metaKey || e.ctrlKey || e.altKey || el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      openMoment(null);
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  });
+
+  const analyseMissed = useAnalyseMissed();
+  const analysed = useMemo(() => (analyseMissed ? missedView(trades) : trades), [analyseMissed, trades]);
 
   const { view, sub, period, psych, date, setup } = route;
   const crumb =
@@ -200,7 +216,7 @@ export function App({
       action={
         <>
           <RuleStatus key={dataVersion} trades={trades} accounts={accounts} />
-          <button className="btn btn--ghost btn--sm" onClick={() => openMoment(null)}>
+          <button className="btn btn--ghost btn--sm" onClick={() => openMoment(null)} title="New Moment (M)" aria-keyshortcuts="M">
             + Moment
           </button>
           {!demo && hasTrades && (
@@ -225,9 +241,10 @@ export function App({
     >
       <TestSiteBanner />
       <MomentDialog
-        key={moment.current?.id ?? `new-${newMoments}`}
+        key={moment.current?.id ?? `new-${newMoments}-${moment.day ?? ''}`}
         open={moment.open}
         moment={moment.current}
+        day={moment.day}
         onClose={() => setMoment((m) => ({ ...m, open: false }))}
         onSaved={(m) => {
           if (!moment.current) setNewMoments((n) => n + 1);
@@ -269,15 +286,15 @@ export function App({
         {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
         {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} />}
         {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
-        {view === 'performance' && sub === 'overview' && <PerformanceOverview trades={trades} />}
-        {view === 'performance' && sub === 'tags' && <TagsPerformance trades={trades} />}
-        {view === 'performance' && sub === 'edge' && <EdgePage trades={trades} />}
-        {view === 'strategy' && <StrategyPage trades={trades} setup={setup} plans={plans} />}
+        {view === 'performance' && sub === 'overview' && <PerformanceOverview key={String(analyseMissed)} trades={analysed} />}
+        {view === 'performance' && sub === 'tags' && <TagsPerformance key={String(analyseMissed)} trades={analysed} />}
+        {view === 'performance' && sub === 'edge' && <EdgePage key={String(analyseMissed)} trades={analysed} />}
+        {view === 'strategy' && <StrategyPage key={String(analyseMissed)} trades={analysed} setup={setup} plans={plans} />}
         {view === 'review' && (
           <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: momentServices, open: openMoment }} />
         )}
-        {view === 'psychology' && psych === 'overview' && <PsychologyPage trades={trades} flow={flow} moments={moments} />}
-        {view === 'psychology' && psych === 'flow' && <FlowZonePage trades={trades} flow={flow} />}
+        {view === 'psychology' && psych === 'overview' && <PsychologyPage key={String(analyseMissed)} trades={analysed} flow={flow} moments={moments} />}
+        {view === 'psychology' && psych === 'flow' && <FlowZonePage key={String(analyseMissed)} trades={analysed} flow={flow} />}
         {view === 'missed' && <MissedTradesPage trades={trades} />}
         {view === 'imports' && <ImportWizard services={services} />}
         {view === 'settings' && <SettingsPage services={services} trades={trades} live={!demo} />}

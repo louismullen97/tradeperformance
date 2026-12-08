@@ -74,3 +74,19 @@ async function appendImages(client: NotionClient, pageId: string, images: NonNul
   }
   if (children.length) await client.request('PATCH', `/blocks/${pageId}/children`, { children });
 }
+
+/**
+ * Makes sure the Daily Log has a "Trade" relation to the trade journal (two-way: the trade gets
+ * "Moments"), creating it when missing. Returns the column's property id.
+ */
+export async function ensureTradeRelation(client: NotionClient, dataSourceId: string, tradesDataSourceId: string): Promise<{ propertyId: string }> {
+  const ds = await client.retrieveDataSource(dataSourceId);
+  const props = Object.values(ds.properties) as NotionPropertySchema[];
+  const hit = props.find((p) => p.type === 'relation' && /^(linked )?trades?( taken)?$/i.test(p.name));
+  if (hit) return { propertyId: hit.id };
+  const name = props.some((p) => p.name === 'Trade') ? 'Linked trade' : 'Trade';
+  const updated = await client.request<{ properties: Record<string, NotionPropertySchema> }>('PATCH', `/data_sources/${encodeURIComponent(dataSourceId)}`, {
+    properties: { [name]: { relation: { data_source_id: tradesDataSourceId, dual_property: { synced_property_name: 'Moments' } } } },
+  });
+  return { propertyId: updated.properties[name].id };
+}

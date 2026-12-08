@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { TradeRepository } from '../../domain/trades/repository';
+import { missedOnly } from '../../domain/trades/status';
 import { PageHeader } from '../../ui/PageHeader';
 
 export type PerformanceSub = 'overview' | 'tags' | 'edge';
@@ -14,6 +16,61 @@ const TABS = [
   { key: 'edge', label: 'Edge over time', href: '#/performance/edge' },
 ];
 
+// Analyse either your taken trades or your missed ones; remembered between visits.
+const KEY = 'tradelens.analyse.v1';
+const EVENT = 'tradelens:analyse';
+const readMissed = () => {
+  try {
+    return localStorage.getItem(KEY) === 'missed';
+  } catch {
+    return false;
+  }
+};
+function setMissed(missed: boolean) {
+  try {
+    localStorage.setItem(KEY, missed ? 'missed' : 'taken');
+  } catch {
+    /* optional */
+  }
+  dispatchEvent(new Event(EVENT));
+}
+export function useAnalyseMissed() {
+  const [missed, set] = useState(readMissed);
+  useEffect(() => {
+    const on = () => set(readMissed());
+    addEventListener(EVENT, on);
+    return () => removeEventListener(EVENT, on);
+  }, []);
+  return missed;
+}
+
+/** Missed trades dressed as taken, so every Analyse page reads them as if you'd taken them. */
+export function missedView(repo: TradeRepository): TradeRepository {
+  const list = async () => missedOnly(await repo.list()).map((t) => ({ ...t, optional: { ...t.optional, trade_status: null } }));
+  return { list, count: async () => (await list()).length, upsertMany: (t) => repo.upsertMany(t), removeDataset: (id) => repo.removeDataset(id) };
+}
+
 export function PerformanceTabs({ active, description, actions }: { active: AnalyseTab; description?: ReactNode; actions?: ReactNode }) {
-  return <PageHeader title="Analyse" description={description ?? 'How your trades perform across setups, tags and conditions.'} tabs={TABS} activeTab={active} actions={actions} />;
+  const missed = useAnalyseMissed();
+  return (
+    <PageHeader
+      title="Analyse"
+      description={missed ? 'Your missed trades, analysed as if you had taken them.' : (description ?? 'How your trades perform across setups, tags and conditions.')}
+      tabs={TABS}
+      activeTab={active}
+      actions={
+        <>
+          {actions}
+          <div className="segmented" role="group" aria-label="Trades to analyse">
+            <button className={missed ? '' : 'is-active'} aria-pressed={!missed} onClick={() => setMissed(false)}>
+              Taken
+            </button>
+            <button className={missed ? 'is-active' : ''} aria-pressed={missed} onClick={() => setMissed(true)}>
+              Missed
+            </button>
+          </div>
+        </>
+      }
+    />
+  );
 }
