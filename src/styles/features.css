@@ -2933,3 +2933,17 @@ button.highlight:hover {
   background: var(--warning-soft);
   color: var(--warning);
 }
+.month-table__pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.month-table tr.is-current td {
+  background: var(--surface-subtle);
+}
+.month-table tr.is-current .month-table__pick {
+  color: var(--text-1);
+  font-weight: var(--weight-semibold, 600);
+}

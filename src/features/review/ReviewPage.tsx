@@ -5,7 +5,7 @@ import { tagSummary, type TagTone } from '../../domain/tags/tags';
 import { periodRange, shiftPeriod, PERIOD_NOUN, type ReviewPeriod } from '../../domain/analytics/review';
 import type { FlowEntry, FlowRepository } from '../../domain/flow/flow';
 import { buildAsr, PLAN_LABEL } from '../../domain/review/asr';
-import { dayRows, discipline, opportunityGaps, patterns, repeatableTags, subPanels, tradeQuality } from '../../domain/review/centre';
+import { dayRows, discipline, opportunityGaps, patterns, repeatableTags, monthByMonth, subPanels, tradeQuality } from '../../domain/review/centre';
 import { centreTarget } from '../../domain/centre/settings';
 import { syncPlanItem } from '../../sources/http/reviewPublisher';
 import { markPublished, publishedReviews, reviewState, statusChange } from '../../domain/review/tradeReview';
@@ -22,7 +22,7 @@ import { fmtDate, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../u
 import { BreakdownTable } from '../performance/BreakdownTable';
 import { AsrDialog, type AsrChart } from './AsrDialog';
 import { DailyReviewPage } from './DailyReviewPage';
-import { DaySummaries, DisciplinePanel, GapsPanel, PatternsPanel, PlanPanel, RepeatableTagsPanel, ScoreTrend, SubPanels, type FocusCandidate } from './CentreSections';
+import { DaySummaries, DisciplinePanel, GapsPanel, MonthByMonth, PatternsPanel, PlanPanel, RepeatableTagsPanel, ScoreTrend, SubPanels, type FocusCandidate } from './CentreSections';
 import { FocusAreas } from './FocusAreas';
 import { RatingGapsPanel, TradeReviewCards } from './RatingReview';
 import { activeFocusAreas, MAX_ACTIVE_FOCUS } from '../../domain/review/focus';
@@ -235,6 +235,11 @@ function PeriodReview({
     [range?.start, all, reviews, flow, period], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  const months = useMemo(
+    () => (range && period === 'month' ? monthByMonth(range, all?.filter((t) => isTaken(t)) ?? [], reviews, flow, plans.entries(), today) : []),
+    [range?.start, all, reviews, flow, period, planVersion], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   if (!all || !range || !anchor) return null;
   const disc = discipline(rows, today);
   const quality = tradeQuality(taken);
@@ -357,7 +362,7 @@ function PeriodReview({
         apiBase={publishing.apiBase}
         periodLabel={range.label}
         charts={asrCharts}
-        build={(images) => buildAsr({ period, range, taken, prevTaken, missed, flow, images, daily: reviews, plan: planItems, nextPlan: nextItems, today })}
+        build={(images) => buildAsr({ period, range, taken, prevTaken, missed, flow, images, daily: reviews, plan: planItems, nextPlan: nextItems, months, today })}
       />
 
       {(focusEntries.length > 0 || period === 'month') && <FocusAreas entries={focusEntries} trades={allTaken} today={today} onClose={closeFocus} />}
@@ -384,6 +389,7 @@ function PeriodReview({
 
           {period === 'week' && <DaySummaries rows={rows} today={today} />}
           {period === 'month' && <SubPanels title="Weeks" panels={panels} />}
+          {period === 'month' && <MonthByMonth panels={months} current={range.start} onPick={setAnchor} />}
           {period === 'quarter' && <SubPanels title="Months" panels={panels} />}
 
           <section className="panel">

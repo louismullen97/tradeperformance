@@ -133,3 +133,27 @@ describe('Weekly objectives', () => {
     expect(out.Improved).toEqual({ select: { name: 'Partly' } });
   });
 });
+
+import { monthByMonth } from '../review/centre';
+import { periodRange as monthRange } from '../analytics/review';
+
+describe('Month by month', () => {
+  const t = (id: string, date: string, r: number): StandardTrade => ({
+    id, trade_date: date, currency_pair: 'EURUSD', setup: 'A', risk_percentage: 0.5, result_r: r, profit_loss_percentage: r * 0.5, optional: {},
+    source: { kind: 'notion', datasetId: 'd', datasetName: 'J', recordId: id, mappingConfigId: 'm', batchId: 'b', importedAt: '', originalValues: {} },
+  });
+  it('lists months from the first with data, with stats and assessed weekly objectives', () => {
+    const trades = [t('a', '2026-10-06', 2), t('b', '2026-10-07', -1), t('c', '2026-12-02', 1)];
+    const plans = [
+      { key: 'week:2026-10-05', item: { id: '1', text: 'x', status: 'kept' as const } },
+      { key: 'week:2026-10-05', item: { id: '2', text: 'y', status: 'carried' as const } },
+      { key: 'week:2026-10-12', item: { id: '3', text: 'z', status: 'open' as const } },
+      { key: 'month:2026-10-01', item: { id: '4', text: 'focus', status: 'kept' as const } },
+    ];
+    const out = monthByMonth(monthRange('month', '2026-12-08'), trades, [], [], plans, '2026-12-08');
+    expect(out.map((p) => p.range.start)).toEqual(['2026-10-01', '2026-11-01', '2026-12-01']);
+    expect(out[0].perf.netR).toBe(1);
+    expect(out[0].objectives).toEqual({ kept: 1, total: 2 });
+    expect(out[1].perf.count).toBe(0);
+  });
+});

@@ -3,7 +3,7 @@ import type { Segment } from '../../domain/analytics/edge';
 import type { DayRow, Discipline, OpportunityGaps, Panel, RepeatableTag, TradeQuality } from '../../domain/review/centre';
 import { MAX_OBJECTIVES, type FocusGoal, type Improved, type PlanItem, type PlanStatus } from '../../domain/review/daily';
 import { LineChart } from '../../ui/charts/LineChart';
-import { fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
+import { fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 
 const dayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const fmtDay = (iso: string) => dayFmt.format(new Date(`${iso}T00:00:00Z`));
@@ -142,6 +142,57 @@ export function SubPanels({ title, panels }: { title: string; panels: Panel[] })
             </div>
           </div>
         ))}
+      </div>
+    </section>
+  );
+}
+
+/** The last six months side by side. The month being reviewed is highlighted; click a month to open it. */
+export function MonthByMonth({ panels, current, onPick }: { panels: Panel[]; current: string; onPick: (start: string) => void }) {
+  if (panels.length < 2) return null;
+  return (
+    <section className="panel">
+      <header className="panel__head">
+        <div>
+          <h2 className="section-title">Month by month</h2>
+          <p className="section-sub">How this month compares with the ones before it.</p>
+        </div>
+      </header>
+      <div className="table-wrap">
+        <table className="table month-table">
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th className="num">Trades</th>
+              <th className="num">Win rate</th>
+              <th className="num">Net R</th>
+              <th className="num">P/L</th>
+              <th className="num">Profit factor</th>
+              <th className="num">Performance</th>
+              <th className="num">Objectives kept</th>
+              <th>Top mistake</th>
+            </tr>
+          </thead>
+          <tbody>
+            {panels.map((p) => (
+              <tr key={p.range.start} className={p.range.start === current ? 'is-current' : undefined}>
+                <td>
+                  <button className="link month-table__pick" onClick={() => onPick(p.range.start)} aria-current={p.range.start === current ? 'true' : undefined}>
+                    {p.range.label}
+                  </button>
+                </td>
+                <td className="num">{p.perf.count}</td>
+                <td className="num">{fmtWinRate(p.perf.winRate)}</td>
+                <td className={`num ${signTone(p.perf.netR)}`}>{p.perf.count ? fmtR(p.perf.netR) : '—'}</td>
+                <td className={`num ${signTone(p.perf.netPl)}`}>{p.perf.count ? fmtPct(p.perf.netPl) : '—'}</td>
+                <td className="num">{p.perf.profitFactor === null ? '—' : p.perf.profitFactor.toFixed(2)}</td>
+                <td className="num">{score(p.avgPerformance)}</td>
+                <td className="num">{p.objectives?.total ? `${p.objectives.kept} of ${p.objectives.total}` : '—'}</td>
+                <td>{p.topMistake ? <span className="tag tag--loss">{p.topMistake}</span> : <span className="muted">—</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );

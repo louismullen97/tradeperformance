@@ -88,6 +88,8 @@ export interface AsrInput {
   /** Commitments / focus areas / objectives for this period, and any already set for the next. */
   plan?: PlanItem[];
   nextPlan?: PlanItem[];
+  /** Monthly reviews: the last few months, oldest first (from monthByMonth). */
+  months?: Panel[];
   /** For "today" in elapsed-day calculations (tests). */
   today?: string;
 }
@@ -261,6 +263,25 @@ function periodSections(input: AsrInput): AsrBlock[] {
     blocks.push({ type: 'heading', level: 2, text: period === 'month' ? 'Weeks' : 'Months' });
     blocks.push(panelTable(period === 'month' ? 'Week' : 'Month', panels));
     blocks.push(...disciplineBlocks(rows, taken, input.today));
+  }
+
+  if (period === 'month' && (input.months?.length ?? 0) > 1) {
+    blocks.push({ type: 'heading', level: 2, text: 'Month by month' });
+    blocks.push({
+      type: 'table',
+      header: ['Month', 'Trades', 'Win rate', 'Net R', 'P/L', 'Profit factor', 'Performance', 'Objectives kept', 'Top mistake'],
+      rows: input.months!.map((p) => [
+        [span(p.range.label, { bold: p.range.start === range.start })],
+        plain(String(p.perf.count)),
+        plain(pct(p.perf.winRate)),
+        [span(r(p.perf.count ? p.perf.netR : null), { color: tone(p.perf.netR) })],
+        [span(p.perf.count ? signed(p.perf.netPl, '%') : '—', { color: tone(p.perf.netPl) })],
+        plain(p.perf.profitFactor === null ? '—' : p.perf.profitFactor.toFixed(2)),
+        plain(score(p.avgPerformance)),
+        plain(p.objectives?.total ? `${p.objectives.kept} of ${p.objectives.total}` : '—'),
+        plain(p.topMistake ?? '—'),
+      ]),
+    });
   }
 
   if (period === 'month') {
