@@ -16,6 +16,7 @@ import { TagPicker } from '../../ui/TagPicker';
 import { plainError } from '../../domain/plainError';
 import type { ReviewPublishing } from './ReviewPage';
 import { TradeCards } from './RatingReview';
+import { FlowCheckIn } from './FlowCheckIn';
 import { useTradeEditing } from './useTradeEditing';
 
 const DAY = 86_400_000;
@@ -247,8 +248,8 @@ export function DailyReviewPage({
         <section className="panel daily-form">
           <header className="panel__head">
             <div>
-              <h2 className="section-title">Daily ASR</h2>
-              <p className="section-sub">Observations, emotions, decisions and behaviour — two minutes at the end of the day.</p>
+              <h2 className="section-title">Daily review (ASR)</h2>
+              <p className="section-sub">Your ASR is the written review of the day: observations, emotions, decisions and behaviour — two minutes at the end of the day.</p>
             </div>
             {entry.source?.recordUrl && (
               <a className="link small" href={entry.source.recordUrl} target="_blank" rel="noreferrer">
@@ -260,7 +261,7 @@ export function DailyReviewPage({
             <div className="daily-scores">
               <ScorePicker label="Performance score" value={entry.performanceScore} onChange={(v) => update({ performanceScore: v })} hint="How well did you execute your plan — regardless of P/L?" />
               <ScorePicker
-                label="Flow score"
+                label="Daily flow score"
                 value={entry.flowScore}
                 onChange={(v) => update({ flowScore: v })}
                 hint={
@@ -274,7 +275,7 @@ export function DailyReviewPage({
                       )}
                     </>
                   ) : (
-                    'How in-flow did you feel overall?'
+                    'Overall, how in-flow did you feel today?'
                   )
                 }
               />
@@ -378,11 +379,14 @@ export function DailyReviewPage({
             )}
             {missed.length > 0 && <p className="panel__note muted small">Missed trades are shown for context and don't count towards Net R.</p>}
           </section>
-          {checkins.length > 0 && (
-            <section className="panel">
-              <header className="panel__head">
+          <section className="panel">
+            <header className="panel__head">
+              <div>
                 <h3 className="section-title">Flow check-ins</h3>
-              </header>
+                <p className="section-sub">Quick 1–10 readings through the day. Separate from the daily flow score.</p>
+              </div>
+            </header>
+            {checkins.length > 0 && (
               <ul className="list">
                 {checkins.map((c) => (
                   <li key={c.id} className="list__item">
@@ -394,8 +398,9 @@ export function DailyReviewPage({
                   </li>
                 ))}
               </ul>
-            </section>
-          )}
+            )}
+            {isToday && flowRepo && <FlowCheckIn date={date} repo={flowRepo} publishing={publishing} onAdded={(e) => setFlow((f) => [...f, e])} />}
+          </section>
         </aside>
       </div>
     </>

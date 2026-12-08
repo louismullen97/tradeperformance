@@ -5,6 +5,7 @@ import { plainError } from '../domain/plainError';
 import { ImportWizard } from '../features/import-wizard/ImportWizard';
 import type { ImportServices } from '../features/import-wizard/useImportWizard';
 import { JournalPage } from '../features/journal/JournalPage';
+import { QuickLogDialog } from '../features/journal/QuickLogDialog';
 import { MissedTradesPage } from '../features/missed/MissedTradesPage';
 import { OverviewPage } from '../features/overview/OverviewPage';
 import { PerformanceOverview } from '../features/performance/PerformanceOverview';
@@ -63,7 +64,7 @@ function routeFromHash(fallback: View): Route {
   };
 }
 
-const SUB_LABEL: Record<string, string> = { tags: 'Tags', edge: 'Edge', flow: 'Flow', day: 'Daily', week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
+const SUB_LABEL: Record<string, string> = { tags: 'Tags', edge: 'Edge over time', flow: 'Flow', day: 'Daily', week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
 
 
 /** Fired after a background sync brought in fresh data from Notion. */
@@ -145,6 +146,14 @@ export function App({
     setDataVersion((v) => v + 1);
   };
 
+  // Log trade from anywhere: into the Notion journal with the latest trade first.
+  const [journals, setJournals] = useState<{ id: string; name: string }[] | null>(null);
+  const openLog = async () => {
+    const all = await trades.list();
+    if (!all.some((t) => t.source.kind === 'notion')) return void (location.hash = '#/settings');
+    setJournals([...new Map([...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date)).filter((t) => t.source.kind === 'notion').map((t) => [t.source.datasetId, { id: t.source.datasetId, name: t.source.datasetName }])).values()]);
+  };
+
   const { view, sub, period, psych, date, setup } = route;
   const crumb =
     view === 'performance' && sub !== 'overview' ? SUB_LABEL[sub] : view === 'review' ? SUB_LABEL[period] : view === 'psychology' && psych === 'flow' ? SUB_LABEL.flow : undefined;
@@ -152,6 +161,13 @@ export function App({
     <AppShell
       view={view}
       sub={crumb}
+      action={
+        !demo && hasTrades ? (
+          <button className="btn btn--primary btn--sm" onClick={() => void openLog()}>
+            Log trade
+          </button>
+        ) : undefined
+      }
       connection={{
         live: !demo,
         title: demo ? 'Notion · Demo workspace' : `Notion · ${status.workspace ?? 'Connected'}`,
@@ -166,6 +182,7 @@ export function App({
       }}
     >
       <TestSiteBanner />
+      {!demo && <QuickLogDialog open={!!journals?.length} onClose={() => setJournals(null)} onLogged={() => setDataVersion((v) => v + 1)} sync={tradeSync} connector={services.connector} datasets={journals ?? []} />}
       {freshData && (
         <p className="mode-banner" role="status">
           New data from Notion.{' '}

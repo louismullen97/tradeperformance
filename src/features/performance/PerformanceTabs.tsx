@@ -11,7 +11,7 @@ const TABS = [
   { key: 'tags', label: 'Tags', href: '#/performance/tags' },
   { key: 'psychology', label: 'Psychology', href: '#/psychology' },
   { key: 'flow', label: 'Flow', href: '#/psychology/flow' },
-  { key: 'edge', label: 'Edge', href: '#/performance/edge' },
+  { key: 'edge', label: 'Edge over time', href: '#/performance/edge' },
 ];
 
 export function PerformanceTabs({ active, description, actions }: { active: AnalyseTab; description?: ReactNode; actions?: ReactNode }) {

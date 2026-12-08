@@ -6,7 +6,6 @@ import { TradeAssessment } from '../review/RatingReview';
 import { useTradeEditing } from '../review/useTradeEditing';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeSync } from '../../domain/trades/writeback';
-import { QuickLogDialog } from './QuickLogDialog';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
 import { tagGroup, tagGroups, tagsOf, toneOf } from '../../domain/tags/tags';
@@ -53,8 +52,12 @@ function formatOptional(v: TradeFieldValue, key: string) {
     return v.join(', ');
   }
   if (key === 'date_closed') return fmtDate(String(v));
+  if (key === 'direction') return v === 'long' ? 'Long' : v === 'short' ? 'Short' : String(v);
   return String(v);
 }
+
+/** Shown as columns in the row; repeated in the detail only on phones, where those columns are hidden. */
+const ROW_FIELDS = ['direction', 'trading_session'];
 
 /** Tags the assessment doesn't edit: the general tags column and custom tag columns. */
 function TradeTags({ trade }: { trade: StandardTrade }) {
@@ -86,7 +89,6 @@ function TradeTags({ trade }: { trade: StandardTrade }) {
 }
 
 export function JournalPage({ trades: repo, sync, connector, live }: { trades: TradeRepository; sync: TradeSync; connector: DataSourceConnector; live: boolean }) {
-  const [logging, setLogging] = useState(false);
   const [trades, setTrades] = useState<StandardTrade[] | null>(null);
   const [filters, setFiltersState] = useState<Filters>(() => parseJournalQuery(location.hash));
   // Keep the filters in the URL so any page can link to "these trades", without a hashchange re-render.
@@ -167,25 +169,21 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
     );
   }
 
-  // Notion journals, the one with the latest trade first.
-  const journals = [...new Map([...trades].sort((a, b) => b.trade_date.localeCompare(a.trade_date)).filter((t) => t.source.kind === 'notion').map((t) => [t.source.datasetId, { id: t.source.datasetId, name: t.source.datasetName }])).values()];
-  const optionalKeys = TRADE_FIELDS.filter((f) => !f.required && !['trade_notes', 'profit_loss_amount', 'management_style', 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags'].includes(f.key));
+  // Detail fields, minus what the row, tags and assessment already show.
+  const optionalKeys = TRADE_FIELDS.filter(
+    (f) =>
+      !f.required &&
+      ![
+        'trade_notes', 'profit_loss_amount', 'management_style', 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
+        'technical_review_tags', 'psychology_review_tags', 'review_rating', 'lesson', 'review_status', 'trade_status', 'missed_reason',
+      ].includes(f.key),
+  );
   const hasAmount = trades.some((t) => amountOf(t) !== null);
   const hasManagement = options.managements.length > 0;
 
   return (
     <div className="journal">
-      <JournalHead
-        count={trades.length}
-        actions={
-          live && journals.length > 0 ? (
-            <button className="btn btn--primary" onClick={() => setLogging(true)}>
-              Log trade
-            </button>
-          ) : undefined
-        }
-      />
-      {live && <QuickLogDialog open={logging} onClose={() => setLogging(false)} onLogged={reload} sync={sync} connector={connector} datasets={journals} />}
+      <JournalHead count={trades.length} />
 
       <div className="metrics metrics--5">
         <Stat label={filtered ? 'Trades (filtered)' : 'Trades'} value={s.count} foot={`${s.wins}W · ${s.losses}L · ${s.breakeven} BE`} />
@@ -378,7 +376,7 @@ export function JournalPage({ trades: repo, sync, connector, live }: { trades: T
                               {optionalKeys.map((f) => {
                                 const v = formatOptional(t.optional[f.key], f.key);
                                 return (
-                                  <div key={f.key}>
+                                  <div key={f.key} className={ROW_FIELDS.includes(f.key) ? 'jt-dup' : undefined}>
                                     <dt className="eyebrow">{f.label}</dt>
                                     <dd className={v ? '' : 'muted'}>{v ?? '—'}</dd>
                                   </div>

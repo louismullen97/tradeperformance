@@ -16,7 +16,7 @@ import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { isMissed, isTaken } from '../../domain/trades/status';
 import type { StandardTrade } from '../../domain/trades/types';
-import { LineChart, type LineSeries } from '../../ui/charts/LineChart';
+import { LineChart } from '../../ui/charts/LineChart';
 import { ChartExport } from '../../ui/ChartExport';
 import { PageHeader } from '../../ui/PageHeader';
 import { fmtDate, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
@@ -118,7 +118,7 @@ const rFormat = (v: number) => (v === 0 ? '0' : `${v > 0 ? '+' : ''}${Number(v.t
 
 const HEADER = {
   title: 'Review',
-  description: 'A single home for your review process — daily ASRs feed your weekly, monthly and quarterly reviews.',
+  description: 'An ASR is your written review of a day, week, month or quarter. Daily ASRs feed your weekly, monthly and quarterly reviews.',
 };
 const PERIOD_ADJ: Record<ReviewPeriod, string> = {
   week: 'weekly',
@@ -126,10 +126,10 @@ const PERIOD_ADJ: Record<ReviewPeriod, string> = {
   quarter: 'quarterly',
 };
 /** Weekly: the work first (trades, objectives, reflection), then the reading. */
-const WEEK_ORDER = ['focus', 'metrics', 'subs', 'trades', 'plan', 'reflection', 'setups', 'tags', 'best', 'missed', 'equity', 'missedEq', 'disc', 'gaps'];
+const WEEK_ORDER = ['focus', 'metrics', 'subs', 'trades', 'plan', 'reflection', 'setups', 'tags', 'best', 'missed', 'equity', 'disc', 'gaps'];
 const PERIOD_ORDER = ['metrics', 'subs', 'focus', 'opps', 'details'];
 /** Month and quarter: the supporting panels, folded under "Details". */
-const DETAIL_ORDER = ['equity', 'missedEq', 'disc', 'gaps', 'best', 'setups', 'tags', 'missed'];
+const DETAIL_ORDER = ['equity', 'disc', 'gaps', 'best', 'setups', 'tags', 'missed'];
 
 const PLAN_HINT: Record<ReviewPeriod, string> = {
   week: 'The objectives you set last week. Assess each one: completed, carried forward or dropped.',
@@ -174,7 +174,6 @@ function PeriodReview({
   const [flow, setFlow] = useState<FlowEntry[]>([]);
   const [asrOpen, setAsrOpen] = useState(false);
   const equityRef = useRef<HTMLDivElement>(null);
-  const missedRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => void flowRepo?.list().then(setFlow), [flowRepo]);
 
@@ -208,30 +207,6 @@ function PeriodReview({
   const prev = useMemo(() => performance(prevTaken), [prevTaken]);
   const setups = useMemo(() => breakdown(taken, getDimension('setup')), [taken]);
   const tagSections = useMemo(() => tagSummary(taken, missed), [taken, missed]);
-  const missedSeries = useMemo((): LineSeries[] => {
-    const realPts = dailyEquity(taken).map((p) => ({
-      date: p.date,
-      value: p.r,
-    }));
-    const potentialPts = dailyEquity([...taken, ...missed]).map((p) => ({
-      date: p.date,
-      value: p.r,
-    }));
-    return [
-      {
-        key: 'real',
-        label: 'Real (taken)',
-        color: 'var(--chart-1)',
-        points: realPts,
-      },
-      {
-        key: 'potential',
-        label: 'With missed trades',
-        color: 'var(--chart-3)',
-        points: potentialPts,
-      },
-    ];
-  }, [taken, missed]);
 
   const today = todayIso();
   const rows = useMemo(() => (range ? dayRows(range, taken, reviews, flow) : []), [range?.start, taken, reviews, flow]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -349,7 +324,7 @@ function PeriodReview({
   const missedR = missed.filter((t) => t.result_r > 0).reduce((a, t) => a + t.result_r, 0);
   const noun = PERIOD_NOUN[period];
   const isCurrent = range.start <= todayIso() && todayIso() <= range.end;
-  const potentialNet = missedSeries[1].points.at(-1)?.value ?? 0;
+  const potentialNet = perf.netR + missed.reduce((a, t) => a + t.result_r, 0);
   const asrCharts: AsrChart[] = [
     ...(taken.length
       ? [
@@ -359,17 +334,6 @@ function PeriodReview({
             ref: equityRef,
             title: `Equity · ${range.label}`,
             subtitle: `Cumulative R · ${fmtR(perf.netR)}`,
-          },
-        ]
-      : []),
-    ...(missed.length
-      ? [
-          {
-            key: 'missed',
-            label: 'Real vs missed equity',
-            ref: missedRef,
-            title: `Real vs missed equity · ${range.label}`,
-            subtitle: `Real ${fmtR(perf.netR)} · with missed trades ${fmtR(potentialNet)}`,
           },
         ]
       : []),
@@ -436,26 +400,6 @@ function PeriodReview({
         </div>
       </section>
     ),
-    missedEq: (
-      <>
-        {missed.length > 0 && (
-          <section className="panel">
-            <header className="panel__head">
-              <h2 className="section-title">Real vs missed equity</h2>
-              <ChartExport target={missedRef} title={`Real vs missed equity · ${range.label}`} subtitle={`Real ${fmtR(perf.netR)} · with missed trades ${fmtR(potentialNet)}`} />
-            </header>
-            <div className="panel__body" ref={missedRef}>
-              <LineChart
-                height={220}
-                series={missedSeries}
-                format={rFormat}
-                ariaLabel={`Real equity ${fmtR(perf.netR)} versus equity including missed trades ${fmtR(potentialNet)} for ${range.label}`}
-              />
-            </div>
-          </section>
-        )}
-      </>
-    ),
     disc: <DisciplinePanel d={disc} q={quality} />,
     trades: <>{period === 'week' && <TradeReviewCards trades={weekTrades} {...editing} />}</>,
     gaps: (
@@ -514,7 +458,7 @@ function PeriodReview({
           <h2 className="section-title">Missed this {noun}</h2>
           {missed.length > 0 && (
             <a className="link small" href="#/missed">
-              All missed trades
+              Real vs missed equity <Icon name="arrowRight" size={12} />
             </a>
           )}
         </header>
@@ -524,7 +468,8 @@ function PeriodReview({
           <div className="panel__body review-missed">
             <p>
               <strong>{missed.length}</strong> missed trade
-              {missed.length === 1 ? '' : 's'} — <span className="num-gain">{fmtR(missedR)}</span> left on the table from would-be winners.
+              {missed.length === 1 ? '' : 's'} — <span className="num-gain">{fmtR(missedR)}</span> left on the table from would-be winners. Taking them all would
+              have made {fmtR(potentialNet)} instead of {fmtR(perf.netR)}.
             </p>
             <ul className="chips">
               {missed.map((t) => (

@@ -195,6 +195,10 @@ export function TagAnalysis({
   perfWins: number;
   perfLosses: number;
 }) {
+  // Low-sample rows are mostly noise: hidden until asked for.
+  const [showLow, setShowLow] = useState(false);
+  const lowCount = rows.filter((r) => r.lowSample).length;
+  const shownRows = showLow ? rows : rows.filter((r) => !r.lowSample);
   return (
     <section className="panel">
       <header className="panel__head panel__head--wrap">
@@ -220,7 +224,7 @@ export function TagAnalysis({
 
       {sources.length === 0 ? (
         <div className="panel__body muted">
-          No tags imported yet. Map your Positive / Negative tag columns on the <a className="link" href="#/settings">Settings</a> and re-import.
+          No tags imported yet. Map your Positive / Negative tag columns in <a className="link" href="#/settings">Settings</a> and re-import.
         </div>
       ) : rows.length === 0 || trades.length === 0 ? (
         <div className="panel__body muted">No tagged trades in this selection.</div>
@@ -248,7 +252,7 @@ export function TagAnalysis({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {shownRows.map((r) => (
                   <tr key={`${r.source}:${r.tag}`} className={r.lowSample ? 'is-low' : ''}>
                     <td>
                       <div className="tag-cell">
@@ -281,6 +285,11 @@ export function TagAnalysis({
               </tbody>
             </table>
           </div>
+          {lowCount > 0 && (
+            <button className="btn btn--xs btn--ghost low-sample-toggle" onClick={() => setShowLow((v) => !v)}>
+              {showLow ? 'Hide' : 'Show'} {lowCount} low-sample tag{lowCount === 1 ? '' : 's'}
+            </button>
+          )}
           <p className="panel__note muted">
             <Icon name="info" size={12} /> “Difference” is the share on winners minus the share on losers. Tags on fewer than {MIN_TAG_SAMPLE} trades are
             marked low sample — the pattern may be noise until you have more data.

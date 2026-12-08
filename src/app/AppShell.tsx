@@ -59,7 +59,7 @@ export interface ConnectionInfo {
   sync?: SyncStatus;
 }
 
-export function AppShell({ children, connection, view, sub }: { children: ReactNode; connection: ConnectionInfo; view: View; sub?: string }) {
+export function AppShell({ children, connection, view, sub, action }: { children: ReactNode; connection: ConnectionInfo; view: View; sub?: string; action?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const crumbs = sub ? [...CRUMBS[view], sub] : CRUMBS[view];
 
@@ -115,6 +115,7 @@ export function AppShell({ children, connection, view, sub }: { children: ReactN
             ))}
           </nav>
           <div className="topbar__right">
+            {action}
             <span className={`env-pill ${connection.live ? 'env-pill--live' : ''}`}>
               <span className={`status-dot ${connection.live ? 'status-dot--live' : 'status-dot--idle'}`} /> {connection.live ? 'Live' : 'Demo data'}
             </span>

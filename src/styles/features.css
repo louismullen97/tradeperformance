@@ -3194,3 +3194,24 @@ button.highlight:hover {
   .journal-table .jt-out { grid-area: out; justify-self: end; }
   .journal-table .row > .journal-table__end { grid-area: end; }
 }
+.low-sample-toggle {
+  margin: var(--space-3) var(--space-5) 0;
+}
+.flow-checkin {
+  display: grid;
+  gap: var(--space-3);
+}
+@media (min-width: 601px) {
+  .trade-detail__fields .jt-dup {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .score-picker {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .score-picker__btn {
+    height: 40px;
+  }
+}

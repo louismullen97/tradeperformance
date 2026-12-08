@@ -91,22 +91,25 @@ export function SelectDatabaseStep({ wizard }: { wizard: ImportWizardModel }) {
         </div>
       )}
 
-      <footer className="action-bar">
-        <span className="action-bar__hint">
-          {selectedId ? `Next: match its properties to ${target.label.toLowerCase()} fields.` : 'Select a database to continue.'}
-        </span>
-        <button className="btn btn--primary" disabled={!selectedId || busy !== null} onClick={() => void startMapping()}>
-          {busy === 'loading' ? (
-            <>
-              <Spinner /> Reading database…
-            </>
-          ) : (
-            <>
-              Continue <Icon name="arrowRight" />
-            </>
-          )}
-        </button>
-      </footer>
+      {/* Only once a database is picked: before that the bar would cover the options. */}
+      {selectedId && (
+        <footer className="action-bar">
+          <span className="action-bar__hint">
+            Next: match its properties to {target.label.toLowerCase()} fields.
+          </span>
+          <button className="btn btn--primary" disabled={busy !== null} onClick={() => void startMapping()}>
+            {busy === 'loading' ? (
+              <>
+                <Spinner /> Reading database…
+              </>
+            ) : (
+              <>
+                Continue <Icon name="arrowRight" />
+              </>
+            )}
+          </button>
+        </footer>
+      )}
     </>
   );
 }

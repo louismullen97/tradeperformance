@@ -184,10 +184,6 @@ export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades:
         onMetricChange={setMetric}
       />
 
-      {accounts && <AccountsPanel trades={allTrades!} repo={accounts} today={todayIso()} />}
-
-      {plans && activeFocusAreas(plans.entries()).length > 0 && <FocusAreas entries={activeFocusAreas(plans.entries())} trades={trades} today={todayIso()} compact />}
-
         <section className="panel">
           <header className="panel__head">
             <h3 className="section-title">{selected ? longDate.format(new Date(`${selected}T00:00:00Z`)) : 'Select a day'}</h3>
@@ -196,7 +192,7 @@ export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades:
             )}
             {selected && (
               <a className="btn btn--sm btn--ghost" href={`#/review/day/${selected}`}>
-                Review this day
+                Review and assess this day
               </a>
             )}
           </header>
@@ -239,6 +235,10 @@ export function OverviewPage({ trades: repo, plans, accounts, daily }: { trades:
             </a>
           </footer>
         </section>
+
+      {accounts && <AccountsPanel trades={allTrades!} repo={accounts} today={todayIso()} />}
+
+      {plans && activeFocusAreas(plans.entries()).length > 0 && <FocusAreas entries={activeFocusAreas(plans.entries())} trades={trades} today={todayIso()} compact />}
     </div>
   );
 }

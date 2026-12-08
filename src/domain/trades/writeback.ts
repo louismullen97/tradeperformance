@@ -79,8 +79,9 @@ export class TradeSync {
     return trade.source.kind === 'notion' ? this.columnsOf(trade.source.datasetId) : {};
   }
 
-  async columnsOf(datasetId: string): Promise<Record<string, string>> {
-    const config = (await this.mappings.find('notion', datasetId, 'trades')) ?? (await this.mappings.find('notion', datasetId));
+  /** `target` picks the import type's mapping (e.g. 'flow'); trades fall back to configs saved without one. */
+  async columnsOf(datasetId: string, target = 'trades'): Promise<Record<string, string>> {
+    const config = (await this.mappings.find('notion', datasetId, target)) ?? (target === 'trades' ? await this.mappings.find('notion', datasetId) : null);
     const out: Record<string, string> = {};
     for (const [key, e] of Object.entries(config?.entries ?? {})) if (e.propertyId) out[key] = e.propertyId;
     return out;
