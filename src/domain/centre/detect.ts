@@ -8,7 +8,7 @@ import type { SourceDataset, SourceSchema } from '../source/types';
  * Trading Centre: work out which shared database plays which role, so a user
  * of the template never has to map anything by hand.
  */
-export type CentreRole = 'trades' | 'daily' | 'flow' | 'plans' | 'playbook' | 'reviews';
+export type CentreRole = 'trades' | 'daily' | 'flow' | 'plans' | 'playbook' | 'accounts' | 'moments' | 'reviews';
 
 export const ROLE_LABEL: Record<CentreRole, string> = {
   trades: 'Trade journal',
@@ -16,6 +16,8 @@ export const ROLE_LABEL: Record<CentreRole, string> = {
   flow: 'Flow log',
   plans: 'Plans',
   playbook: 'Playbook',
+  accounts: 'Accounts',
+  moments: 'Daily log',
   reviews: 'Reviews',
 };
 
@@ -26,6 +28,8 @@ const NAME_HINTS: Record<CentreRole, RegExp> = {
   flow: /flow/i,
   plans: /plans?|commitments?|objectives?|goals?/i,
   playbook: /playbook|setups?|strateg/i,
+  accounts: /accounts?|prop|funded|challenge/i,
+  moments: /moments?|daily log/i,
   reviews: /reviews?|asr/i,
 };
 

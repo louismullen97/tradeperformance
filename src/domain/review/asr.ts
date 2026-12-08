@@ -1,3 +1,4 @@
+import { decisionSummary, emotionHeadline, emotionInsights, EMOTION_VERDICT, oldYouLine, type Moment } from '../moments/moments';
 import { breakdown, performance, type PerformanceStats } from '../analytics/analytics';
 import { getDimension } from '../analytics/dimensions';
 import { tagSummary } from '../tags/tags';
@@ -69,6 +70,7 @@ export interface CreateAsrRequest {
 export const ASR_IMAGES = [
   { key: 'equity', label: 'Equity curve' },
   { key: 'missed', label: 'Real vs missed equity' },
+  { key: 'oldyou', label: 'You vs old you' },
 ] as const;
 export type AsrImageKey = (typeof ASR_IMAGES)[number]['key'];
 
@@ -88,8 +90,14 @@ export interface AsrInput {
   /** Commitments / focus areas / objectives for this period, and any already set for the next. */
   plan?: PlanItem[];
   nextPlan?: PlanItem[];
+  /** Monthly reviews: the last few months, oldest first (from monthByMonth). */
+  months?: Panel[];
   /** For "today" in elapsed-day calculations (tests). */
   today?: string;
+  /** Answers to the reflection questions, written in Tradelens (question → answer). */
+  reflection?: Record<string, string>;
+  /** Moments logged in the period: settled skips feed "You vs old you" and the emotion breakdown. */
+  moments?: Moment[];
 }
 
 const PERIOD_NAME: Record<ReviewPeriod, AsrProperties['period']> = { week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
@@ -133,9 +141,9 @@ function headline(p: PerformanceStats, noun: string): Rich {
   return parts;
 }
 
-export const PLAN_LABEL: Record<ReviewPeriod, string> = { week: 'Commitments', month: 'Focus areas', quarter: 'Strategic objectives' };
+export const PLAN_LABEL: Record<ReviewPeriod, string> = { week: 'Objectives', month: 'Focus areas', quarter: 'Strategic objectives' };
 
-const REFLECTION: Record<ReviewPeriod, string[]> = {
+export const REFLECTION: Record<ReviewPeriod, string[]> = {
   week: [
     'Did my daily performance carry into the week’s result?',
     'Which commitments did I keep — and what got in the way of the others?',
@@ -183,7 +191,10 @@ function planBlocks(period: ReviewPeriod, items: PlanItem[] | undefined): AsrBlo
   return [
     { type: 'heading', level: 2, text: `${PLAN_LABEL[period]} this ${NOUN[period]}` },
     { type: 'paragraph', rich: [span(`${kept} of ${list.length} kept`, { bold: true })] },
-    ...list.map((i): AsrBlock => ({ type: 'todo', text: i.status === 'missed' ? `${i.text} (missed)` : i.text, checked: i.status === 'kept' })),
+    ...list.flatMap((i): AsrBlock[] => [
+      { type: 'todo', text: i.status === 'missed' ? `${i.text} (missed)` : i.status === 'carried' ? `${i.text} (carried forward)` : i.text, checked: i.status === 'kept' },
+      ...(i.evidence || i.improved ? [{ type: 'paragraph' as const, rich: [span(`${i.improved ? `Behaviour improved: ${i.improved}. ` : ''}${i.evidence ?? ''}`, { color: 'gray' })] }] : []),
+    ]),
   ];
 }
 
@@ -260,6 +271,25 @@ function periodSections(input: AsrInput): AsrBlock[] {
     blocks.push(...disciplineBlocks(rows, taken, input.today));
   }
 
+  if (period === 'month' && (input.months?.length ?? 0) > 1) {
+    blocks.push({ type: 'heading', level: 2, text: 'Month by month' });
+    blocks.push({
+      type: 'table',
+      header: ['Month', 'Trades', 'Win rate', 'Net R', 'P/L', 'Profit factor', 'Performance', 'Objectives kept', 'Top mistake'],
+      rows: input.months!.map((p) => [
+        [span(p.range.label, { bold: p.range.start === range.start })],
+        plain(String(p.perf.count)),
+        plain(pct(p.perf.winRate)),
+        [span(r(p.perf.count ? p.perf.netR : null), { color: tone(p.perf.netR) })],
+        [span(p.perf.count ? signed(p.perf.netPl, '%') : '—', { color: tone(p.perf.netPl) })],
+        plain(p.perf.profitFactor === null ? '—' : p.perf.profitFactor.toFixed(2)),
+        plain(score(p.avgPerformance)),
+        plain(p.objectives?.total ? `${p.objectives.kept} of ${p.objectives.total}` : '—'),
+        plain(p.topMistake ?? '—'),
+      ]),
+    });
+  }
+
   if (period === 'month') {
     blocks.push(...repeatableBlocks(taken, rows));
     const g = opportunityGaps(taken, missed, rows, input.today);
@@ -330,6 +360,8 @@ export function buildAsr(input: AsrInput): AsrDocument {
     if (images.has('equity')) blocks.push({ type: 'image', image: 'equity', caption: `Cumulative R · ${range.label}` });
     if (images.has('missed')) blocks.push({ type: 'image', image: 'missed', caption: `Real equity vs equity including missed trades · ${range.label}` });
   }
+
+  blocks.push(...momentBlocks(input.moments ?? [], images.has('oldyou'), range.label));
 
   // Setups
   const setups = breakdown(taken, getDimension('setup')).sort((a, b) => b.stats.netR - a.stats.netR);
@@ -431,7 +463,8 @@ export function buildAsr(input: AsrInput): AsrDocument {
   blocks.push({ type: 'heading', level: 2, text: 'Reflection' });
   for (const q of REFLECTION[period]) {
     blocks.push({ type: 'heading', level: 3, text: q });
-    blocks.push({ type: 'paragraph', rich: [] });
+    const answer = input.reflection?.[q]?.trim();
+    blocks.push({ type: 'paragraph', rich: answer ? [span(answer)] : [] });
   }
   blocks.push({ type: 'heading', level: 3, text: `${PLAN_LABEL[period]} for next ${noun}` });
   const next = (input.nextPlan ?? []).filter((i) => i.text.trim());
@@ -452,4 +485,41 @@ export function buildAsr(input: AsrInput): AsrDocument {
     },
     blocks,
   };
+}
+
+/** "You vs old you" and skips by emotion, from the Moments settled in the period. */
+function momentBlocks(moments: Moment[], withChart: boolean, label: string): AsrBlock[] {
+  const blocks: AsrBlock[] = [];
+  const s = decisionSummary(moments);
+  if (s.settled) blocks.push({ type: 'heading', level: 2, text: s.goodSkips ? 'You vs old you' : 'Decisions' });
+  if (s.goodSkips) {
+    blocks.push({ type: 'callout', emoji: '🛡️', rich: [span(oldYouLine(s.goodSkips), { bold: true })] });
+    if (withChart) blocks.push({ type: 'image', image: 'oldyou', caption: `Your equity vs an old you who took the setups you rightly skipped · ${label}` });
+  }
+  if (s.settled) {
+    blocks.push({
+      type: 'bullets',
+      items: [
+        [span(`${s.goodSkips} good skip${s.goodSkips === 1 ? '' : 's'}`, { bold: true, color: 'green' }), span(' · '), span(`${s.missed} missed`, { bold: true, color: 'red' }), span(` · ${s.noTrigger} didn't trigger`, { color: 'gray' })],
+      ],
+    });
+  }
+  const rows = emotionInsights(moments);
+  if (rows.length) {
+    blocks.push({ type: 'heading', level: 2, text: 'Your skips by emotion' });
+    const top = emotionHeadline(rows);
+    if (top) blocks.push({ type: 'paragraph', rich: [span(top)] });
+    blocks.push({
+      type: 'bullets',
+      items: rows.map((r) => {
+        const v = EMOTION_VERDICT[r.verdict];
+        return [
+          span(r.emotion, { bold: true }),
+          span(` · ${r.goodSkips} good, ${r.missed} missed · `),
+          span(v.label, { color: v.tone === 'positive' ? 'green' : v.tone === 'negative' ? 'red' : 'gray' }),
+        ];
+      }),
+    });
+  }
+  return blocks;
 }

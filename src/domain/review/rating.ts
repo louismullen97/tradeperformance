@@ -57,10 +57,3 @@ export function ratingGaps(trades: StandardTrade[]): RatingGaps {
     lowSample: both.length < MIN_TAG_SAMPLE,
   };
 }
-
-/** Body of POST /api/notion/trade-rating. */
-export interface SyncRatingRequest {
-  dataSourceId: string;
-  pageId: string;
-  value: number | null;
-}

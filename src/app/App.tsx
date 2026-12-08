@@ -1,25 +1,39 @@
-import { useEffect, useState } from 'react';
-import { LocalStorageGoalRepository } from '../domain/goals/goals';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { loadCentre } from '../domain/centre/settings';
+import type { AutoSyncResult } from '../domain/centre/sync';
+import { plainError } from '../domain/plainError';
 import { ImportWizard } from '../features/import-wizard/ImportWizard';
 import type { ImportServices } from '../features/import-wizard/useImportWizard';
 import { JournalPage } from '../features/journal/JournalPage';
+import { QuickLogDialog } from '../features/journal/QuickLogDialog';
 import { MissedTradesPage } from '../features/missed/MissedTradesPage';
 import { OverviewPage } from '../features/overview/OverviewPage';
-import { DimensionPerformance } from '../features/performance/DimensionPerformance';
 import { PerformanceOverview } from '../features/performance/PerformanceOverview';
 import { PsychologyPage } from '../features/psychology/PsychologyPage';
 import { ReviewPage, type ReviewTab } from '../features/review/ReviewPage';
 import type { DailyRepository, PlanRepository } from '../domain/review/daily';
-import type { PerformanceSub } from '../features/performance/PerformanceTabs';
+import { missedView, useAnalyseMissed, type PerformanceSub } from '../features/performance/PerformanceTabs';
 import type { ConnectionStatus } from '../sources/http/httpConnector';
 import type { FlowRepository } from '../domain/flow/flow';
 import type { TradeRepository } from '../domain/trades/repository';
+import type { TradeSync } from '../domain/trades/writeback';
+import type { AccountRepository } from '../domain/accounts/accounts';
 import { FlowZonePage } from '../features/psychology/FlowZonePage';
 import { TagsPerformance } from '../features/performance/TagsPerformance';
 import { EdgePage } from '../features/performance/EdgePage';
 import { StrategyPage } from '../features/strategy/StrategyPage';
-import { AppShell, type View } from './AppShell';
+import { SettingsPage } from '../features/settings/SettingsPage';
+import { AccountsPage } from '../features/accounts/AccountsPage';
+import { RuleStatus } from '../features/accounts/RuleStatus';
+import { MomentDialog } from '../features/moments/MomentDialog';
+import type { LocalStorageRows } from '../domain/centre/playbook';
+import { momentDay, type Moment } from '../domain/moments/moments';
+import type { StandardTrade, TradeFieldValue } from '../domain/trades/types';
+import { saveMoment } from '../features/moments/saveMoment';
+import type { UpdateTradeRequest } from '../domain/trades/writeback';
+import { AppShell, type SyncStatus, type View } from './AppShell';
 import { ModeBanner } from './ModeBanner';
+import { TestSiteBanner } from './TestSiteBanner';
 
 interface Route {
   view: View;
@@ -32,7 +46,7 @@ interface Route {
   setup?: string;
 }
 
-const VIEWS: View[] = ['overview', 'journal', 'performance', 'strategy', 'review', 'psychology', 'missed', 'imports'];
+const VIEWS: View[] = ['overview', 'journal', 'performance', 'strategy', 'review', 'psychology', 'missed', 'imports', 'accounts', 'settings'];
 
 function safeDecode(s: string): string {
   try {
@@ -43,42 +57,60 @@ function safeDecode(s: string): string {
 }
 
 function routeFromHash(fallback: View): Route {
-  const [head, sub, extra] = location.hash.replace(/^#\/?/, '').split('/');
-  const view = (head === 'analysis' ? 'performance' : VIEWS.find((v) => v === head)) ?? fallback;
+  const [head, sub, extra] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
+  // Old links: Performance › Setup is now Analyse › Setups; Timeframe is a grouping on the Overview.
+  const view = (head === 'analysis' ? 'performance' : head === 'performance' && sub === 'setup' ? 'strategy' : VIEWS.find((v) => v === head)) ?? fallback;
   return {
     view,
-    sub: sub === 'setup' || sub === 'timeframe' || sub === 'tags' || sub === 'edge' ? sub : 'overview',
+    sub: sub === 'tags' || sub === 'edge' ? sub : 'overview',
     psych: sub === 'flow' ? 'flow' : 'overview',
-    period: sub === 'day' || sub === 'week' || sub === 'quarter' ? sub : 'month',
+    period: sub === 'month' || sub === 'week' || sub === 'quarter' ? sub : 'day',
     date: sub === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(extra ?? '') ? extra : undefined,
-    setup: view === 'strategy' && sub ? safeDecode(sub) : undefined,
+    setup: head === 'strategy' && sub ? safeDecode(sub) : undefined,
   };
 }
 
-const SUB_LABEL: Record<string, string> = { setup: 'Setup', timeframe: 'Timeframe', tags: 'Tags', edge: 'Edge', flow: 'Flow Zone', day: 'Daily', week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
+const SUB_LABEL: Record<string, string> = { tags: 'Tags', edge: 'Edge over time', flow: 'Flow', day: 'Daily', week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
 
-const goals = new LocalStorageGoalRepository();
+
+/** Fired after a background sync brought in fresh data from Notion. */
+export const NOTION_SYNCED = 'tradelens:notion-synced';
+
+/** True while the user is typing or has a dialog open, so the page shouldn't be swapped under them. */
+const busy = () => document.querySelector('dialog[open]') !== null || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName ?? '');
 
 export function App({
   services,
+  accounts,
   trades,
+  tradeSync,
   flow,
   daily,
   plans,
+  moments,
   status,
   demo,
   hasTrades,
+  onSync,
+  sendEdit,
 }: {
   services: ImportServices;
+  accounts: AccountRepository;
   trades: TradeRepository;
+  tradeSync: TradeSync;
   flow: FlowRepository;
   daily: DailyRepository;
   plans: PlanRepository;
+  moments: LocalStorageRows<Moment>;
   status: ConnectionStatus;
   demo: boolean;
   hasTrades: boolean;
+  /** Pull fresh data from Notion; `force` skips the "synced recently" check. */
+  onSync?: (force: boolean) => Promise<AutoSyncResult>;
+  /** Write a page to a Notion database (absent in demo mode). */
+  sendEdit?: (req: UpdateTradeRequest) => Promise<unknown>;
 }) {
-  const fallback: View = hasTrades ? 'overview' : 'imports';
+  const fallback: View = hasTrades ? 'overview' : 'settings';
   const [route, setRoute] = useState<Route>(() => routeFromHash(fallback));
 
   useEffect(() => {
@@ -90,6 +122,90 @@ export function App({
     return () => window.removeEventListener('hashchange', onHash);
   }, [fallback]);
 
+  // Re-mount the page after a background sync so it re-reads the fresh data.
+  const [dataVersion, setDataVersion] = useState(0);
+  const [freshData, setFreshData] = useState(false);
+  useEffect(() => {
+    const onSynced = () => (busy() ? setFreshData(true) : setDataVersion((v) => v + 1));
+    window.addEventListener(NOTION_SYNCED, onSynced);
+    return () => window.removeEventListener(NOTION_SYNCED, onSynced);
+  }, []);
+  const [sync, setSync] = useState<{ state: SyncStatus['state']; message?: string; lastSync?: string }>(() => ({ state: 'idle', lastSync: loadCentre().lastSync }));
+  const [unsent, setUnsent] = useState(() => tradeSync.pending().length);
+  useEffect(() => tradeSync.subscribe(() => setUnsent(tradeSync.pending().length)), [tradeSync]);
+  const runSync = useCallback(
+    async (force: boolean) => {
+      if (!onSync) return;
+      setSync((s) => ({ ...s, state: 'syncing' }));
+      try {
+        const r = await onSync(force);
+        if (r === 'synced') window.dispatchEvent(new Event(NOTION_SYNCED));
+        setSync({ state: 'idle', lastSync: loadCentre().lastSync, message: r === 'nothing_found' ? 'no Trading Centre databases found' : undefined });
+      } catch (e) {
+        setSync((s) => ({ ...s, state: 'error', message: plainError(e, "Couldn't reach Notion.") }));
+      }
+    },
+    [onSync],
+  );
+  // Keep Tradelens in step with Notion without a manual sync.
+  useEffect(() => void runSync(false), [runSync]);
+  const showFresh = () => {
+    setFreshData(false);
+    setDataVersion((v) => v + 1);
+  };
+
+  // Log trade from anywhere: into the Notion journal with the latest trade first.
+  const [journals, setJournals] = useState<{ id: string; name: string }[] | null>(null);
+  const [logPrefill, setLogPrefill] = useState<Record<string, TradeFieldValue> | undefined>();
+  const openLog = async (prefill?: Record<string, TradeFieldValue>) => {
+    setLogPrefill(prefill);
+    const all = await trades.list();
+    if (!all.some((t) => t.source.kind === 'notion')) return void (location.hash = '#/settings');
+    setJournals([...new Map([...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date)).filter((t) => t.source.kind === 'notion').map((t) => [t.source.datasetId, { id: t.source.datasetId, name: t.source.datasetName }])).values()]);
+  };
+
+  // One Moment pop-out for the whole app; a new one keeps its draft until it's saved.
+  const [moment, setMoment] = useState<{ open: boolean; current: Moment | null; day?: string }>({ open: false, current: null });
+  const [newMoments, setNewMoments] = useState(0);
+  const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[] }>({ pairs: [], setups: [], trades: [] });
+  const momentServices = { repo: moments, sync: tradeSync, live: !demo };
+  // "Took it": the Moment waiting for its trade to be logged, so the two get linked.
+  const [linkMoment, setLinkMoment] = useState<Moment | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const linkTrade = async (trade: StandardTrade) => {
+    if (!linkMoment) return;
+    const { id: _id, source: _s, ...draft } = linkMoment;
+    try {
+      await saveMoment({ ...draft, tradeId: trade.source.recordId }, linkMoment, momentServices);
+    } catch (e) {
+      setLinkError(plainError(e, "The trade was logged, but couldn't be linked to its Moment. Open the Moment to link it."));
+    }
+    setLinkMoment(null);
+  };
+  /** `day`: log a new Moment on a past day (from the daily review). */
+  const openMoment = (current: Moment | null, day?: string) => {
+    void trades.list().then((all) => {
+      const recent = [...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date));
+      setSuggest({ pairs: [...new Set(recent.map((t) => t.currency_pair))], setups: [...new Set(recent.map((t) => t.setup))], trades: recent });
+    });
+    setMoment({ open: true, current, day });
+  };
+
+  // M opens a new Moment, unless you're typing or another window is open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.key.toLowerCase() !== 'm' || e.metaKey || e.ctrlKey || e.altKey || el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      openMoment(null);
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  });
+
+  const analyseMissed = useAnalyseMissed();
+  const analysed = useMemo(() => (analyseMissed ? missedView(trades) : trades), [analyseMissed, trades]);
+
   const { view, sub, period, psych, date, setup } = route;
   const crumb =
     view === 'performance' && sub !== 'overview' ? SUB_LABEL[sub] : view === 'review' ? SUB_LABEL[period] : view === 'psychology' && psych === 'flow' ? SUB_LABEL.flow : undefined;
@@ -97,27 +213,93 @@ export function App({
     <AppShell
       view={view}
       sub={crumb}
+      action={
+        <>
+          <RuleStatus key={dataVersion} trades={trades} accounts={accounts} />
+          <button className="btn btn--ghost btn--sm" onClick={() => openMoment(null)} title="New Moment (M)" aria-keyshortcuts="M">
+            + Moment
+          </button>
+          {!demo && hasTrades && (
+            <button className="btn btn--primary btn--sm" onClick={() => void openLog()}>
+              Log trade
+            </button>
+          )}
+        </>
+      }
       connection={{
         live: !demo,
         title: demo ? 'Notion · Demo workspace' : `Notion · ${status.workspace ?? 'Connected'}`,
         subtitle: demo ? 'Demo data' : 'Live',
+        sync: onSync
+          ? {
+              ...sync,
+              message: sync.state === 'idle' && unsent ? `${unsent} edit${unsent === 1 ? '' : 's'} waiting to reach Notion` : sync.message,
+              onSync: () => void runSync(true),
+            }
+          : undefined,
       }}
     >
-      {view === 'imports' && demo && <ModeBanner status={status} />}
-      {view === 'overview' && <OverviewPage trades={trades} goals={goals} plans={plans} />}
-      {view === 'journal' && <JournalPage trades={trades} />}
-      {view === 'performance' && sub === 'overview' && <PerformanceOverview trades={trades} />}
-      {view === 'performance' && (sub === 'setup' || sub === 'timeframe') && <DimensionPerformance key={sub} trades={trades} sub={sub} />}
-      {view === 'performance' && sub === 'tags' && <TagsPerformance trades={trades} />}
-      {view === 'performance' && sub === 'edge' && <EdgePage trades={trades} />}
-      {view === 'strategy' && <StrategyPage trades={trades} setup={setup} plans={plans} />}
-      {view === 'review' && (
-        <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion' }} />
+      <TestSiteBanner />
+      <MomentDialog
+        key={moment.current?.id ?? `new-${newMoments}-${moment.day ?? ''}`}
+        open={moment.open}
+        moment={moment.current}
+        day={moment.day}
+        onClose={() => setMoment((m) => ({ ...m, open: false }))}
+        onSaved={(m) => {
+          if (!moment.current) setNewMoments((n) => n + 1);
+          setMoment((s) => (s.current ? { ...s, current: m } : { open: false, current: null }));
+          setDataVersion((v) => v + 1);
+        }}
+        onTookIt={(m) => {
+          setMoment({ open: false, current: null });
+          setLinkMoment(m);
+          void openLog({ currency_pair: m.pair, setup: m.setup, trade_date: momentDay(m) });
+        }}
+        services={momentServices}
+        trades={suggest.trades}
+        pairs={suggest.pairs}
+        setups={suggest.setups}
+      />
+      {!demo && <QuickLogDialog prefill={logPrefill} open={!!journals?.length} onClose={() => {
+            setJournals(null);
+            setLinkMoment(null);
+          }}
+          onLogged={(t) => void linkTrade(t).then(() => setDataVersion((v) => v + 1))} sync={tradeSync} connector={services.connector} datasets={journals ?? []} />}
+      {linkError && (
+        <p className="mode-banner" role="alert">
+          {linkError}{' '}
+          <button className="btn btn--ghost btn--sm" onClick={() => setLinkError(null)}>
+            OK
+          </button>
+        </p>
       )}
-      {view === 'psychology' && psych === 'overview' && <PsychologyPage trades={trades} flow={flow} />}
-      {view === 'psychology' && psych === 'flow' && <FlowZonePage trades={trades} flow={flow} />}
-      {view === 'missed' && <MissedTradesPage trades={trades} />}
-      {view === 'imports' && <ImportWizard services={services} />}
+      {freshData && (
+        <p className="mode-banner" role="status">
+          New data from Notion.{' '}
+          <button className="btn btn--ghost btn--sm" onClick={showFresh}>
+            Show it
+          </button>
+        </p>
+      )}
+      <Fragment key={dataVersion}>
+        {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
+        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} />}
+        {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
+        {view === 'performance' && sub === 'overview' && <PerformanceOverview key={String(analyseMissed)} trades={analysed} />}
+        {view === 'performance' && sub === 'tags' && <TagsPerformance key={String(analyseMissed)} trades={analysed} />}
+        {view === 'performance' && sub === 'edge' && <EdgePage key={String(analyseMissed)} trades={analysed} />}
+        {view === 'strategy' && <StrategyPage key={String(analyseMissed)} trades={analysed} setup={setup} plans={plans} />}
+        {view === 'review' && (
+          <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: momentServices, open: openMoment }} />
+        )}
+        {view === 'psychology' && psych === 'overview' && <PsychologyPage key={String(analyseMissed)} trades={analysed} flow={flow} moments={moments} />}
+        {view === 'psychology' && psych === 'flow' && <FlowZonePage key={String(analyseMissed)} trades={analysed} flow={flow} />}
+        {view === 'missed' && <MissedTradesPage trades={trades} />}
+        {view === 'imports' && <ImportWizard services={services} />}
+        {view === 'settings' && <SettingsPage services={services} trades={trades} live={!demo} />}
+        {view === 'accounts' && <AccountsPage trades={trades} accounts={accounts} services={services} send={sendEdit ?? null} onSaved={() => void runSync(true)} />}
+      </Fragment>
     </AppShell>
   );
 }

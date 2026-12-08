@@ -5,7 +5,7 @@ import { badTagsOf, behaviourTone, goodTagsOf, tagGroups } from '../tags/tags';
 import { dailyFlow, type FlowEntry } from '../flow/flow';
 import { summarise, type TradeSummary } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
-import type { DailyReview } from './daily';
+import type { DailyReview, PlanItem } from './daily';
 
 /** Review Centre analytics: daily rows, sub-period panels, discipline, repeatable tags and gaps. */
 
@@ -113,6 +113,8 @@ export interface Panel {
   avgFlow: number | null;
   topWin: string | null;
   topMistake: string | null;
+  /** Month by month only: weekly objectives assessed in the month (open ones aren't counted). */
+  objectives?: { kept: number; total: number };
 }
 
 function top(items: string[]): string | null {
@@ -144,6 +146,30 @@ export function subPanels(
   } else {
     for (let i = 0; i < 3; i++) ranges.push(periodRange('month', shiftPeriod('month', range.start, i)));
   }
+  return panelsFor(ranges, trades, reviews, flow, today);
+}
+
+/** The last `n` months up to the given month, oldest first, skipping empty months before the first one with data. */
+export function monthByMonth(
+  range: PeriodRange,
+  trades: StandardTrade[],
+  reviews: DailyReview[],
+  flow: FlowEntry[] = [],
+  plans: { key: string; item: PlanItem }[] = [],
+  today = iso(new Date()),
+  n = 6,
+): Panel[] {
+  const ranges = Array.from({ length: n }, (_, i) => periodRange('month', shiftPeriod('month', range.start, i - n + 1)));
+  const panels = panelsFor(ranges, trades, reviews, flow, today).map((p): Panel => {
+    // A week's objectives belong to the month its Monday falls in.
+    const items = plans.filter((e) => e.key.startsWith('week:') && inRange(e.key.slice(5), p.range) && e.item.status !== 'open');
+    return { ...p, objectives: { kept: items.filter((e) => e.item.status === 'kept').length, total: items.length } };
+  });
+  const first = panels.findIndex((p) => p.perf.count || p.avgPerformance !== null || p.objectives!.total);
+  return first < 0 ? panels.slice(-1) : panels.slice(first);
+}
+
+function panelsFor(ranges: PeriodRange[], trades: StandardTrade[], reviews: DailyReview[], flow: FlowEntry[], today: string): Panel[] {
   return ranges.map((r) => {
     const rows = dayRows(r, trades, reviews, flow);
     const d = discipline(rows, today);

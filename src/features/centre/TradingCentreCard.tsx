@@ -1,3 +1,4 @@
+import { plainError } from '../../domain/plainError';
 import { useState } from 'react';
 import { ROLE_LABEL, type Detection } from '../../domain/centre/detect';
 import { loadCentre, setExcluded } from '../../domain/centre/settings';
@@ -5,8 +6,8 @@ import { detectCentre, syncCentre, type SyncOutcome } from '../../domain/centre/
 import type { ImportServices } from '../import-wizard/useImportWizard';
 import { Icon, relativeTime, Spinner } from '../../ui/primitives';
 
-const ROLE_ICON: Record<string, string> = { trades: '📒', daily: '🗓️', flow: '🧘', plans: '🎯', playbook: '📘', reviews: '🧭' };
-const ORDER = ['trades', 'daily', 'flow', 'plans', 'playbook', 'reviews'];
+const ROLE_ICON: Record<string, string> = { trades: '📒', daily: '🗓️', flow: '🧘', plans: '🎯', playbook: '📘', accounts: '🏦', reviews: '🧭' };
+const ORDER = ['trades', 'accounts', 'daily', 'flow', 'plans', 'playbook', 'reviews'];
 
 function outcomeText(o: SyncOutcome | 'syncing' | undefined, d: Detection) {
   if (o === 'syncing') return <><Spinner /> Syncing…</>;
@@ -48,7 +49,7 @@ export function TradingCentreCard({ services, onOpenWizard }: { services: Import
     try {
       setDetections(await detectCentre(services.connector, services.targets));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not read your databases.');
+      setError(plainError(e, 'Could not read your databases.'));
     } finally {
       setBusy(null);
     }

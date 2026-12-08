@@ -1,8 +1,10 @@
+import { ACCOUNT_FIELDS, type AccountProfile, type AccountRepository } from '../accounts/accounts';
 import { FLOW_FIELDS, type FlowEntry, type FlowRepository } from '../flow/flow';
 import type { FieldDefinition } from '../fields/types';
 import { DAILY_FIELDS, PLAN_FIELDS, periodOfKind, planKey, type DailyRepository, type DailyReview, type PlanItem, type PlanRepository, type PlanStatus } from '../review/daily';
 import { periodRange } from '../analytics/review';
-import { PLAYBOOK_FIELDS, type PlaybookEntry, type PlaybookRepository } from '../centre/playbook';
+import { PLAYBOOK_FIELDS, type LocalStorageRows, type PlaybookEntry, type PlaybookRepository } from '../centre/playbook';
+import { MOMENT_FIELDS, momentType, type Moment } from '../moments/moments';
 import { TRADE_FIELDS } from '../fields/registry';
 import { isExcluded, setExcluded } from '../centre/settings';
 import type { MappingConfig } from '../mapping/types';
@@ -15,7 +17,7 @@ import { buildImportBatch, canInclude, defaultDecision, type RecordDecision, typ
  * What an import produces. The same mapping/validation pipeline feeds every
  * target; only the field registry, preview and final write differ.
  */
-export type ImportTargetKey = 'trades' | 'flow' | 'daily' | 'plans' | 'playbook';
+export type ImportTargetKey = 'trades' | 'flow' | 'daily' | 'plans' | 'playbook' | 'accounts' | 'moments';
 
 export interface PreviewColumn {
   key: string;
@@ -168,7 +170,7 @@ export function createDailyTarget(repo: DailyRepository): ImportTarget {
       { key: 'performance_score', label: 'Performance', format: 'number' },
       { key: 'flow_score', label: 'Flow', format: 'number' },
     ],
-    destination: { label: 'Open Review Centre', href: '#/review/day' },
+    destination: { label: 'Open Review', href: '#/review/day' },
     async commit(report, decisions, dataset) {
       const entries: DailyReview[] = [];
       const skipped: SkippedRecord[] = [];
@@ -229,7 +231,7 @@ export function createPlanTarget(repo: PlanRepository): ImportTarget {
       { key: 'period_start', label: 'Period', format: 'date' },
       { key: 'status', label: 'Status', format: 'text' },
     ],
-    destination: { label: 'Open Review Centre', href: '#/review/week' },
+    destination: { label: 'Open Review', href: '#/review/week' },
     commit: (report, decisions) =>
       commitRows(
         report,
@@ -237,8 +239,10 @@ export function createPlanTarget(repo: PlanRepository): ImportTarget {
         (r) => {
           const v = r.values;
           const period = periodOfKind(typeof v.kind === 'string' ? v.kind : null);
-          const status = (['open', 'kept', 'missed'].includes(v.status as string) ? v.status : 'open') as PlanStatus;
+          const status = (['open', 'kept', 'missed', 'carried'].includes(v.status as string) ? v.status : 'open') as PlanStatus;
           const item: PlanItem = { id: `n_${r.record.id}`, text: String(v.text), status, notion: { pageId: r.record.id, url: r.record.url } };
+          for (const k of ['notes', 'area', 'evidence'] as const) if (typeof v[k] === 'string' && v[k]) item[k] = v[k] as string;
+          if (v.improved === 'yes' || v.improved === 'partly' || v.improved === 'no') item.improved = v.improved;
           if (typeof v.source === 'string' && v.source.includes('=')) {
             item.source = v.source.trim();
             item.goal = v.goal === 'better_r' ? 'better_r' : 'fewer';
@@ -279,6 +283,89 @@ export function createPlaybookTarget(repo: PlaybookRepository): ImportTarget {
             sessions: strings(v.sessions),
             entryRules: textOrNull(v.entry_rules),
             invalidation: textOrNull(v.invalidation),
+            source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
+          };
+        },
+        (rows) => repo.replaceDataset(dataset.id, rows),
+      ),
+  };
+}
+
+export function createAccountTarget(repo: AccountRepository): ImportTarget {
+  return {
+    key: 'accounts',
+    label: 'Accounts',
+    description: 'Your trading accounts with their size, profit target and loss limits — powers the account progress bars.',
+    noun: 'accounts',
+    fields: ACCOUNT_FIELDS,
+    preview: [
+      { key: 'account_name', label: 'Account', format: 'text' },
+      { key: 'account_type', label: 'Type', format: 'text' },
+      { key: 'account_status', label: 'Status', format: 'text' },
+    ],
+    destination: { label: 'See account progress', href: '#/overview' },
+    commit: (report, decisions, dataset) =>
+      commitRows(
+        report,
+        decisions,
+        (r): AccountProfile => {
+          const v = r.values;
+          return {
+            id: `${dataset.kind}:${dataset.id}:${r.record.id}`,
+            name: String(v.account_name),
+            type: textOrNull(v.account_type),
+            startingBalance: numOrNull(v.starting_balance),
+            profitTarget: numOrNull(v.profit_target),
+            maxDrawdown: numOrNull(v.max_drawdown),
+            dailyLossLimit: numOrNull(v.daily_loss_limit),
+            maxTradesPerDay: numOrNull(v.max_trades_per_day),
+            maxRiskPerTrade: numOrNull(v.max_risk_per_trade),
+            allowedSessions: Array.isArray(v.allowed_sessions) ? v.allowed_sessions.map(String) : [],
+            drawdownType: textOrNull(v.drawdown_type),
+            status: textOrNull(v.account_status),
+            startDate: textOrNull(v.start_date),
+            source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
+          };
+        },
+        (rows) => repo.replaceDataset(dataset.id, rows),
+      ),
+  };
+}
+
+export function createMomentTarget(repo: LocalStorageRows<Moment>): ImportTarget {
+  return {
+    key: 'moments',
+    label: 'Daily log',
+    description: 'Moments logged during the session: setups taken, avoided or watched, and thoughts.',
+    noun: 'moments',
+    fields: MOMENT_FIELDS,
+    preview: [
+      { key: 'logged_at', label: 'Logged', format: 'text' },
+      { key: 'moment_type', label: 'Type', format: 'text' },
+      { key: 'currency_pair', label: 'Pair', format: 'text' },
+    ],
+    destination: { label: 'See today', href: '#/overview' },
+    commit: (report, decisions, dataset) =>
+      commitRows(
+        report,
+        decisions,
+        (r): Moment => {
+          const v = r.values;
+          return {
+            id: `${dataset.kind}:${dataset.id}:${r.record.id}`,
+            loggedAt: String(v.logged_at),
+            type: momentType(v.moment_type),
+            title: textOrNull(v.title),
+            pair: textOrNull(v.currency_pair),
+            setup: textOrNull(v.setup),
+            emotions: strings(v.emotions),
+            thoughts: textOrNull(v.thoughts),
+            actingOnIt: textOrNull(v.acting_on_it),
+            profitableResponse: textOrNull(v.profitable_response),
+            outcome: textOrNull(v.outcome),
+            outcomeR: numOrNull(v.outcome_r),
+            updates: textOrNull(v.updates),
+            tradeId: textOrNull(v.trade),
             source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
           };
         },

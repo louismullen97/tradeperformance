@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { detectRoles } from '../centre/detect';
 import { PLAYBOOK_FIELDS } from '../centre/playbook';
+import { ACCOUNT_FIELDS } from '../accounts/accounts';
 import { TRADE_FIELDS } from '../fields/registry';
 import { FLOW_FIELDS } from '../flow/flow';
+import { MOMENT_FIELDS } from '../moments/moments';
 import { DAILY_FIELDS, PLAN_FIELDS } from '../review/daily';
 import type { SourceProperty } from '../source/types';
 import { schemaFingerprint } from '../source/types';
@@ -13,7 +15,7 @@ const db = (name: string, props: [string, T][]) => {
   return { dataset: { id: name, kind: 'notion' as const, name, recordCount: 0 }, schema: { datasetId: name, properties, fingerprint: schemaFingerprint(properties) } };
 };
 
-const FIELDS = { trades: TRADE_FIELDS, daily: DAILY_FIELDS, flow: FLOW_FIELDS, plans: PLAN_FIELDS, playbook: PLAYBOOK_FIELDS };
+const FIELDS = { trades: TRADE_FIELDS, daily: DAILY_FIELDS, flow: FLOW_FIELDS, plans: PLAN_FIELDS, playbook: PLAYBOOK_FIELDS, accounts: ACCOUNT_FIELDS, moments: MOMENT_FIELDS };
 
 describe('Trading Centre detection', () => {
   const inputs = [
@@ -23,6 +25,8 @@ describe('Trading Centre detection', () => {
     db('Plans', [['Name', 'title'], ['Type', 'select'], ['Period', 'date'], ['Status', 'select'], ['Notes', 'text']]),
     db('Playbook', [['Setup', 'title'], ['Strategy', 'select'], ['Status', 'select'], ['Timeframes', 'multi_select'], ['Sessions', 'multi_select'], ['Entry rules', 'text'], ['Invalidation', 'text'], ['Screenshots', 'files']]),
     db('Reviews', [['Name', 'title'], ['Period', 'select'], ['Date', 'date'], ['Net R', 'number'], ['Win rate', 'number'], ['Trades', 'number'], ['P/L %', 'number']]),
+    db('Accounts', [['Account', 'title'], ['Type', 'select'], ['Starting balance', 'number'], ['Profit target', 'number'], ['Max drawdown', 'number'], ['Daily loss limit', 'number'], ['Drawdown type', 'select'], ['Status', 'select'], ['Start date', 'date']]),
+    db('Daily Log', [['Name', 'title'], ['Logged', 'date'], ['Type', 'select'], ['Pair', 'select'], ['Setup', 'select'], ['Emotions', 'multi_select'], ['Thoughts & Feelings', 'text'], ['Outcome', 'select'], ['Outcome R', 'number']]),
     db('Missed Trades', [['Name', 'title'], ['Date', 'date'], ['Pairs', 'select'], ['Direction', 'select'], ['PNL(potential)', 'number'], ['Session', 'select'], ['Positive tags', 'multi_select'], ['Rating(1-5)', 'number']]),
   ];
   const result = detectRoles(inputs, FIELDS);
@@ -34,6 +38,8 @@ describe('Trading Centre detection', () => {
       Plans: 'plans',
       Playbook: 'playbook',
       Reviews: 'reviews',
+      Accounts: 'accounts',
+      'Daily Log': 'moments',
       'Missed Trades': null,
     });
   });
@@ -104,5 +110,53 @@ describe('Plans', () => {
       Period: { date: { start: '2026-11-01', end: '2026-11-30' } },
       Status: { select: { name: 'Missed' } },
     });
+  });
+});
+
+import { carryForward } from '../review/daily';
+
+describe('Weekly objectives', () => {
+  it('carries an objective into next week once, keeping its description and area', () => {
+    const items = [{ id: 'a', text: 'Hold to target', status: 'open' as const, notes: 'No early exits', area: 'Early exit', evidence: 'Cut 2 of 5', notion: { pageId: 'x' } }];
+    const r = carryForward(items, [], 'a');
+    expect(r.items[0].status).toBe('carried');
+    expect(r.next).toEqual([{ id: expect.any(String), text: 'Hold to target', status: 'open', notes: 'No early exits', area: 'Early exit' }]);
+    expect(carryForward(r.items, r.next, 'a').next).toHaveLength(1);
+  });
+  it('writes the objective fields and Carried forward status to Notion', () => {
+    const ds = { object: 'data_source', id: 'p', title: [], last_edited_time: '', properties: {
+      Name: { id: 't', name: 'Name', type: 'title', title: {} }, Status: { id: 's', name: 'Status', type: 'select', select: { options: [] } },
+      Notes: { id: 'n', name: 'Notes', type: 'rich_text', rich_text: {} }, Evidence: { id: 'e', name: 'Evidence', type: 'rich_text', rich_text: {} },
+      Improved: { id: 'i', name: 'Improved', type: 'select', select: { options: [] } },
+    } } as unknown as NotionDataSource;
+    const out = planProperties(ds, { dataSourceId: 'p', item: { id: 'x', text: 'Hold', status: 'carried', notes: 'No early exits', evidence: 'Cut 2 of 5', improved: 'partly' }, period: 'week', start: '2026-12-07', end: '2026-12-13' });
+    expect(out.Status).toEqual({ select: { name: 'Carried forward' } });
+    expect(out.Notes).toEqual({ rich_text: [{ type: 'text', text: { content: 'No early exits' } }] });
+    expect(out.Evidence).toEqual({ rich_text: [{ type: 'text', text: { content: 'Cut 2 of 5' } }] });
+    expect(out.Improved).toEqual({ select: { name: 'Partly' } });
+  });
+});
+
+import { monthByMonth } from '../review/centre';
+import { periodRange as monthRange } from '../analytics/review';
+
+describe('Month by month', () => {
+  const t = (id: string, date: string, r: number): StandardTrade => ({
+    id, trade_date: date, currency_pair: 'EURUSD', setup: 'A', risk_percentage: 0.5, result_r: r, profit_loss_percentage: r * 0.5, optional: {},
+    source: { kind: 'notion', datasetId: 'd', datasetName: 'J', recordId: id, mappingConfigId: 'm', batchId: 'b', importedAt: '', originalValues: {} },
+  });
+  it('lists months from the first with data, with stats and assessed weekly objectives', () => {
+    const trades = [t('a', '2026-10-06', 2), t('b', '2026-10-07', -1), t('c', '2026-12-02', 1)];
+    const plans = [
+      { key: 'week:2026-10-05', item: { id: '1', text: 'x', status: 'kept' as const } },
+      { key: 'week:2026-10-05', item: { id: '2', text: 'y', status: 'carried' as const } },
+      { key: 'week:2026-10-12', item: { id: '3', text: 'z', status: 'open' as const } },
+      { key: 'month:2026-10-01', item: { id: '4', text: 'focus', status: 'kept' as const } },
+    ];
+    const out = monthByMonth(monthRange('month', '2026-12-08'), trades, [], [], plans, '2026-12-08');
+    expect(out.map((p) => p.range.start)).toEqual(['2026-10-01', '2026-11-01', '2026-12-01']);
+    expect(out[0].perf.netR).toBe(1);
+    expect(out[0].objectives).toEqual({ kept: 1, total: 2 });
+    expect(out[1].perf.count).toBe(0);
   });
 });

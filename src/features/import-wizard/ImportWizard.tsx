@@ -7,8 +7,6 @@ import { MapPropertiesStep } from './steps/MapPropertiesStep';
 import { SelectDatabaseStep } from './steps/SelectDatabaseStep';
 import { ValidateStep } from './steps/ValidateStep';
 import { useImportWizard, type ImportServices } from './useImportWizard';
-import { TradingCentreCard } from '../centre/TradingCentreCard';
-import { NotionEmbedsCard } from '../centre/NotionEmbedsCard';
 
 export function ImportWizard({ services }: { services: ImportServices }) {
   const wizard = useImportWizard(services);
@@ -21,8 +19,8 @@ export function ImportWizard({ services }: { services: ImportServices }) {
   return (
     <div className="wizard" ref={top}>
       <PageHeader
-        title={`Import from ${services.connector.label}`}
-        description="Connect a trade database, match its properties to Tradelens fields and review the data before importing."
+        title="Import a database"
+        description={<>For a database the Trading Centre didn't find: pick it, match its properties to Tradelens fields and review the data before importing. <a href="#/settings">Back to Settings</a></>}
         actions={<Stepper step={wizard.step} />}
       />
 
@@ -30,13 +28,6 @@ export function ImportWizard({ services }: { services: ImportServices }) {
         <div className="callout callout--negative">
           <Icon name="alert" /> {wizard.error}
         </div>
-      )}
-
-      {wizard.step === 'select' && (
-        <>
-          <TradingCentreCard services={services} onOpenWizard={() => document.querySelector('.target-picker')?.scrollIntoView({ behavior: 'smooth' })} />
-          {services.connector.kind === 'notion' && !new URLSearchParams(location.search).has('demo') && <NotionEmbedsCard />}
-        </>
       )}
 
       <div className="wizard__body">

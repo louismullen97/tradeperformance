@@ -74,6 +74,8 @@ export interface TradeTags {
   behaviour: string[];
   technical: string[];
   psychology: string[];
+  technicalReview: string[];
+  psychologyReview: string[];
   other: string[];
   /** Custom multi-select columns, keyed by column name. */
   custom: Record<string, string[]>;
@@ -120,6 +122,8 @@ export function tagsOf(t: StandardTrade): TradeTags {
     behaviour: uniq(behaviour),
     technical: uniq(technical),
     psychology: uniq(list(t, 'psychology_tags')),
+    technicalReview: uniq(list(t, 'technical_review_tags')),
+    psychologyReview: uniq(list(t, 'psychology_review_tags')),
     other: uniq(list(t, 'tags')),
     custom,
     legacyGood,
@@ -157,6 +161,8 @@ const FIXED: TagGroup[] = [
   { key: 'behaviour', label: 'Behaviour', kind: 'behaviour', values: (t) => tagsOf(t).behaviour },
   { key: 'technical', label: 'Technical', kind: 'technical', values: (t) => tagsOf(t).technical },
   { key: 'psychology', label: 'Psychology', kind: 'psychology', values: (t) => tagsOf(t).psychology },
+  { key: 'technical_review', label: 'Technical review', kind: 'technical', values: (t) => tagsOf(t).technicalReview },
+  { key: 'psychology_review', label: 'Psychology review', kind: 'psychology', values: (t) => tagsOf(t).psychologyReview },
   { key: 'other_tags', label: 'Other tags', kind: 'other', values: (t) => tagsOf(t).other },
 ];
 

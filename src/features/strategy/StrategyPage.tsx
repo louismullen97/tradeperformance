@@ -21,7 +21,8 @@ import type { TradeRepository } from '../../domain/trades/repository';
 import type { TradeStatus } from '../../domain/trades/status';
 import type { TradeSummary } from '../../domain/trades/summary';
 import type { StandardTrade } from '../../domain/trades/types';
-import { PageHeader } from '../../ui/PageHeader';
+import { journalLink } from '../../domain/journal/journalQuery';
+import { PerformanceTabs } from '../performance/PerformanceTabs';
 import { fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 
 const STATUS_HINT: Record<TradeStatus, string> = {
@@ -77,6 +78,7 @@ export function StrategyPage({ trades: repo, setup: routeSetup, plans }: { trade
   const [statuses, setStatuses] = useState<TradeStatus[]>(STATUSES);
   const [year, setYear] = useState<string | null>(null);
   const [group, setGroup] = useState<string>('all');
+  const [showLow, setShowLow] = useState(false);
   const [trendBy, setTrendBy] = useState<'quarter' | 'year'>('quarter');
   const [, setPlanVersion] = useState(0);
   useEffect(() => void repo.list().then(setAll), [repo]);
@@ -94,12 +96,21 @@ export function StrategyPage({ trades: repo, setup: routeSetup, plans }: { trade
   if (!all) return null;
 
   const header = (
-    <PageHeader
-      title="Strategy"
-      description="Everything you've recorded for each setup — live, missed and backtested — pooled across years, so you can see which conditions and habits actually move the result."
-      tabs={setups.map((s) => ({ key: s.key, label: s.label, href: `#/strategy/${encodeURIComponent(s.key)}`, badge: String(s.total) }))}
-      activeTab={active?.key}
-    />
+    <>
+      <PerformanceTabs
+        active="setups"
+        description="Everything you've recorded for each setup — live, missed and backtested — pooled across years, so you can see which conditions and habits actually move the result."
+      />
+      {setups.length > 0 && (
+        <nav className="pills" aria-label="Setups">
+          {setups.map((s) => (
+            <a key={s.key} href={`#/strategy/${encodeURIComponent(s.key)}`} className={`pill ${s.key === active?.key ? 'is-active' : ''}`} aria-current={s.key === active?.key ? 'page' : undefined}>
+              {s.label} <span className="subnav__badge">{s.total}</span>
+            </a>
+          ))}
+        </nav>
+      )}
+    </>
   );
 
   if (!active) {
@@ -119,7 +130,9 @@ export function StrategyPage({ trades: repo, setup: routeSetup, plans }: { trade
     setStatuses((cur) => (cur.includes(s) ? (cur.length > 1 ? cur.filter((x) => x !== s) : cur) : STATUSES.filter((x) => x === s || cur.includes(x))));
 
   const groups = [...new Map(impacts.map((i) => [i.groupKey, i.group])).entries()];
-  const shown = impacts.filter((i) => group === 'all' || i.groupKey === group);
+  const inGroup = impacts.filter((i) => group === 'all' || i.groupKey === group);
+  const lowCount = inGroup.filter((i) => i.lowSample).length;
+  const shown = showLow ? inGroup : inGroup.filter((i) => !i.lowSample);
   const focusEntries = activeFocusAreas(plans.entries());
   const focusedSources = new Set(plans.entries().filter((e) => e.item.source).map((e) => e.item.source!));
   const sourceOf = (s: Suggestion) => `${s.groupKey}=${s.tag}`;
@@ -140,6 +153,12 @@ export function StrategyPage({ trades: repo, setup: routeSetup, plans }: { trade
       {header}
 
       <div className="filter-bar">
+        {active.counts.taken > 0 && (
+          // shortcut: matches the setup's main spelling only; variants ("3 touch") need a setup-key filter in the Journal.
+          <a className="link small filter-bar__end" href={journalLink({ dims: { setup: active.label } })}>
+            View {active.counts.taken} live trade{active.counts.taken === 1 ? '' : 's'} in the Journal <Icon name="arrowRight" size={12} />
+          </a>
+        )}
         <div className="segmented" role="group" aria-label="Include">
           {STATUSES.map((s) => (
             <button key={s} aria-pressed={statuses.includes(s)} className={statuses.includes(s) ? 'is-active' : ''} onClick={() => toggleStatus(s)} title={STATUS_HINT[s]}>
@@ -258,7 +277,7 @@ export function StrategyPage({ trades: repo, setup: routeSetup, plans }: { trade
         <header className="panel__head">
           <div>
             <h2 className="section-title">Tag impact</h2>
-            <p className="section-sub">Every tag on {active.label}: results with it versus without it. Under {MIN_TAG_SAMPLE} trades is marked low sample.</p>
+            <p className="section-sub">Every tag on {active.label}: results with it versus without it. Tags on fewer than {MIN_TAG_SAMPLE} trades are hidden until you show them.</p>
           </div>
           {groups.length > 1 && (
             <div className="segmented" role="radiogroup" aria-label="Tag group">
@@ -273,7 +292,7 @@ export function StrategyPage({ trades: repo, setup: routeSetup, plans }: { trade
             </div>
           )}
         </header>
-        {shown.length === 0 ? (
+        {inGroup.length === 0 ? (
           <p className="panel__body muted">No tags on these trades yet. Add Behaviour, Technical and Psychology tags in Notion and they'll be analysed here.</p>
         ) : (
           <div className="table-wrap">
@@ -312,6 +331,11 @@ export function StrategyPage({ trades: repo, setup: routeSetup, plans }: { trade
               </tbody>
             </table>
           </div>
+        )}
+        {lowCount > 0 && (
+          <button className="btn btn--xs btn--ghost low-sample-toggle" onClick={() => setShowLow((v) => !v)}>
+            {showLow ? 'Hide' : 'Show'} {lowCount} low-sample tag{lowCount === 1 ? '' : 's'}
+          </button>
         )}
       </section>
 

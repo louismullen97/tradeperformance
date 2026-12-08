@@ -54,7 +54,19 @@ export function FocusAreas({
       </header>
       {progress.length === 0 ? (
         <p className="panel__body muted">
-          No focus areas yet. In <a className="link" href="#/review/month">Review Centre → Monthly → Opportunity gaps</a>, click <strong>Make this a focus area</strong> next to a leak.
+          No focus areas yet. In{' '}
+          <a
+            className="link"
+            href="#/review/month"
+            onClick={(e) => {
+              const gaps = document.getElementById('review-gaps');
+              if (!gaps) return;
+              e.preventDefault();
+              gaps.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+          >
+            Review → Monthly → Opportunity gaps
+          </a>, click <strong>Make this a focus area</strong> next to a leak.
         </p>
       ) : (
         <ul className="focus-list">

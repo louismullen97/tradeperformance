@@ -1,4 +1,4 @@
-import { tradeStatus, type TradeStatus } from '../trades/status';
+import { isOpen, tradeStatus, type TradeStatus } from '../trades/status';
 import { outcomeOf, summarise, type TradeSummary } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
 import { tagGroups, toneOf, type TagGroupKind, type TagTone } from '../tags/tags';
@@ -42,13 +42,14 @@ const hasCaps = (s: string) => /[A-Z]/.test(s);
 export function strategySetups(trades: StandardTrade[]): SetupInfo[] {
   const byKey = new Map<string, { spellings: Map<string, number>; counts: Record<TradeStatus, number> }>();
   for (const t of trades) {
+    if (isOpen(t)) continue; // no result yet
     const name = (t.setup ?? '').trim();
     if (!name) continue;
     const key = setupKey(name);
     if (!key || key === UNASSIGNED) continue;
     const entry = byKey.get(key) ?? { spellings: new Map(), counts: { taken: 0, missed: 0, backtest: 0 } };
     entry.spellings.set(name, (entry.spellings.get(name) ?? 0) + 1);
-    entry.counts[tradeStatus(t)]++;
+    entry.counts[tradeStatus(t) as TradeStatus]++;
     byKey.set(key, entry);
   }
   return [...byKey.entries()]
@@ -69,7 +70,7 @@ export interface StrategyFilter {
 
 export function strategyTrades(trades: StandardTrade[], f: StrategyFilter): StandardTrade[] {
   return trades.filter(
-    (t) => setupKey(t.setup ?? '') === f.setup && f.statuses.includes(tradeStatus(t)) && (!f.year || t.trade_date.startsWith(f.year)),
+    (t) => setupKey(t.setup ?? '') === f.setup && f.statuses.includes(tradeStatus(t) as TradeStatus) && (!f.year || t.trade_date.startsWith(f.year)),
   );
 }
 

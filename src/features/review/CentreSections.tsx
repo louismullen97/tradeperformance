@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { Segment } from '../../domain/analytics/edge';
 import type { DayRow, Discipline, OpportunityGaps, Panel, RepeatableTag, TradeQuality } from '../../domain/review/centre';
-import type { FocusGoal, PlanItem, PlanStatus } from '../../domain/review/daily';
+import { MAX_OBJECTIVES, type FocusGoal, type Improved, type PlanItem, type PlanStatus } from '../../domain/review/daily';
 import { LineChart } from '../../ui/charts/LineChart';
-import { fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
+import { fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 
 const dayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const fmtDay = (iso: string) => dayFmt.format(new Date(`${iso}T00:00:00Z`));
@@ -142,6 +142,57 @@ export function SubPanels({ title, panels }: { title: string; panels: Panel[] })
             </div>
           </div>
         ))}
+      </div>
+    </section>
+  );
+}
+
+/** The last six months side by side. The month being reviewed is highlighted; click a month to open it. */
+export function MonthByMonth({ panels, current, onPick }: { panels: Panel[]; current: string; onPick: (start: string) => void }) {
+  if (panels.length < 2) return null;
+  return (
+    <section className="panel">
+      <header className="panel__head">
+        <div>
+          <h2 className="section-title">Month by month</h2>
+          <p className="section-sub">How this month compares with the ones before it.</p>
+        </div>
+      </header>
+      <div className="table-wrap">
+        <table className="table month-table">
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th className="num">Trades</th>
+              <th className="num">Win rate</th>
+              <th className="num">Net R</th>
+              <th className="num">P/L</th>
+              <th className="num">Profit factor</th>
+              <th className="num">Performance</th>
+              <th className="num">Objectives kept</th>
+              <th>Top mistake</th>
+            </tr>
+          </thead>
+          <tbody>
+            {panels.map((p) => (
+              <tr key={p.range.start} className={p.range.start === current ? 'is-current' : undefined}>
+                <td>
+                  <button className="link month-table__pick" onClick={() => onPick(p.range.start)} aria-current={p.range.start === current ? 'true' : undefined}>
+                    {p.range.label}
+                  </button>
+                </td>
+                <td className="num">{p.perf.count}</td>
+                <td className="num">{fmtWinRate(p.perf.winRate)}</td>
+                <td className={`num ${signTone(p.perf.netR)}`}>{p.perf.count ? fmtR(p.perf.netR) : '—'}</td>
+                <td className={`num ${signTone(p.perf.netPl)}`}>{p.perf.count ? fmtPct(p.perf.netPl) : '—'}</td>
+                <td className="num">{p.perf.profitFactor === null ? '—' : p.perf.profitFactor.toFixed(2)}</td>
+                <td className="num">{score(p.avgPerformance)}</td>
+                <td className="num">{p.objectives?.total ? `${p.objectives.kept} of ${p.objectives.total}` : '—'}</td>
+                <td>{p.topMistake ? <span className="tag tag--loss">{p.topMistake}</span> : <span className="muted">—</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );
@@ -318,8 +369,9 @@ export function PatternsPanel({ edge, needsWork }: { edge: Segment[]; needsWork:
   );
 }
 
-const NEXT_STATUS: Record<PlanStatus, PlanStatus> = { open: 'kept', kept: 'missed', missed: 'open' };
-const STATUS_LABEL: Record<PlanStatus, string> = { open: 'Open', kept: 'Kept', missed: 'Missed' };
+const NEXT_STATUS: Record<PlanStatus, PlanStatus> = { open: 'kept', kept: 'missed', missed: 'open', carried: 'open' };
+const STATUS_LABEL: Record<PlanStatus, string> = { open: 'Open', kept: 'Kept', missed: 'Missed', carried: 'Carried forward' };
+const IMPROVED_LABEL: Record<Improved, string> = { yes: 'Yes', partly: 'Partly', no: 'No' };
 
 /** Commitments (week), focus areas (month) or strategic objectives (quarter). */
 export function PlanPanel({
@@ -331,8 +383,11 @@ export function PlanPanel({
   nextItems,
   onNextChange,
   syncNote,
+  onCarry,
 }: {
   syncNote?: React.ReactNode;
+  /** Weekly objectives: assess each one and carry it into next week. Turns on the objective details. */
+  onCarry?: (id: string) => void;
   title: string;
   hint: string;
   items: PlanItem[];
@@ -342,7 +397,7 @@ export function PlanPanel({
   onNextChange: (items: PlanItem[]) => void;
 }) {
   return (
-    <section className="panel">
+    <section className="panel" id="review-objectives">
       <header className="panel__head">
         <div>
           <h2 className="section-title">{title}</h2>
@@ -358,17 +413,40 @@ export function PlanPanel({
         )}
       </header>
       <div className="plan-cols">
-        <PlanList items={items} onChange={onChange} withStatus placeholder={`Add to ${title.toLowerCase()}…`} />
+        <PlanList items={items} onChange={onChange} withStatus placeholder={`Add to ${title.toLowerCase()}…`} detail={onCarry && ((i, set) => <Assessment item={i} set={set} onCarry={() => onCarry(i.id)} />)} />
         <div>
           <h3 className="label">{nextTitle}</h3>
-          <PlanList items={nextItems} onChange={onNextChange} placeholder="Add one…" />
+          <PlanList
+            items={nextItems}
+            onChange={onNextChange}
+            placeholder="Add one…"
+            max={onCarry ? MAX_OBJECTIVES : undefined}
+            detail={onCarry && ((i, set) => <ObjectiveFields item={i} set={set} />)}
+          />
+          {onCarry && <p className="muted small">Up to {MAX_OBJECTIVES}. Leave it empty if nothing needs work.</p>}
         </div>
       </div>
     </section>
   );
 }
 
-function PlanList({ items, onChange, withStatus, placeholder }: { items: PlanItem[]; onChange: (items: PlanItem[]) => void; withStatus?: boolean; placeholder: string }) {
+type Detail = (item: PlanItem, set: (patch: Partial<PlanItem>) => void) => React.ReactNode;
+
+function PlanList({
+  items,
+  onChange,
+  withStatus,
+  placeholder,
+  max,
+  detail,
+}: {
+  items: PlanItem[];
+  onChange: (items: PlanItem[]) => void;
+  withStatus?: boolean;
+  placeholder: string;
+  max?: number;
+  detail?: Detail;
+}) {
   const [draft, setDraft] = useState('');
   const add = () => {
     const text = draft.trim();
@@ -392,14 +470,19 @@ function PlanList({ items, onChange, withStatus, placeholder }: { items: PlanIte
                   {STATUS_LABEL[i.status]}
                 </button>
               )}
-              <span className="plan__text">{i.text}</span>
+              <span className="plan__text">
+                {i.text}
+                {i.area && <span className="muted small"> · {i.area}</span>}
+              </span>
               <button className="icon-btn" aria-label={`Remove ${i.text}`} onClick={() => onChange(items.filter((x) => x.id !== i.id))}>
                 <Icon name="x" size={12} />
               </button>
+              {detail && <div className="plan__detail">{detail(i, (patch) => onChange(items.map((x) => (x.id === i.id ? { ...x, ...patch } : x))))}</div>}
             </li>
           ))}
         </ul>
       )}
+      {(max === undefined || items.length < max) && (
       <form
         className="plan__add"
         onSubmit={(e) => {
@@ -412,6 +495,63 @@ function PlanList({ items, onChange, withStatus, placeholder }: { items: PlanIte
           Add
         </button>
       </form>
+      )}
     </div>
+  );
+}
+
+/** A text field that saves when you leave it, so Notion isn't written on every keystroke. */
+function BlurField({ label, value, onSave, multiline }: { label: string; value: string | undefined; onSave: (v: string) => void; multiline?: boolean }) {
+  const [draft, setDraft] = useState(value ?? '');
+  const save = () => draft.trim() !== (value ?? '') && onSave(draft.trim());
+  const props = { value: draft, onChange: (e: { target: { value: string } }) => setDraft(e.target.value), onBlur: save, 'aria-label': label, placeholder: label };
+  return multiline ? <textarea rows={2} {...props} /> : <input {...props} />;
+}
+
+/** Next week's objective: what it means and the mistake or area it targets. */
+function ObjectiveFields({ item, set }: { item: PlanItem; set: (patch: Partial<PlanItem>) => void }) {
+  return (
+    <details className="plan__more">
+      <summary>{item.notes ? 'Details' : 'Add details'}</summary>
+      <BlurField label="Description (optional)" value={item.notes} onSave={(notes) => set({ notes })} multiline />
+      <BlurField label="Mistake or area it targets (optional)" value={item.area} onSave={(area) => set({ area })} />
+    </details>
+  );
+}
+
+/** This week's objective, set last week: was it achieved, on what evidence, and does it continue? */
+function Assessment({ item, set, onCarry }: { item: PlanItem; set: (patch: Partial<PlanItem>) => void; onCarry: () => void }) {
+  const done = item.status !== 'open';
+  const [startOpen] = useState(!done && !item.evidence); // decided once, so saving a field doesn't fold it shut
+  return (
+    <details className="plan__more" open={startOpen}>
+      <summary>{done ? `Assessed: ${STATUS_LABEL[item.status].toLowerCase()}` : 'Assess this objective'}</summary>
+      {item.notes && <p className="muted small">{item.notes}</p>}
+      <BlurField label="What evidence supports your assessment?" value={item.evidence} onSave={(evidence) => set({ evidence })} multiline />
+      <div className="plan__question">
+        <span className="small">Did the behaviour improve?</span>
+        <span className="rate-picker" role="radiogroup" aria-label="Did the behaviour improve?">
+          {(Object.keys(IMPROVED_LABEL) as Improved[]).map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={item.improved === k} className={`rate-picker__btn ${item.improved === k ? 'is-active' : ''}`} onClick={() => set({ improved: k })}>
+              {IMPROVED_LABEL[k]}
+            </button>
+          ))}
+        </span>
+      </div>
+      <div className="plan__question">
+        <span className="small">Achieved, or keep working on it?</span>
+        <span className="plan__actions">
+          <button type="button" className={`btn btn--sm ${item.status === 'kept' ? 'btn--primary' : 'btn--ghost'}`} onClick={() => set({ status: 'kept' })}>
+            Completed
+          </button>
+          <button type="button" className={`btn btn--sm ${item.status === 'carried' ? 'btn--primary' : 'btn--ghost'}`} onClick={onCarry} disabled={item.status === 'carried'}>
+            Carry forward
+          </button>
+          <button type="button" className={`btn btn--sm ${item.status === 'missed' ? 'btn--primary' : 'btn--ghost'}`} onClick={() => set({ status: 'missed' })}>
+            Drop it
+          </button>
+        </span>
+      </div>
+    </details>
   );
 }

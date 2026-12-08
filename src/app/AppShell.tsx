@@ -1,45 +1,39 @@
 import { useState, type ReactNode } from 'react';
-import { Icon, type IconName } from '../ui/primitives';
+import { Icon, relativeTime, Spinner, type IconName } from '../ui/primitives';
 
-export type View = 'overview' | 'journal' | 'performance' | 'strategy' | 'review' | 'psychology' | 'missed' | 'imports';
+export type View = 'overview' | 'journal' | 'performance' | 'strategy' | 'review' | 'psychology' | 'missed' | 'imports' | 'accounts' | 'settings';
 
-const NAV: { section: string; items: { label: string; icon: IconName; view?: View }[] }[] = [
-  {
-    section: 'Trading',
-    items: [
-      { label: 'Dashboard', icon: 'grid', view: 'overview' },
-      { label: 'Journal', icon: 'book', view: 'journal' },
-      { label: 'Performance', icon: 'chart', view: 'performance' },
-      { label: 'Strategy', icon: 'sparkle', view: 'strategy' },
-      { label: 'Review Centre', icon: 'refresh', view: 'review' },
-    ],
-  },
-  {
-    section: 'Behaviour',
-    items: [
-      { label: 'Psychology', icon: 'layers', view: 'psychology' },
-      { label: 'Missed trades', icon: 'search', view: 'missed' },
-    ],
-  },
-  {
-    section: 'Data',
-    items: [
-      { label: 'Imports', icon: 'upload', view: 'imports' },
-      { label: 'Data sources', icon: 'database' },
-    ],
-  },
+/** Six destinations; the views folded into one (e.g. Missed under Journal) light up their parent. */
+const NAV: { label: string; icon: IconName; view: View; also?: View[] }[] = [
+  { label: 'Dashboard', icon: 'grid', view: 'overview' },
+  { label: 'Journal', icon: 'book', view: 'journal', also: ['missed'] },
+  { label: 'Review', icon: 'refresh', view: 'review' },
+  { label: 'Analyse', icon: 'chart', view: 'performance', also: ['strategy', 'psychology'] },
+  { label: 'Accounts', icon: 'layers', view: 'accounts' },
+  { label: 'Settings', icon: 'settings', view: 'settings', also: ['imports'] },
 ];
 
 const CRUMBS: Record<View, string[]> = {
   overview: ['Dashboard'],
-  journal: ['Trading', 'Journal'],
-  performance: ['Trading', 'Performance'],
-  strategy: ['Trading', 'Strategy'],
-  review: ['Trading', 'Review Centre'],
-  psychology: ['Behaviour', 'Psychology'],
-  missed: ['Behaviour', 'Missed trades'],
-  imports: ['Data', 'Imports'],
+  journal: ['Journal'],
+  missed: ['Journal', 'Missed'],
+  review: ['Review'],
+  performance: ['Analyse'],
+  strategy: ['Analyse', 'Setups'],
+  psychology: ['Analyse', 'Psychology'],
+  accounts: ['Accounts'],
+  settings: ['Settings'],
+  imports: ['Settings', 'Import a database'],
 };
+
+function syncLine(s: SyncStatus): string {
+  if (s.state === 'syncing') return 'Syncing…';
+  if (s.state === 'error') return s.message ?? "Couldn't sync";
+  const mins = s.lastSync ? Math.round((Date.now() - Date.parse(s.lastSync)) / 60_000) : null;
+  const ago = mins === null ? '' : mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 24 * 60 ? `${Math.round(mins / 60)} h ago` : relativeTime(s.lastSync);
+  const when = s.lastSync ? `Synced ${ago}` : 'Not synced yet';
+  return s.message ? `${when} · ${s.message}` : when;
+}
 
 function Logo() {
   return (
@@ -50,13 +44,22 @@ function Logo() {
   );
 }
 
+export interface SyncStatus {
+  state: 'idle' | 'syncing' | 'error';
+  lastSync?: string;
+  /** Plain-language reason when state is 'error', or a note (e.g. edits still waiting). */
+  message?: string;
+  onSync: () => void;
+}
+
 export interface ConnectionInfo {
   live: boolean;
   title: string;
   subtitle: string;
+  sync?: SyncStatus;
 }
 
-export function AppShell({ children, connection, view, sub }: { children: ReactNode; connection: ConnectionInfo; view: View; sub?: string }) {
+export function AppShell({ children, connection, view, sub, action }: { children: ReactNode; connection: ConnectionInfo; view: View; sub?: string; action?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const crumbs = sub ? [...CRUMBS[view], sub] : CRUMBS[view];
 
@@ -68,40 +71,32 @@ export function AppShell({ children, connection, view, sub }: { children: ReactN
           <span>Tradelens</span>
         </a>
         <nav className="sidebar__nav">
-          {NAV.map((group) => (
-            <div key={group.section} className="sidebar__group">
-              <div className="sidebar__section">{group.section}</div>
-              {group.items.map((item) => {
-                const active = item.view === view;
-                return (
-                  <a
-                    key={item.label}
-                    href={item.view ? `#/${item.view}` : '#'}
-                    onClick={(e) => {
-                      if (!item.view) e.preventDefault();
-                      setOpen(false);
-                    }}
-                    className={`sidebar__link ${active ? 'is-active' : ''} ${item.view ? '' : 'is-disabled'}`}
-                    aria-current={active ? 'page' : undefined}
-                    aria-disabled={!item.view}
-                    title={item.view ? undefined : 'Coming soon'}
-                  >
-                    <Icon name={item.icon} />
-                    <span>{item.label}</span>
-                    {!item.view && <span className="sidebar__soon">Soon</span>}
-                  </a>
-                );
-              })}
-            </div>
-          ))}
+          <div className="sidebar__group">
+            {NAV.map((item) => {
+              const active = item.view === view || !!item.also?.includes(view);
+              return (
+                <a key={item.label} href={`#/${item.view}`} onClick={() => setOpen(false)} className={`sidebar__link ${active ? 'is-active' : ''}`} aria-current={active ? 'page' : undefined}>
+                  <Icon name={item.icon} />
+                  <span>{item.label}</span>
+                </a>
+              );
+            })}
+          </div>
         </nav>
         <div className="sidebar__foot">
           <div className="sidebar__conn">
             <span className={`status-dot ${connection.live ? 'status-dot--live' : 'status-dot--idle'}`} />
             <div className="sidebar__conn-text">
               <div className="sidebar__conn-title">{connection.title}</div>
-              <div className="sidebar__conn-sub">{connection.subtitle}</div>
+              <div className={`sidebar__conn-sub ${connection.sync?.state === 'error' ? 'is-error' : ''}`} role="status">
+                {connection.sync ? syncLine(connection.sync) : connection.subtitle}
+              </div>
             </div>
+            {connection.sync && (
+              <button className="icon-btn sidebar__sync" onClick={connection.sync.onSync} disabled={connection.sync.state === 'syncing'} aria-label="Sync with Notion now" title="Sync now">
+                {connection.sync.state === 'syncing' ? <Spinner /> : <Icon name="refresh" size={14} />}
+              </button>
+            )}
           </div>
         </div>
       </aside>
@@ -120,6 +115,7 @@ export function AppShell({ children, connection, view, sub }: { children: ReactN
             ))}
           </nav>
           <div className="topbar__right">
+            {action}
             <span className={`env-pill ${connection.live ? 'env-pill--live' : ''}`}>
               <span className={`status-dot ${connection.live ? 'status-dot--live' : 'status-dot--idle'}`} /> {connection.live ? 'Live' : 'Demo data'}
             </span>

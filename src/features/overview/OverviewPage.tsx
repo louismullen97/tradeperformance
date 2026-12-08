@@ -1,23 +1,34 @@
-import type { PlanRepository } from '../../domain/review/daily';
+import { hasContent, planKey, type DailyRepository, type PlanRepository } from '../../domain/review/daily';
+import { periodRange } from '../../domain/analytics/review';
+import { todayTasks } from '../../domain/review/today';
+import { journalLink } from '../../domain/journal/journalQuery';
 import { activeFocusAreas } from '../../domain/review/focus';
 import { FocusAreas } from '../review/FocusAreas';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { getDimension } from '../../domain/analytics/dimensions';
 import { dailyStats, performance } from '../../domain/analytics/analytics';
-import type { GoalRepository } from '../../domain/goals/goals';
 import type { TradeRepository } from '../../domain/trades/repository';
-import { takenOnly } from '../../domain/trades/status';
-import { GoalsPanel } from '../goals/GoalsPanel';
-import { amountOf, cumulativeR } from '../../domain/trades/summary';
+import { openOnly, takenOnly } from '../../domain/trades/status';
+import { AccountsPanel } from '../accounts/AccountsPanel';
+import { TodayTimeline } from '../moments/TodayTimeline';
+import type { LocalStorageRows } from '../../domain/centre/playbook';
+import type { Moment } from '../../domain/moments/moments';
+import type { AccountRepository } from '../../domain/accounts/accounts';
+import { amountOf } from '../../domain/trades/summary';
+import { DEFAULT_BOXES, loadBoxes, saveBoxes, STAT_BOXES } from '../../domain/dashboard/statBoxes';
 import type { StandardTrade } from '../../domain/trades/types';
 import { groupByLocalDate, type NewsEvent } from '../../domain/news/types';
 import { fetchNews } from '../../sources/news/newsClient';
-import { EquityCurve } from '../../ui/charts/EquityCurve';
-import { ChartExport } from '../../ui/ChartExport';
 import { PageHeader } from '../../ui/PageHeader';
-import { Badge, fmtDate, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
+import { Badge, fmtDate, fmtPct, fmtR, Icon, signTone, Stat } from '../../ui/primitives';
 import { fmtMetric, metricValue, TradeCalendar, type CalendarMetric } from './TradeCalendar';
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+/** Up to 6 per row, balanced across rows (8 boxes → 4 + 4, not 6 + 2). */
+const fitColumns = (n: number) => Math.ceil(n / Math.ceil(n / 6));
+
+const accountsOf = getDimension('account').values;
+// Local date: the trading day (and daily loss limit) turns over at the trader's midnight, not UTC's.
+const todayIso = () => new Date().toLocaleDateString('en-CA');
 const longDate = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 function initialMonth(trades: StandardTrade[]): { year: number; month: number } {
@@ -28,13 +39,37 @@ function initialMonth(trades: StandardTrade[]): { year: number; month: number } 
   return { year: Number(target.slice(0, 4)), month: Number(target.slice(5, 7)) - 1 };
 }
 
-export function OverviewPage({ trades: repo, goals, plans }: { trades: TradeRepository; goals: GoalRepository; plans?: PlanRepository }) {
-  const [trades, setTrades] = useState<StandardTrade[] | null>(null);
-  const chartRef = useRef<HTMLDivElement>(null);
+export function OverviewPage({
+  trades: repo,
+  plans,
+  accounts,
+  daily,
+  moments,
+}: {
+  trades: TradeRepository;
+  plans?: PlanRepository;
+  accounts?: AccountRepository;
+  daily?: DailyRepository;
+  moments?: { repo: LocalStorageRows<Moment>; open: (m: Moment) => void; create: () => void };
+}) {
+  const [allTrades, setTrades] = useState<StandardTrade[] | null>(null);
+  const [account, setAccount] = useState('');
+  const [openTrades, setOpenTrades] = useState(0);
+  const accountNames = useMemo(() => [...new Set((allTrades ?? []).flatMap(accountsOf))].sort((a, b) => a.localeCompare(b)), [allTrades]);
+  // The switcher drives the boxes, calendar and day panel; the to-do strip and accounts stay across all accounts.
+  const trades = useMemo(() => (account && allTrades ? allTrades.filter((t) => accountsOf(t).includes(account)) : allTrades), [allTrades, account]);
+  const [boxes, setBoxesState] = useState(loadBoxes);
+  const [editing, setEditing] = useState(false);
+  const setBoxes = (b: string[]) => {
+    setBoxesState(b);
+    saveBoxes(b);
+  };
   const [ym, setYm] = useState<{ year: number; month: number } | null>(null);
   const [metric, setMetric] = useState<CalendarMetric>('r');
   const [selected, setSelected] = useState<string | null>(null);
   const [news, setNews] = useState<Map<string, NewsEvent[]>>(new Map());
+  const [dailyLogged, setDailyLogged] = useState(true);
+  useEffect(() => void daily?.get(todayIso()).then((d) => setDailyLogged(!!d && hasContent(d))), [daily]);
 
   // High-impact economic news for the visible month (optional — empty on failure).
   useEffect(() => {
@@ -50,6 +85,7 @@ export function OverviewPage({ trades: repo, goals, plans }: { trades: TradeRepo
 
   useEffect(() => {
     void repo.list().then((all) => {
+      setOpenTrades(openOnly(all).length);
       const list = takenOnly(all);
       setTrades(list);
       setYm(initialMonth(list));
@@ -60,15 +96,11 @@ export function OverviewPage({ trades: repo, goals, plans }: { trades: TradeRepo
 
   const days = useMemo(() => dailyStats(trades ?? []), [trades]);
   const perf = useMemo(() => performance(trades ?? []), [trades]);
-  const equity = useMemo(() => {
-    const sorted = [...(trades ?? [])].sort((a, b) => a.trade_date.localeCompare(b.trade_date));
-    return cumulativeR(sorted).map((p, i) => ({ ...p, tradeR: sorted[i].result_r, label: `${sorted[i].currency_pair} ${sorted[i].setup}` }));
-  }, [trades]);
   const hasAmount = (trades ?? []).some((t) => amountOf(t) !== null);
 
   if (!trades || !ym) return null;
 
-  if (trades.length === 0) {
+  if (allTrades!.length === 0) {
     return (
       <div className="page">
         <PageHead />
@@ -77,8 +109,8 @@ export function OverviewPage({ trades: repo, goals, plans }: { trades: TradeRepo
             <Icon name="grid" size={20} />
           </span>
           <h2 className="step-title">Your trading calendar lives here</h2>
-          <p className="step-sub">Import your journal from Notion to see daily results, streaks and your equity curve.</p>
-          <a className="btn btn--primary" href="#/imports">
+          <p className="step-sub">Import your journal from Notion to see your daily results and streaks.</p>
+          <a className="btn btn--primary" href="#/settings">
             Import trades <Icon name="arrowRight" />
           </a>
         </div>
@@ -87,6 +119,9 @@ export function OverviewPage({ trades: repo, goals, plans }: { trades: TradeRepo
   }
 
   const day = selected ? days.get(selected) : undefined;
+  const week = periodRange('week', todayIso());
+  const openObjectives = plans ? plans.get(planKey('week', week.start)).filter((i) => i.text.trim() && i.status === 'open').length : 0;
+  const tasks = todayTasks(allTrades!, todayIso(), { dailyLogged: !daily || dailyLogged, openObjectives, openTrades });
   const moveMonth = (delta: number) => {
     const d = new Date(Date.UTC(ym.year, ym.month + delta, 1));
     setYm({ year: d.getUTCFullYear(), month: d.getUTCMonth() });
@@ -94,29 +129,62 @@ export function OverviewPage({ trades: repo, goals, plans }: { trades: TradeRepo
 
   return (
     <div className="page">
-      <PageHead />
+      <PageHead onCustomise={() => setEditing((e) => !e)} />
 
-      <div className="metrics metrics--6">
-        <Stat label="Net R" value={fmtR(perf.netR)} tone={perf.netR >= 0 ? 'positive' : 'negative'} foot={`${perf.count} trades · ${perf.tradingDays} days`} />
-        <Stat
-          label="Win rate"
-          value={fmtWinRate(perf.winRate)}
-          foot={
-            <>
-              {perf.wins}W · {perf.losses}L · {perf.breakeven} BE
-              {perf.winRate !== null && (
-                <div className="meter meter--split" aria-hidden="true">
-                  <span style={{ width: `${perf.winRate * 100}%` }} />
-                </div>
-              )}
-            </>
-          }
-        />
-        <Stat label="Profit factor" value={perf.profitFactor === null ? '—' : perf.profitFactor.toFixed(2)} foot="R won ÷ R lost" />
-        <Stat label="Expectancy" value={fmtR(perf.avgR)} foot="Average R per trade" />
-        <Stat label="Max drawdown" value={perf.maxDrawdownR ? `\u2212${perf.maxDrawdownR.toFixed(2)}R` : '0R'} tone={perf.maxDrawdownR ? 'negative' : undefined} foot={perf.currentDrawdownR ? `Currently \u2212${perf.currentDrawdownR.toFixed(2)}R from peak` : 'At equity high'} />
-        <Stat label="Streaks" value={`${perf.longestWinStreak}W / ${perf.longestLossStreak}L`} foot="Longest win / loss run" />
-      </div>
+      {accountNames.length > 1 && (
+        <div className="segmented" role="radiogroup" aria-label="Account">
+          {['', ...accountNames].map((a) => (
+            <button key={a || 'all'} type="button" role="radio" aria-checked={account === a} className={account === a ? 'is-active' : ''} onClick={() => setAccount(a)}>
+              {a || 'All accounts'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <nav className="today" aria-label="To do">
+        <span className="today__title">To do</span>
+        {tasks.length === 0 ? (
+          <span className="today__done">
+            <Icon name="check" size={14} /> All caught up
+          </span>
+        ) : (
+          tasks.map((t) => (
+            <a key={t.key} className="today__task" href={t.href}>
+              {t.label} <Icon name="arrowRight" size={12} />
+            </a>
+          ))
+        )}
+      </nav>
+
+      {moments && <TodayTimeline repo={moments.repo} trades={allTrades!} today={todayIso()} onOpen={moments.open} onNew={moments.create} />}
+
+      {boxes.length > 0 && (
+        <div className="metrics metrics--fit" style={{ '--n': fitColumns(boxes.length) } as CSSProperties}>
+          {boxes.map((k) => {
+            const b = STAT_BOXES.find((x) => x.key === k)!;
+            const v = b.show(perf);
+            return (
+              <Stat
+                key={k}
+                label={b.label}
+                value={v.value}
+                tone={v.tone}
+                foot={
+                  <>
+                    {v.foot}
+                    {k === 'win_rate' && perf.winRate !== null && (
+                      <div className="meter meter--split" aria-hidden="true">
+                        <span style={{ width: `${perf.winRate * 100}%` }} />
+                      </div>
+                    )}
+                  </>
+                }
+              />
+            );
+          })}
+        </div>
+      )}
+      {editing && <BoxPicker boxes={boxes} onChange={setBoxes} onDone={() => setEditing(false)} />}
 
       <TradeCalendar
         year={ym.year}
@@ -136,29 +204,16 @@ export function OverviewPage({ trades: repo, goals, plans }: { trades: TradeRepo
         onMetricChange={setMetric}
       />
 
-      <GoalsPanel trades={trades} repo={goals} today={todayIso()} />
-
-      {plans && activeFocusAreas(plans.entries()).length > 0 && <FocusAreas entries={activeFocusAreas(plans.entries())} trades={trades} today={todayIso()} compact />}
-
-      <div className="overview-grid">
-        <section className="panel">
-          <header className="panel__head">
-            <h3 className="section-title">Equity curve · cumulative R</h3>
-            <ChartExport target={chartRef} title="Equity curve · cumulative R" subtitle={`${perf.count} trades · ${fmtR(perf.netR)}`} />
-            <a className="panel__aside link" href="#/performance">
-              Analyse <Icon name="arrowRight" size={12} />
-            </a>
-          </header>
-          <div className="panel__body" ref={chartRef}>
-            <EquityCurve points={equity} ariaLabel={`Cumulative R over ${equity.length} trades, ending at ${fmtR(perf.netR)}`} />
-          </div>
-        </section>
-
         <section className="panel">
           <header className="panel__head">
             <h3 className="section-title">{selected ? longDate.format(new Date(`${selected}T00:00:00Z`)) : 'Select a day'}</h3>
             {day && (
               <span className={`panel__aside num ${signTone(metricValue(day, metric))}`}>{fmtMetric(metricValue(day, metric), metric)}</span>
+            )}
+            {selected && (
+              <a className="btn btn--sm btn--ghost" href={`#/review/day/${selected}`}>
+                Review and assess this day
+              </a>
             )}
           </header>
           {day ? (
@@ -190,16 +245,95 @@ export function OverviewPage({ trades: repo, goals, plans }: { trades: TradeRepo
             <Badge tone="neutral">{fmtDate(trades.reduce((a, t) => (t.trade_date < a ? t.trade_date : a), trades[0].trade_date))}</Badge>
             <span className="muted">to</span>
             <Badge tone="neutral">{fmtDate(trades.reduce((a, t) => (t.trade_date > a ? t.trade_date : a), ''))}</Badge>
+            {selected && (
+              <a className="link" href={journalLink({ from: selected, to: selected })}>
+                This day in the Journal
+              </a>
+            )}
             <a className="link" href="#/journal">
               All trades <Icon name="arrowRight" size={12} />
             </a>
           </footer>
         </section>
-      </div>
+
+      {accounts && <AccountsPanel trades={allTrades!} repo={accounts} today={todayIso()} />}
+
+      {plans && activeFocusAreas(plans.entries()).length > 0 && <FocusAreas entries={activeFocusAreas(plans.entries())} trades={trades} today={todayIso()} compact />}
     </div>
   );
 }
 
-function PageHead() {
-  return <PageHeader title="Dashboard" description="Your trading month at a glance." />;
+function PageHead({ onCustomise }: { onCustomise?: () => void }) {
+  return (
+    <PageHeader
+      title="Dashboard"
+      actions={
+        onCustomise && (
+          <button className="btn btn--ghost btn--sm" onClick={onCustomise}>
+            <Icon name="settings" size={14} /> Customise
+          </button>
+        )
+      }
+    />
+  );
+}
+
+/** Pick which data boxes show in the top row, and their order. */
+function BoxPicker({ boxes, onChange, onDone }: { boxes: string[]; onChange: (b: string[]) => void; onDone: () => void }) {
+  const move = (i: number, d: number) => {
+    const next = [...boxes];
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    onChange(next);
+  };
+  const rest = STAT_BOXES.filter((b) => !boxes.includes(b.key));
+  const label = (k: string) => STAT_BOXES.find((b) => b.key === k)!.label;
+  return (
+    <section className="panel box-picker" aria-label="Customise data boxes">
+      <header className="panel__head">
+        <div>
+          <h2 className="section-title">Data boxes</h2>
+          <p className="section-sub">Choose what shows across the top of the Dashboard, and in what order.</p>
+        </div>
+        <button className="btn btn--ghost btn--sm" onClick={() => onChange(DEFAULT_BOXES)}>
+          Reset
+        </button>
+        <button className="btn btn--primary btn--sm" onClick={onDone}>
+          Done
+        </button>
+      </header>
+      <div className="panel__body box-picker__cols">
+        <div>
+          <h3 className="label">Showing ({boxes.length})</h3>
+          {boxes.length === 0 && <p className="muted small">None — the row is hidden.</p>}
+          <ul className="box-picker__list">
+            {boxes.map((k, i) => (
+              <li key={k}>
+                <span>{label(k)}</span>
+                <button className="icon-btn" aria-label={`Move ${label(k)} left`} disabled={i === 0} onClick={() => move(i, -1)}>
+                  <Icon name="chevronRight" size={14} className="box-picker__left" />
+                </button>
+                <button className="icon-btn" aria-label={`Move ${label(k)} right`} disabled={i === boxes.length - 1} onClick={() => move(i, 1)}>
+                  <Icon name="chevronRight" size={14} />
+                </button>
+                <button className="icon-btn" aria-label={`Remove ${label(k)}`} onClick={() => onChange(boxes.filter((x) => x !== k))}>
+                  <Icon name="x" size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <h3 className="label">Add</h3>
+          <div className="box-picker__add">
+            {rest.map((b) => (
+              <button key={b.key} className="btn btn--ghost btn--sm" onClick={() => onChange([...boxes, b.key])}>
+                + {b.label}
+              </button>
+            ))}
+            {rest.length === 0 && <p className="muted small">Every box is showing.</p>}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }

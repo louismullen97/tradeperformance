@@ -34,13 +34,15 @@ export interface PlaybookRepository {
   replaceDataset(datasetId: string, entries: PlaybookEntry[]): Promise<void>;
 }
 
-const KEY = 'tradelens.playbook.v1';
-
-export class LocalStoragePlaybookRepository implements PlaybookRepository {
-  private entries: PlaybookEntry[] = [];
-  constructor(private readonly storage: Storage | undefined = globalThis.localStorage) {
+/** Rows synced from one or more Notion databases, kept in this browser. */
+export class LocalStorageRows<T extends { source: { datasetId: string } }> {
+  private entries: T[] = [];
+  constructor(
+    private readonly key: string,
+    private readonly storage: Storage | undefined = globalThis.localStorage,
+  ) {
     try {
-      this.entries = JSON.parse(this.storage?.getItem(KEY) ?? '[]') as PlaybookEntry[];
+      this.entries = JSON.parse(this.storage?.getItem(key) ?? '[]') as T[];
     } catch {
       this.entries = [];
     }
@@ -48,13 +50,19 @@ export class LocalStoragePlaybookRepository implements PlaybookRepository {
   async list() {
     return this.entries;
   }
-  async replaceDataset(datasetId: string, entries: PlaybookEntry[]) {
+  async replaceDataset(datasetId: string, entries: T[]) {
     this.entries = [...this.entries.filter((e) => e.source.datasetId !== datasetId), ...entries];
     try {
-      this.storage?.setItem(KEY, JSON.stringify(this.entries));
+      this.storage?.setItem(this.key, JSON.stringify(this.entries));
     } catch {
       /* storage unavailable */
     }
+  }
+}
+
+export class LocalStoragePlaybookRepository extends LocalStorageRows<PlaybookEntry> implements PlaybookRepository {
+  constructor(storage?: Storage) {
+    super('tradelens.playbook.v1', storage);
   }
 }
 

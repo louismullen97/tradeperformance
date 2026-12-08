@@ -1,3 +1,4 @@
+import { plainError } from '../../domain/plainError';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { AsrDocument } from '../../domain/review/asr';
 import type { DataSourceConnector, SourceDataset } from '../../domain/source/types';
@@ -33,6 +34,7 @@ type State = { kind: 'idle' } | { kind: 'sending'; step: string } | { kind: 'don
 export function AsrDialog({
   open,
   onClose,
+  onPublished,
   live,
   connector,
   apiBase,
@@ -42,6 +44,8 @@ export function AsrDialog({
 }: {
   open: boolean;
   onClose: () => void;
+  /** Called once the review page exists in Notion. */
+  onPublished?: () => void;
   live: boolean;
   connector: DataSourceConnector;
   apiBase: string;
@@ -55,6 +59,8 @@ export function AsrDialog({
   const [target, setTarget] = useState<string>('');
   const [include, setInclude] = useState<Set<string>>(() => new Set(charts.map((c) => c.key)));
   const [state, setState] = useState<State>({ kind: 'idle' });
+  /** Show the database picker; hidden while the Reviews database is already known. */
+  const [changing, setChanging] = useState(false);
 
   useEffect(() => {
     const d = ref.current;
@@ -77,7 +83,7 @@ export function AsrDialog({
         const guess = list.find((d) => d.id === saved) ?? list.find((d) => d.id === fromCentre) ?? list.find((d) => /review/i.test(d.name) && !/daily/i.test(d.name));
         setTarget(guess?.id ?? '');
       })
-      .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : 'Could not load databases.'));
+      .catch((e: unknown) => setLoadError(plainError(e, 'Could not load databases.')));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
@@ -99,8 +105,9 @@ export function AsrDialog({
       setState({ kind: 'sending', step: 'Creating page in Notion…' });
       const page = await publishReview(apiBase, { dataSourceId: target, document, images });
       setState({ kind: 'done', url: page.url });
+      onPublished?.();
     } catch (e) {
-      setState({ kind: 'error', message: e instanceof Error ? e.message : 'Something went wrong.' });
+      setState({ kind: 'error', message: plainError(e) });
     }
   };
 
@@ -135,7 +142,7 @@ export function AsrDialog({
           <p>
             <strong>Your review page is ready.</strong>
             <br />
-            <span className="muted">Scorecard, charts and trades are filled in — add your reflections in Notion.</span>
+            <span className="muted">Scorecard, charts, trades and your reflection are filled in.</span>
           </p>
           <div className="dialog__actions">
             <button className="btn btn--ghost" onClick={onClose}>
@@ -154,34 +161,46 @@ export function AsrDialog({
             </p>
           )}
 
-          <label className="field">
-            <span className="label">Reviews database</span>
-            <span className="select">
-              <select value={target} onChange={(e) => setTarget(e.target.value)} disabled={!datasets || sending}>
-                <option value="">{datasets ? 'Choose a database…' : 'Loading databases…'}</option>
-                {datasets?.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.icon ? `${d.icon} ` : ''}
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-              <Icon name="chevronDown" size={12} className="select__chevron" />
-            </span>
-            <span className="muted small">
-              {loadError ??
-                'A new page is added to this database. Title, period, dates, Net R, win rate, trades and P/L fill matching properties automatically.'}
-            </span>
-          </label>
+          {target && !changing && datasets ? (
+            <p className="field">
+              <span className="label">Reviews database</span>
+              <span>
+                Publishing to <strong>{datasets.find((d) => d.id === target)?.name}</strong>{' '}
+                <button className="link small" onClick={() => setChanging(true)} disabled={sending}>
+                  Change
+                </button>
+              </span>
+            </p>
+          ) : (
+            <label className="field">
+              <span className="label">Reviews database</span>
+              <span className="select">
+                <select value={target} onChange={(e) => setTarget(e.target.value)} disabled={!datasets || sending}>
+                  <option value="">{datasets ? 'Choose a database…' : 'Loading databases…'}</option>
+                  {datasets?.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.icon ? `${d.icon} ` : ''}
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+                <Icon name="chevronDown" size={12} className="select__chevron" />
+              </span>
+              <span className="muted small">
+                {loadError ??
+                  'A new page is added to this database. Title, period, dates, Net R, win rate, trades and P/L fill matching properties automatically.'}
+              </span>
+            </label>
+          )}
 
           <fieldset className="dialog__fieldset">
             <legend className="label">Include</legend>
             <ul className="dialog__checks">
               <li>
-                <Icon name="check" size={12} /> Scorecard vs last period, setups, best & worst trades, behaviour tags, flow and missed trades
+                <Icon name="check" size={12} /> Scorecard vs last period, setups, best & worst trades, behaviour tags, flow, missed trades, and your settled skips (old you and emotions)
               </li>
               <li>
-                <Icon name="check" size={12} /> Reflection prompts and an action list to fill in
+                <Icon name="check" size={12} /> Reflection questions, with any answers you wrote here, and an action list
               </li>
               {charts.map((c) => (
                 <li key={c.key}>

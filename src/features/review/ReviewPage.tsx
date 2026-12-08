@@ -1,34 +1,47 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { breakdown, dailyEquity, performance } from '../../domain/analytics/analytics';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { breakdown, dailyEquity, dailyStats, performance } from '../../domain/analytics/analytics';
 import { getDimension } from '../../domain/analytics/dimensions';
 import { tagSummary, type TagTone } from '../../domain/tags/tags';
 import { periodRange, shiftPeriod, PERIOD_NOUN, type ReviewPeriod } from '../../domain/analytics/review';
 import type { FlowEntry, FlowRepository } from '../../domain/flow/flow';
-import { buildAsr, PLAN_LABEL } from '../../domain/review/asr';
-import { dayRows, discipline, opportunityGaps, patterns, repeatableTags, subPanels, tradeQuality } from '../../domain/review/centre';
+import { buildAsr, PLAN_LABEL, REFLECTION } from '../../domain/review/asr';
+import { loadReflection, reflected } from '../../domain/review/reflection';
+import { dayRows, discipline, opportunityGaps, patterns, repeatableTags, monthByMonth, subPanels, tradeQuality } from '../../domain/review/centre';
 import { centreTarget } from '../../domain/centre/settings';
-import { syncPlanItem, syncTradeRating } from '../../sources/http/reviewPublisher';
-import { planKey, type DailyRepository, type DailyReview, type PlanItem, type PlanRepository } from '../../domain/review/daily';
+import { syncPlanItem } from '../../sources/http/reviewPublisher';
+import { markPublished, publishedReviews, reviewState } from '../../domain/review/tradeReview';
+import type { TradeSync } from '../../domain/trades/writeback';
+import { carryForward, planKey, type DailyRepository, type DailyReview, type PlanItem, type PlanRepository } from '../../domain/review/daily';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { isMissed, isTaken } from '../../domain/trades/status';
 import type { StandardTrade } from '../../domain/trades/types';
-import { LineChart, type LineSeries } from '../../ui/charts/LineChart';
+import { LineChart } from '../../ui/charts/LineChart';
 import { ChartExport } from '../../ui/ChartExport';
 import { PageHeader } from '../../ui/PageHeader';
 import { fmtDate, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 import { BreakdownTable } from '../performance/BreakdownTable';
 import { AsrDialog, type AsrChart } from './AsrDialog';
 import { DailyReviewPage } from './DailyReviewPage';
-import { DaySummaries, DisciplinePanel, GapsPanel, PatternsPanel, PlanPanel, RepeatableTagsPanel, ScoreTrend, SubPanels, type FocusCandidate } from './CentreSections';
+import { WeekEquity } from './WeekEquity';
+import { DaySummaries, DisciplinePanel, GapsPanel, MonthByMonth, PatternsPanel, PlanPanel, RepeatableTagsPanel, ScoreTrend, SubPanels, type FocusCandidate } from './CentreSections';
 import { FocusAreas } from './FocusAreas';
-import { RateTrades, RatingGapsPanel } from './RatingReview';
+import { RatingGapsPanel, TradeReviewCards } from './RatingReview';
+import { useTradeEditing } from './useTradeEditing';
+import { plainError } from '../../domain/plainError';
+import { ReflectionPanel, WeekChecklist, type WeekStep } from './WeeklyFlow';
+import { DecisionsPanel } from '../moments/DecisionsPanel';
+import { EmotionInsights } from '../moments/EmotionInsights';
+import { OldYouPanel } from '../moments/OldYouPanel';
+import type { MomentServices } from '../moments/saveMoment';
+import { decisionSummary, momentDay, oldYouLine, settleable, type Moment } from '../../domain/moments/moments';
 import { activeFocusAreas, MAX_ACTIVE_FOCUS } from '../../domain/review/focus';
 
 export interface ReviewPublishing {
   live: boolean;
   connector: DataSourceConnector;
   apiBase: string;
+  sync: TradeSync;
 }
 
 export type ReviewTab = 'day' | ReviewPeriod;
@@ -50,7 +63,6 @@ function Delta({ value, unit, invert }: { value: number | null; unit: 'R' | 'pts
   const text = unit === 'R' ? fmtR(r) : unit === 'pts' ? `${r > 0 ? '+' : ''}${r} pts` : `${r > 0 ? '+' : ''}${r}`;
   return <span className={`delta delta--${cls}`}>{text} vs prior</span>;
 }
-
 
 function TradeList({ title, trades }: { title: string; trades: StandardTrade[] }) {
   return (
@@ -111,30 +123,34 @@ function TagList({ title, items, empty, tone = 'neutral' }: { title: string; ite
 const rFormat = (v: number) => (v === 0 ? '0' : `${v > 0 ? '+' : ''}${Number(v.toFixed(2))}R`);
 
 const HEADER = {
-  title: 'Review Centre',
-  description: 'A single home for your review process — daily ASRs feed your weekly, monthly and quarterly reviews.',
+  title: 'Review',
+  description: 'An ASR is your written review of a day, week, month or quarter. Daily ASRs feed your weekly, monthly and quarterly reviews.',
 };
-const PERIOD_ADJ: Record<ReviewPeriod, string> = { week: 'weekly', month: 'monthly', quarter: 'quarterly' };
+const PERIOD_ADJ: Record<ReviewPeriod, string> = {
+  week: 'weekly',
+  month: 'monthly',
+  quarter: 'quarterly',
+};
+/** Weekly: the work first (trades, objectives, reflection), then the reading. */
+const WEEK_ORDER = ['focus', 'metrics', 'equity', 'subs', 'trades', 'decisions', 'plan', 'reflection', 'setups', 'tags', 'missed', 'disc', 'gaps'];
+const PERIOD_ORDER = ['metrics', 'subs', 'oldyou', 'focus', 'opps', 'emotions', 'details'];
+/** Month and quarter: the supporting panels, folded under "Details". */
+const DETAIL_ORDER = ['equity', 'disc', 'gaps', 'best', 'setups', 'tags', 'missed'];
+
 const PLAN_HINT: Record<ReviewPeriod, string> = {
-  week: 'What you committed to this week. Click a status to mark it kept or missed.',
+  week: 'The objectives you set last week. Assess each one: completed, carried forward or dropped.',
   month: 'The areas you are working on this month.',
   quarter: 'Your strategic objectives for the quarter.',
 };
 
-export function ReviewPage(props: {
-  trades: TradeRepository;
-  period: ReviewTab;
-  flow?: FlowRepository;
-  daily: DailyRepository;
-  plans: PlanRepository;
-  publishing: ReviewPublishing;
-  date?: string;
-}) {
+export type MomentsAccess = { services: MomentServices; open: (m: Moment | null, day?: string) => void };
+
+export function ReviewPage(props: { trades: TradeRepository; period: ReviewTab; flow?: FlowRepository; daily: DailyRepository; plans: PlanRepository; publishing: ReviewPublishing; date?: string; moments?: MomentsAccess }) {
   if (props.period === 'day') {
     return (
       <div className="page">
         <PageHeader title={HEADER.title} description={HEADER.description} tabs={TABS} activeTab="day" />
-        <DailyReviewPage trades={props.trades} flow={props.flow} daily={props.daily} publishing={props.publishing} date={props.date} />
+        <DailyReviewPage trades={props.trades} flow={props.flow} daily={props.daily} publishing={props.publishing} date={props.date} moments={props.moments} />
       </div>
     );
   }
@@ -148,6 +164,7 @@ function PeriodReview({
   daily: dailyRepo,
   plans,
   publishing,
+  moments,
 }: {
   trades: TradeRepository;
   period: ReviewPeriod;
@@ -155,18 +172,23 @@ function PeriodReview({
   daily: DailyRepository;
   plans: PlanRepository;
   publishing: ReviewPublishing;
+  moments?: MomentsAccess;
 }) {
+  const [momentList, setMomentList] = useState<Moment[]>([]);
+  useEffect(() => void moments?.services.repo.list().then(setMomentList), [moments?.services.repo]);
+  // Settling in the Decisions step updates the other Moment panels on the page straight away.
+  const mergeMoments = (changed: Moment[]) => setMomentList((all) => [...all.filter((m) => !changed.some((c) => c.id === m.id)), ...changed]);
   const [reviews, setReviews] = useState<DailyReview[]>([]);
   const [planVersion, setPlanVersion] = useState(0);
   const [planSync, setPlanSync] = useState<string | null>(null);
-  const [rating, setRating] = useState<{ saving: Set<string>; error: string | null }>({ saving: new Set(), error: null });
+  const sync = publishing.sync;
   useEffect(() => void dailyRepo.list().then(setReviews), [dailyRepo]);
   const [all, setAll] = useState<StandardTrade[] | null>(null);
   const [anchor, setAnchor] = useState<string | null>(null);
   const [flow, setFlow] = useState<FlowEntry[]>([]);
   const [asrOpen, setAsrOpen] = useState(false);
   const equityRef = useRef<HTMLDivElement>(null);
-  const missedRef = useRef<HTMLDivElement>(null);
+  const oldYouRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => void flowRepo?.list().then(setFlow), [flowRepo]);
 
@@ -182,6 +204,13 @@ function PeriodReview({
     });
   }, [repo, period]);
 
+  const editing = useTradeEditing(period === 'week' ? all : null, setAll, {
+    sync,
+    connector: publishing.connector,
+    live: publishing.live,
+  });
+  const [, setReflectionVersion] = useState(0);
+
   const range = anchor ? periodRange(period, anchor) : null;
   const prevRange = anchor ? periodRange(period, shiftPeriod(period, anchor, -1)) : null;
   const inRange = (t: StandardTrade, r: { start: string; end: string }) => t.trade_date >= r.start && t.trade_date <= r.end;
@@ -193,20 +222,17 @@ function PeriodReview({
   const prev = useMemo(() => performance(prevTaken), [prevTaken]);
   const setups = useMemo(() => breakdown(taken, getDimension('setup')), [taken]);
   const tagSections = useMemo(() => tagSummary(taken, missed), [taken, missed]);
-  const missedSeries = useMemo((): LineSeries[] => {
-    const realPts = dailyEquity(taken).map((p) => ({ date: p.date, value: p.r }));
-    const potentialPts = dailyEquity([...taken, ...missed]).map((p) => ({ date: p.date, value: p.r }));
-    return [
-      { key: 'real', label: 'Real (taken)', color: 'var(--chart-1)', points: realPts },
-      { key: 'potential', label: 'With missed trades', color: 'var(--chart-3)', points: potentialPts },
-    ];
-  }, [taken, missed]);
 
   const today = todayIso();
   const rows = useMemo(() => (range ? dayRows(range, taken, reviews, flow) : []), [range?.start, taken, reviews, flow]); // eslint-disable-line react-hooks/exhaustive-deps
   const panels = useMemo(
     () => (range && period !== 'week' ? subPanels(period, range, all?.filter((t) => isTaken(t)) ?? [], reviews, flow, today) : []),
     [range?.start, all, reviews, flow, period], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const months = useMemo(
+    () => (range && period === 'month' ? monthByMonth(range, all?.filter((t) => isTaken(t)) ?? [], reviews, flow, plans.entries(), today) : []),
+    [range?.start, all, reviews, flow, period, planVersion], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (!all || !range || !anchor) return null;
@@ -217,37 +243,37 @@ function PeriodReview({
   void planVersion;
   const planItems = plans.get(key);
   const focusEntries = activeFocusAreas(plans.entries());
-  const focusedSources = new Set(plans.entries().filter((e) => e.item.source).map((e) => e.item.source!));
+  const focusedSources = new Set(
+    plans
+      .entries()
+      .filter((e) => e.item.source)
+      .map((e) => e.item.source!),
+  );
   const allTaken = all.filter((t) => isTaken(t));
   const addFocus = (c: FocusCandidate) => {
-    if (focusEntries.length >= MAX_ACTIVE_FOCUS && !window.confirm(`You already have ${focusEntries.length} active focus areas. We suggest no more than ${MAX_ACTIVE_FOCUS} at a time — add another anyway?`)) return;
+    if (
+      focusEntries.length >= MAX_ACTIVE_FOCUS &&
+      !window.confirm(`You already have ${focusEntries.length} active focus areas. We suggest no more than ${MAX_ACTIVE_FOCUS} at a time — add another anyway?`)
+    )
+      return;
     const monthKey = planKey('month', periodRange('month', today).start);
-    const item: PlanItem = { id: `p${Date.now().toString(36)}`, text: c.label, status: 'open', source: c.source, goal: c.goal, start: today };
+    const item: PlanItem = {
+      id: `p${Date.now().toString(36)}`,
+      text: c.label,
+      status: 'open',
+      source: c.source,
+      goal: c.goal,
+      start: today,
+    };
     setPlan(monthKey)([...plans.get(monthKey), item]);
   };
   const closeFocus = (k: string, item: PlanItem, status: PlanItem['status']) => setPlan(k)(plans.get(k).map((x) => (x.id === item.id ? { ...x, status } : x)));
 
-  /** Save a review rating locally, then on the trade's Notion page. */
-  const rateTrade = async (t: StandardTrade, value: number | null) => {
-    const updated: StandardTrade = { ...t, optional: { ...t.optional, review_rating: value } };
-    setAll((prev) => (prev ? prev.map((x) => (x.id === t.id ? updated : x)) : prev));
-    await repo.upsertMany([updated]);
-    if (!publishing.live || t.source.kind !== 'notion') return;
-    setRating((r) => ({ saving: new Set(r.saving).add(t.id), error: null }));
-    try {
-      await syncTradeRating(publishing.apiBase, { dataSourceId: t.source.datasetId, pageId: t.source.recordId, value });
-      setRating((r) => {
-        const saving = new Set(r.saving);
-        saving.delete(t.id);
-        return { saving, error: null };
-      });
-    } catch (e) {
-      setRating((r) => {
-        const saving = new Set(r.saving);
-        saving.delete(t.id);
-        return { saving, error: `Saved in Tradelens, but not in Notion: ${e instanceof Error ? e.message : 'unknown error'}` };
-      });
-    }
+  const weekTrades = [...taken].sort((a, b) => a.trade_date.localeCompare(b.trade_date));
+  /** Publishing the weekly review closes the loop on every assessed trade. */
+  const onPublished = () => {
+    markPublished(key);
+    for (const t of weekTrades) if (reviewState(t) === 'ready') editing.onEdit(t, { review_status: 'Reviewed' });
   };
   const nextItems = plans.get(nextKey);
   const setPlan = (k: string) => (items: PlanItem[]) => {
@@ -272,33 +298,273 @@ function PeriodReview({
     try {
       let next = after;
       for (const item of changed) {
-        const page = await syncPlanItem(publishing.apiBase, { dataSourceId, item, period: keyPeriod, start: item.start ?? start, end });
+        const page = await syncPlanItem(publishing.apiBase, {
+          dataSourceId,
+          item,
+          period: keyPeriod,
+          start: item.start ?? start,
+          end,
+        });
         if (page.id && !item.notion) next = next.map((x) => (x.id === item.id ? { ...x, notion: { pageId: page.id, url: page.url } } : x));
       }
-      for (const item of removed) await syncPlanItem(publishing.apiBase, { dataSourceId, item, period: keyPeriod, start, end, archive: true });
+      for (const item of removed)
+        await syncPlanItem(publishing.apiBase, {
+          dataSourceId,
+          item,
+          period: keyPeriod,
+          start,
+          end,
+          archive: true,
+        });
       if (next !== after) {
         // Keep any edits made while the sync was in flight; only attach the new page ids.
-        plans.set(k, plans.get(k).map((x) => next.find((n) => n.id === x.id && n.notion && !x.notion) ?? x));
+        plans.set(
+          k,
+          plans.get(k).map((x) => next.find((n) => n.id === x.id && n.notion && !x.notion) ?? x),
+        );
         setPlanVersion((v) => v + 1);
       }
       setPlanSync(null);
     } catch (e) {
-      setPlanSync(e instanceof Error ? e.message : 'Could not sync to Notion.');
+      setPlanSync(plainError(e, 'Could not sync to Notion.'));
     }
   };
   const hasPrev = prevTaken.length > 0;
   const sorted = [...taken].sort((a, b) => b.result_r - a.result_r);
   const best = sorted.filter((t) => t.result_r > 0).slice(0, 3);
-  const worst = [...sorted].reverse().filter((t) => t.result_r < 0).slice(0, 3);
+  const worst = [...sorted]
+    .reverse()
+    .filter((t) => t.result_r < 0)
+    .slice(0, 3);
   const missedR = missed.filter((t) => t.result_r > 0).reduce((a, t) => a + t.result_r, 0);
   const noun = PERIOD_NOUN[period];
+  const periodMoments = momentList.filter((m) => momentDay(m) >= range.start && momentDay(m) <= range.end);
+  const decisions = decisionSummary(periodMoments.filter(settleable));
   const isCurrent = range.start <= todayIso() && todayIso() <= range.end;
-  const potentialNet = missedSeries[1].points.at(-1)?.value ?? 0;
+  const potentialNet = perf.netR + missed.reduce((a, t) => a + t.result_r, 0);
   const asrCharts: AsrChart[] = [
-    ...(taken.length ? [{ key: 'equity', label: 'Equity curve', ref: equityRef, title: `Equity · ${range.label}`, subtitle: `Cumulative R · ${fmtR(perf.netR)}` }] : []),
-    ...(missed.length
-      ? [{ key: 'missed', label: 'Real vs missed equity', ref: missedRef, title: `Real vs missed equity · ${range.label}`, subtitle: `Real ${fmtR(perf.netR)} · with missed trades ${fmtR(potentialNet)}` }]
+    ...(taken.length
+      ? [
+          {
+            key: 'equity',
+            label: 'Equity curve',
+            ref: equityRef,
+            title: `Equity · ${range.label}`,
+            subtitle: `Cumulative R · ${fmtR(perf.netR)}`,
+          },
+        ]
       : []),
+    ...(period !== 'week' && periodMoments.some((m) => m.outcome === 'Good skip')
+      ? [{ key: 'oldyou', label: 'You vs old you', ref: oldYouRef, title: `You vs old you · ${range.label}`, subtitle: oldYouLine(periodMoments.filter((m) => m.outcome === 'Good skip').length) }]
+      : []),
+  ];
+
+  const focusPanel = (focusEntries.length > 0 || period === 'month') && <FocusAreas entries={focusEntries} trades={allTaken} today={today} onClose={closeFocus} />;
+  const sections: Record<string, React.ReactNode> = {
+    metrics: (
+      <div className="metrics metrics--6">
+        <Stat
+          label="Net R"
+          value={fmtR(perf.netR)}
+          tone={perf.netR > 0 ? 'positive' : perf.netR < 0 ? 'negative' : undefined}
+          foot={<Delta value={hasPrev ? perf.netR - prev.netR : null} unit="R" />}
+        />
+        <Stat
+          label="Win rate"
+          value={fmtWinRate(perf.winRate)}
+          foot={<Delta value={hasPrev && perf.winRate !== null && prev.winRate !== null ? Math.round((perf.winRate - prev.winRate) * 100) : null} unit="pts" />}
+        />
+        <Stat label="Trades" value={perf.count} foot={<Delta value={hasPrev ? perf.count - prev.count : null} unit="count" />} />
+        <Stat label="Profit factor" value={perf.profitFactor === null ? '—' : perf.profitFactor.toFixed(2)} foot={`Prior: ${prev.profitFactor === null ? '—' : prev.profitFactor.toFixed(2)}`} />
+        <Stat label="Net P/L" value={fmtPct(perf.netPl)} tone={perf.netPl > 0 ? 'positive' : perf.netPl < 0 ? 'negative' : undefined} foot={`Expectancy ${fmtR(perf.avgR)}`} />
+        <Stat
+          label="Max drawdown"
+          value={perf.maxDrawdownR ? `\u2212${perf.maxDrawdownR.toFixed(2)}R` : '0R'}
+          tone={perf.maxDrawdownR ? 'negative' : undefined}
+          foot={`Streaks ${perf.longestWinStreak}W / ${perf.longestLossStreak}L`}
+        />
+      </div>
+    ),
+    subs: (
+      <>
+        {period === 'week' && <DaySummaries rows={rows} today={today} />}
+        {period === 'month' && <SubPanels title="Weeks" panels={panels} />}
+        {period === 'month' && <MonthByMonth panels={months} current={range.start} onPick={setAnchor} />}
+        {period === 'quarter' && <SubPanels title="Months" panels={panels} />}
+      </>
+    ),
+    equity: period === 'week' ? (
+      <WeekEquity taken={taken} missed={missed} moments={momentList} start={range.start} end={range.end} label={range.label} chartRef={equityRef} />
+    ) : (
+      <section className="panel">
+        <header className="panel__head">
+          <h2 className="section-title">Equity this {noun}</h2>
+          <ChartExport target={equityRef} title={`Equity · ${range.label}`} subtitle={`Cumulative R · ${fmtR(perf.netR)}`} />
+          <span className="panel__aside muted">{perf.tradingDays} trading days</span>
+        </header>
+        <div className="panel__body" ref={equityRef}>
+          <LineChart
+            height={220}
+            series={[
+              {
+                key: 'r',
+                label: 'Cumulative R',
+                color: 'var(--chart-1)',
+                points: dailyEquity(taken).map((p) => ({
+                  date: p.date,
+                  value: p.r,
+                })),
+              },
+            ]}
+            format={rFormat}
+            ariaLabel={`Cumulative R for ${range.label}: ${fmtR(perf.netR)}`}
+          />
+        </div>
+      </section>
+    ),
+    disc: <DisciplinePanel d={disc} q={quality} />,
+    trades: <>{period === 'week' && <TradeReviewCards trades={weekTrades} {...editing} />}</>,
+    decisions: period === 'week' && moments && (
+      <DecisionsPanel key={key} services={moments.services} start={range.start} end={range.end} onOpen={moments.open} onChange={mergeMoments} />
+    ),
+    oldyou: (
+      <OldYouPanel dayR={new Map([...dailyStats(taken).values()].map((d) => [d.date, d.netR]))} moments={momentList} start={range.start} end={range.end} label={range.label} chartRef={oldYouRef} />
+    ),
+    emotions: period !== 'week' && <EmotionInsights moments={periodMoments} title={`Your skips by emotion this ${noun}`} />,
+    gaps: (
+      <>
+        <RatingGapsPanel trades={taken} />
+        {period !== 'week' && <ScoreTrend rows={rows} />}
+        {period === 'quarter' && <PatternsPanel {...patterns(taken)} />}
+        {period !== 'week' && <RepeatableTagsPanel tags={repeatableTags(taken, rows)} />}
+      </>
+    ),
+    opps: period === 'month' && (
+      <div id="review-gaps">
+        <GapsPanel g={opportunityGaps(taken, missed, rows, today)} onFocus={addFocus} focused={focusedSources} />
+      </div>
+    ),
+    best: (
+      <div className="grid-2">
+        <TradeList title="Best trades" trades={best} />
+        <TradeList title="Worst trades" trades={worst} />
+      </div>
+    ),
+    setups: (
+      <>
+        {setups.length > 0 && (
+          <section className="panel">
+            <header className="panel__head">
+              <h2 className="section-title">Setups this {noun}</h2>
+            </header>
+            <BreakdownTable rows={setups} label="Setup" />
+          </section>
+        )}
+      </>
+    ),
+    tags: (
+      <section className="panel">
+        <header className="panel__head">
+          <div>
+            <h2 className="section-title">Behaviour & tags</h2>
+            <p className="section-sub">Mistakes include missed trades, so each one shows its full cost.</p>
+          </div>
+        </header>
+        {tagSections.length === 0 ? (
+          <p className="panel__body muted">No tags this {noun}. Add Behaviour, Technical or Psychology tags to your trades in Notion to see patterns here.</p>
+        ) : (
+          <div className="tag-lists">
+            {tagSections.map((sec) => (
+              <TagList key={sec.title} title={sec.title} tone={sec.tone} items={sec.items} empty="" />
+            ))}
+          </div>
+        )}
+      </section>
+    ),
+    missed: (
+      <section className="panel">
+        <header className="panel__head">
+          <h2 className="section-title">Missed this {noun}</h2>
+          {missed.length > 0 && (
+            <a className="link small" href="#/missed">
+              Real vs missed equity <Icon name="arrowRight" size={12} />
+            </a>
+          )}
+        </header>
+        {missed.length === 0 ? (
+          <p className="panel__body muted">No missed trades logged.</p>
+        ) : (
+          <div className="panel__body review-missed">
+            <p>
+              <strong>{missed.length}</strong> missed trade
+              {missed.length === 1 ? '' : 's'} — <span className="num-gain">{fmtR(missedR)}</span> left on the table from would-be winners. Taking them all would
+              have made {fmtR(potentialNet)} instead of {fmtR(perf.netR)}.
+            </p>
+            <ul className="chips">
+              {missed.map((t) => (
+                <li key={t.id} className="chip">
+                  {t.currency_pair} · {fmtR(t.result_r)}
+                  {typeof t.optional.missed_reason === 'string' && <span className="muted"> · {t.optional.missed_reason}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+    ),
+    plan: (
+      <PlanPanel
+        title={`${PLAN_LABEL[period]} this ${noun}`}
+        hint={PLAN_HINT[period]}
+        items={planItems}
+        onChange={setPlan(key)}
+        nextTitle={`${PLAN_LABEL[period]} for next ${noun}`}
+        nextItems={nextItems}
+        onNextChange={setPlan(nextKey)}
+        onCarry={
+          period === 'week'
+            ? (id) => {
+                const r = carryForward(planItems, nextItems, id);
+                setPlan(key)(r.items);
+                setPlan(nextKey)(r.next);
+              }
+            : undefined
+        }
+        syncNote={planSync ? <span className="num-loss">Notion sync failed: {planSync}</span> : centreTarget('plans') && publishing.live ? 'Synced to Plans in your Trading Centre.' : undefined}
+      />
+    ),
+    reflection: period === 'week' ? <ReflectionPanel key={key} planKey={key} questions={REFLECTION.week} onChange={() => setReflectionVersion((v) => v + 1)} /> : null,
+  };
+  const pendingTrades = weekTrades.filter((t) => reviewState(t) === 'pending').length;
+  const openObjectives = planItems.filter((i) => i.text.trim() && i.status === 'open').length;
+  const published = publishedReviews().has(key);
+  const weekSteps: WeekStep[] = [
+    {
+      target: 'review-trades',
+      label: 'Assess trades',
+      done: pendingTrades === 0,
+      detail: weekTrades.length ? `${weekTrades.length - pendingTrades} of ${weekTrades.length}` : undefined,
+    },
+    ...(decisions.total
+      ? [{ target: 'review-decisions', label: 'Settle decisions', done: decisions.settled === decisions.total, detail: `${decisions.settled} of ${decisions.total}` }]
+      : []),
+    {
+      target: 'review-objectives',
+      label: 'Review objectives',
+      done: openObjectives === 0,
+      detail: openObjectives ? `${openObjectives} open` : undefined,
+    },
+    {
+      target: 'review-reflection',
+      label: 'Reflect',
+      done: reflected(loadReflection(key)),
+    },
+    {
+      target: 'review-objectives',
+      label: 'Set next week',
+      done: nextItems.some((i) => i.text.trim()),
+      detail: undefined,
+    },
   ];
 
   return (
@@ -318,7 +584,7 @@ function PeriodReview({
             This {noun}
           </button>
         )}
-        {(taken.length > 0 || missed.length > 0) && (
+        {period !== 'week' && (taken.length > 0 || missed.length > 0) && (
           <div className="period-nav__actions">
             <button className="btn btn--sm btn--primary" onClick={() => setAsrOpen(true)}>
               <Icon name="send" size={14} /> Create {PERIOD_ADJ[period]} ASR
@@ -330,149 +596,63 @@ function PeriodReview({
       <AsrDialog
         open={asrOpen}
         onClose={() => setAsrOpen(false)}
+        onPublished={period === 'week' ? onPublished : undefined}
         live={publishing.live}
         connector={publishing.connector}
         apiBase={publishing.apiBase}
         periodLabel={range.label}
         charts={asrCharts}
-        build={(images) => buildAsr({ period, range, taken, prevTaken, missed, flow, images, daily: reviews, plan: planItems, nextPlan: nextItems, today })}
+        build={(images) =>
+          buildAsr({
+            period,
+            range,
+            taken,
+            prevTaken,
+            missed,
+            flow,
+            images,
+            moments: periodMoments,
+            daily: reviews,
+            plan: planItems,
+            nextPlan: nextItems,
+            months,
+            today,
+            reflection: period === 'week' ? loadReflection(key) : undefined,
+          })
+        }
       />
 
-      {(focusEntries.length > 0 || period === 'month') && <FocusAreas entries={focusEntries} trades={allTaken} today={today} onClose={closeFocus} />}
-
       {taken.length === 0 && missed.length === 0 ? (
-        <div className="empty-state panel">
+        <>
+          {focusPanel}
+          <div className="empty-state panel">
           <h2 className="section-title">No trades this {noun}</h2>
           <p className="muted">Use the arrows to step to a {noun} with trades.</p>
-        </div>
+          </div>
+        </>
       ) : (
         <>
-          <div className="metrics metrics--6">
-            <Stat label="Net R" value={fmtR(perf.netR)} tone={perf.netR > 0 ? 'positive' : perf.netR < 0 ? 'negative' : undefined} foot={<Delta value={hasPrev ? perf.netR - prev.netR : null} unit="R" />} />
-            <Stat
-              label="Win rate"
-              value={fmtWinRate(perf.winRate)}
-              foot={<Delta value={hasPrev && perf.winRate !== null && prev.winRate !== null ? Math.round((perf.winRate - prev.winRate) * 100) : null} unit="pts" />}
-            />
-            <Stat label="Trades" value={perf.count} foot={<Delta value={hasPrev ? perf.count - prev.count : null} unit="count" />} />
-            <Stat label="Profit factor" value={perf.profitFactor === null ? '—' : perf.profitFactor.toFixed(2)} foot={`Prior: ${prev.profitFactor === null ? '—' : prev.profitFactor.toFixed(2)}`} />
-            <Stat label="Net P/L" value={fmtPct(perf.netPl)} tone={perf.netPl > 0 ? 'positive' : perf.netPl < 0 ? 'negative' : undefined} foot={`Expectancy ${fmtR(perf.avgR)}`} />
-            <Stat label="Max drawdown" value={perf.maxDrawdownR ? `\u2212${perf.maxDrawdownR.toFixed(2)}R` : '0R'} tone={perf.maxDrawdownR ? 'negative' : undefined} foot={`Streaks ${perf.longestWinStreak}W / ${perf.longestLossStreak}L`} />
-          </div>
-
-          {period === 'week' && <DaySummaries rows={rows} today={today} />}
-          {period === 'month' && <SubPanels title="Weeks" panels={panels} />}
-          {period === 'quarter' && <SubPanels title="Months" panels={panels} />}
-
-          <section className="panel">
-            <header className="panel__head">
-              <h2 className="section-title">Equity this {noun}</h2>
-              <ChartExport target={equityRef} title={`Equity · ${range.label}`} subtitle={`Cumulative R · ${fmtR(perf.netR)}`} />
-              <span className="panel__aside muted">{perf.tradingDays} trading days</span>
-            </header>
-            <div className="panel__body" ref={equityRef}>
-              <LineChart
-                height={220}
-                series={[{ key: 'r', label: 'Cumulative R', color: 'var(--chart-1)', points: dailyEquity(taken).map((p) => ({ date: p.date, value: p.r })) }]}
-                format={rFormat}
-                ariaLabel={`Cumulative R for ${range.label}: ${fmtR(perf.netR)}`}
-              />
-            </div>
-          </section>
-
-          {missed.length > 0 && (
-            <section className="panel">
-              <header className="panel__head">
-                <h2 className="section-title">Real vs missed equity</h2>
-                <ChartExport target={missedRef} title={`Real vs missed equity · ${range.label}`} subtitle={`Real ${fmtR(perf.netR)} · with missed trades ${fmtR(potentialNet)}`} />
-              </header>
-              <div className="panel__body" ref={missedRef}>
-                <LineChart
-                  height={220}
-                  series={missedSeries}
-                  format={rFormat}
-                  ariaLabel={`Real equity ${fmtR(perf.netR)} versus equity including missed trades ${fmtR(potentialNet)} for ${range.label}`}
-                />
-              </div>
-            </section>
-          )}
-
-          <DisciplinePanel d={disc} q={quality} />
-          {period === 'week' && <RateTrades trades={[...taken].sort((a, b) => a.trade_date.localeCompare(b.trade_date))} onRate={(t, v) => void rateTrade(t, v)} saving={rating.saving} error={rating.error} />}
-          <RatingGapsPanel trades={taken} />
-          {period !== 'week' && <ScoreTrend rows={rows} />}
-          {period === 'quarter' && <PatternsPanel {...patterns(taken)} />}
-          {period !== 'week' && <RepeatableTagsPanel tags={repeatableTags(taken, rows)} />}
-          {period === 'month' && <GapsPanel g={opportunityGaps(taken, missed, rows, today)} onFocus={addFocus} focused={focusedSources} />}
-
-          <div className="grid-2">
-            <TradeList title="Best trades" trades={best} />
-            <TradeList title="Worst trades" trades={worst} />
-          </div>
-
-          {setups.length > 0 && (
-            <section className="panel">
-              <header className="panel__head">
-                <h2 className="section-title">Setups this {noun}</h2>
-              </header>
-              <BreakdownTable rows={setups} label="Setup" />
-            </section>
-          )}
-
-          <section className="panel">
-            <header className="panel__head">
-              <div>
-                <h2 className="section-title">Behaviour & tags</h2>
-                <p className="section-sub">Mistakes include missed trades, so each one shows its full cost.</p>
-              </div>
-            </header>
-            {tagSections.length === 0 ? (
-              <p className="panel__body muted">No tags this {noun}. Add Behaviour, Technical or Psychology tags to your trades in Notion to see patterns here.</p>
-            ) : (
-              <div className="tag-lists">
-                {tagSections.map((sec) => (
-                  <TagList key={sec.title} title={sec.title} tone={sec.tone} items={sec.items} empty="" />
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="panel">
-            <header className="panel__head">
-              <h2 className="section-title">Missed this {noun}</h2>
-              {missed.length > 0 && <a className="link small" href="#/missed">All missed trades</a>}
-            </header>
-            {missed.length === 0 ? (
-              <p className="panel__body muted">No missed trades logged.</p>
-            ) : (
-              <div className="panel__body review-missed">
-                <p>
-                  <strong>{missed.length}</strong> missed trade{missed.length === 1 ? '' : 's'} — <span className="num-gain">{fmtR(missedR)}</span> left on the table from would-be winners.
-                </p>
-                <ul className="chips">
-                  {missed.map((t) => (
-                    <li key={t.id} className="chip">
-                      {t.currency_pair} · {fmtR(t.result_r)}
-                      {typeof t.optional.missed_reason === 'string' && <span className="muted"> · {t.optional.missed_reason}</span>}
-                    </li>
+          {period === 'week' && <WeekChecklist steps={weekSteps} published={published} onPublish={() => setAsrOpen(true)} />}
+          {(period === 'week' ? WEEK_ORDER : PERIOD_ORDER).map((k) => (
+            <Fragment key={k}>
+              {k === 'focus' ? (
+                focusPanel
+              ) : k === 'details' ? (
+                <details className="review-details">
+                  <summary>Details: equity, discipline, ratings, best and worst trades, setups, tags and missed trades</summary>
+                  {DETAIL_ORDER.map((d) => (
+                    <Fragment key={d}>{sections[d]}</Fragment>
                   ))}
-                </ul>
-              </div>
-            )}
-          </section>
+                </details>
+              ) : (
+                sections[k]
+              )}
+            </Fragment>
+          ))}
         </>
       )}
 
-      <PlanPanel
-        title={`${PLAN_LABEL[period]} this ${noun}`}
-        hint={PLAN_HINT[period]}
-        items={planItems}
-        onChange={setPlan(key)}
-        nextTitle={`${PLAN_LABEL[period]} for next ${noun}`}
-        nextItems={nextItems}
-        onNextChange={setPlan(nextKey)}
-        syncNote={planSync ? <span className="num-loss">Notion sync failed: {planSync}</span> : centreTarget('plans') && publishing.live ? 'Synced to Plans in your Trading Centre.' : undefined}
-      />
+      {!(period === 'week' && (taken.length > 0 || missed.length > 0)) && sections.plan}
     </div>
   );
 }

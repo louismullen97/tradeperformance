@@ -361,3 +361,79 @@
 .content > * + * {
   margin-top: var(--space-5);
 }
+.sidebar__conn-sub.is-error {
+  color: var(--side-error);
+}
+.sidebar__sync {
+  margin-left: auto;
+  color: var(--side-text-2);
+}
+.sidebar__sync:hover {
+  background: var(--side-hover);
+  color: var(--side-text);
+}
+
+.topbar__right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+/* Today's standing against the account's rules; amber from 75% of a limit, red once one is broken. */
+.rule-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-2);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.rule-pill__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gain);
+}
+.rule-pill__name {
+  color: var(--text-1);
+}
+.rule-pill__parts {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rule-pill__more {
+  color: var(--text-3);
+}
+.rule-pill--warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.rule-pill--warning .rule-pill__dot {
+  background: var(--warning-mark);
+}
+.rule-pill--breached {
+  background: var(--loss-soft-strong);
+  color: var(--loss);
+}
+.rule-pill--breached .rule-pill__dot {
+  background: var(--loss);
+}
+@media (max-width: 640px) {
+  .rule-pill__name,
+  .rule-pill__more {
+    display: none;
+  }
+}
+/* The page name keeps its room; the rule line gives way with an ellipsis. */
+.crumbs {
+  flex-shrink: 0;
+}

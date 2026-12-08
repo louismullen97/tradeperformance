@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { dailyFlow, type FlowEntry, type FlowRepository } from '../../domain/flow/flow';
 import { dayRows } from '../../domain/review/centre';
 import { DAILY_TAGS, emptyDaily, hasContent, type DailyRepository, type DailyReview } from '../../domain/review/daily';
@@ -12,7 +12,13 @@ import { periodRange } from '../../domain/analytics/review';
 import { syncDailyReview } from '../../sources/http/reviewPublisher';
 import { centreTarget } from '../../domain/centre/settings';
 import { fmtR, fmtWinRate, Icon, signTone, Spinner, Stat } from '../../ui/primitives';
-import type { ReviewPublishing } from './ReviewPage';
+import { TagPicker } from '../../ui/TagPicker';
+import { plainError } from '../../domain/plainError';
+import type { MomentsAccess, ReviewPublishing } from './ReviewPage';
+import { DayMoments } from '../moments/DayMoments';
+import { TradeCards } from './RatingReview';
+import { FlowCheckIn } from './FlowCheckIn';
+import { useTradeEditing } from './useTradeEditing';
 
 const DAY = 86_400_000;
 const TARGET_KEY = 'tradelens.daily.target.v1';
@@ -73,36 +79,6 @@ function ScorePicker({ label, value, onChange, hint }: { label: string; value: n
   );
 }
 
-function TagPicker({ label, tone, options, value, onChange }: { label: string; tone: 'gain' | 'loss' | 'neutral'; options: string[]; value: string[]; onChange: (v: string[]) => void }) {
-  const [draft, setDraft] = useState('');
-  const all = [...new Set([...options, ...value])];
-  const toggle = (t: string) => onChange(value.includes(t) ? value.filter((x) => x !== t) : [...value, t]);
-  return (
-    <div className="daily-field">
-      <span className="label">{label}</span>
-      <div className="tag-picker">
-        {all.map((t) => (
-          <button key={t} className={`tag-toggle tag-toggle--${tone} ${value.includes(t) ? 'is-active' : ''}`} aria-pressed={value.includes(t)} onClick={() => toggle(t)}>
-            {value.includes(t) && <Icon name="check" size={11} />}
-            {t}
-          </button>
-        ))}
-        <form
-          className="tag-picker__add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const t = draft.trim().replace(/,/g, ' ');
-            if (t && !value.includes(t)) onChange([...value, t]);
-            setDraft('');
-          }}
-        >
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="+ Add tag" aria-label={`Add a ${label.toLowerCase()} tag`} />
-        </form>
-      </div>
-    </div>
-  );
-}
-
 function TextField({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string | null; onChange: (v: string | null) => void }) {
   return (
     <label className="daily-field">
@@ -120,14 +96,21 @@ export function DailyReviewPage({
   daily: dailyRepo,
   publishing,
   date: routeDate,
+  moments,
 }: {
   trades: TradeRepository;
   flow?: FlowRepository;
   daily: DailyRepository;
   publishing: ReviewPublishing;
   date?: string;
+  moments?: MomentsAccess;
 }) {
-  const [date, setDate] = useState(() => routeDate ?? lastWeekday(todayIso()));
+  const [date, setDay] = useState(() => routeDate ?? lastWeekday(todayIso()));
+  // Keep the day in the address, so it survives the page refreshing after a Moment is saved.
+  const setDate = (d: string) => {
+    setDay(d);
+    location.hash = `#/review/day/${d}`;
+  };
   const [trades, setTrades] = useState<StandardTrade[] | null>(null);
   const [flow, setFlow] = useState<FlowEntry[]>([]);
   const [reviews, setReviews] = useState<DailyReview[]>([]);
@@ -138,14 +121,19 @@ export function DailyReviewPage({
   const [toNotion, setToNotion] = useState(() => (read(SYNC_KEY) ?? (centreTarget('daily') ? '1' : '0')) === '1');
   const [target, setTarget] = useState(() => read(TARGET_KEY) ?? centreTarget('daily') ?? '');
   const [datasets, setDatasets] = useState<SourceDataset[] | null>(null);
+  // The Trading Centre's Daily ASR database is used automatically; otherwise the user picks one.
+  const centreDaily = centreTarget('daily');
+  const notionTarget = publishing.live ? (centreDaily ?? (toNotion ? target : '')) : '';
 
   useEffect(() => void tradeRepo.list().then(setTrades), [tradeRepo]);
+  const editing = useTradeEditing(trades, setTrades, { sync: publishing.sync, connector: publishing.connector, live: publishing.live });
   useEffect(() => void flowRepo?.list().then(setFlow), [flowRepo]);
   useEffect(() => void dailyRepo.list().then(setReviews), [dailyRepo]);
   useEffect(() => {
-    if (routeDate) setDate(routeDate);
+    if (routeDate) setDay(routeDate);
   }, [routeDate]);
   useEffect(() => {
+    flushRef.current(); // Leaving a day with an edit not yet autosaved: save it first.
     void dailyRepo.get(date).then((e) => {
       setEntry(e ?? emptyDaily(date));
       setDirty(false);
@@ -153,7 +141,7 @@ export function DailyReviewPage({
     });
   }, [dailyRepo, date]);
   useEffect(() => {
-    if (!publishing.live || !toNotion || datasets) return;
+    if (!publishing.live || centreDaily || !toNotion || datasets) return;
     publishing.connector
       .listDatasets()
       .then((list) => {
@@ -182,27 +170,45 @@ export function DailyReviewPage({
 
   const update = (patch: Partial<DailyReview>) => {
     setEntry((e) => ({ ...e, ...patch }));
+    edits.current += 1;
     setDirty(true);
     setSync({ kind: 'idle' });
   };
 
-  const save = async () => {
-    const saved: DailyReview = { ...entry, flowScore: entry.flowScore, updatedAt: new Date().toISOString() };
-    setSync({ kind: 'saving' });
-    try {
-      await dailyRepo.save(saved);
-      setEntry(saved);
-      setReviews(await dailyRepo.list());
-      setDirty(false);
-      if (publishing.live && toNotion && target) {
-        write(TARGET_KEY, target);
-        const page = await syncDailyReview(publishing.apiBase, { dataSourceId: target, entry: saved });
-        setSync({ kind: 'saved', url: page.url, local: false });
-      } else setSync({ kind: 'saved', local: true });
-    } catch (e) {
-      setSync({ kind: 'error', message: e instanceof Error ? e.message : 'Could not save.' });
-    }
+  // Autosave: saves run one at a time, and an edit made during a save keeps the entry dirty for the next one.
+  const edits = useRef(0);
+  const latest = useRef({ entry, dirty, notionTarget });
+  latest.current = { entry, dirty, notionTarget };
+  const queue = useRef(Promise.resolve());
+  const save = () =>
+    (queue.current = queue.current.then(async () => {
+      const { entry: current, notionTarget: dest } = latest.current;
+      const version = edits.current;
+      const saved: DailyReview = { ...current, updatedAt: new Date().toISOString() };
+      setSync({ kind: 'saving' });
+      try {
+        await dailyRepo.save(saved);
+        setReviews(await dailyRepo.list());
+        if (edits.current === version) setDirty(false);
+        if (dest) {
+          if (!centreDaily) write(TARGET_KEY, dest);
+          const page = await syncDailyReview(publishing.apiBase, { dataSourceId: dest, entry: saved });
+          setSync({ kind: 'saved', url: page.url, local: false });
+        } else setSync({ kind: 'saved', local: true });
+      } catch (e) {
+        setSync({ kind: 'error', message: plainError(e, 'Could not save.') });
+      }
+    }));
+  const flushRef = useRef(() => {});
+  flushRef.current = () => {
+    if (latest.current.dirty) void save();
   };
+  useEffect(() => {
+    if (!dirty) return;
+    const t = setTimeout(() => void save(), 1500);
+    return () => clearTimeout(t);
+  }, [entry, dirty]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => flushRef.current(), []);
 
   if (!trades) return null;
   const isToday = date === todayIso();
@@ -234,12 +240,26 @@ export function DailyReviewPage({
         ))}
       </nav>
 
+      {moments && <DayMoments repo={moments.services.repo} trades={trades} day={date} onOpen={(m) => moments.open(m)} onNew={() => moments.open(null, date === todayIso() ? undefined : date)} />}
+
+      {taken.length > 0 && (
+        <section className="panel">
+          <header className="panel__head">
+            <div>
+              <h2 className="section-title">Assess {isToday ? "today's" : "the day's"} trades</h2>
+              <p className="section-sub">Tag what happened, re-rate each trade and note the lesson while it's fresh. Changes save as you go.</p>
+            </div>
+          </header>
+          <TradeCards trades={taken} {...editing} />
+        </section>
+      )}
+
       <div className="daily-grid">
         <section className="panel daily-form">
           <header className="panel__head">
             <div>
-              <h2 className="section-title">Daily ASR</h2>
-              <p className="section-sub">Observations, emotions, decisions and behaviour — two minutes at the end of the day.</p>
+              <h2 className="section-title">Daily review (ASR)</h2>
+              <p className="section-sub">Your ASR is the written review of the day: observations, emotions, decisions and behaviour — two minutes at the end of the day.</p>
             </div>
             {entry.source?.recordUrl && (
               <a className="link small" href={entry.source.recordUrl} target="_blank" rel="noreferrer">
@@ -251,7 +271,7 @@ export function DailyReviewPage({
             <div className="daily-scores">
               <ScorePicker label="Performance score" value={entry.performanceScore} onChange={(v) => update({ performanceScore: v })} hint="How well did you execute your plan — regardless of P/L?" />
               <ScorePicker
-                label="Flow score"
+                label="Daily flow score"
                 value={entry.flowScore}
                 onChange={(v) => update({ flowScore: v })}
                 hint={
@@ -265,7 +285,7 @@ export function DailyReviewPage({
                       )}
                     </>
                   ) : (
-                    'How in-flow did you feel overall?'
+                    'Overall, how in-flow did you feel today?'
                   )
                 }
               />
@@ -278,7 +298,9 @@ export function DailyReviewPage({
             <TextField label="Lesson" placeholder="The one thing to carry into tomorrow." value={entry.lesson} onChange={(v) => update({ lesson: v })} />
           </div>
           <footer className="daily-form__foot">
-            {publishing.live ? (
+            {publishing.live && centreDaily ? (
+              <span className="muted small">Saves automatically to Tradelens and your Daily ASR database in Notion.</span>
+            ) : publishing.live ? (
               <div className="daily-sync">
                 <label className="check">
                   <input
@@ -306,7 +328,7 @@ export function DailyReviewPage({
                 )}
               </div>
             ) : (
-              <span className="muted small">Saved in Tradelens. Connect Notion to also sync to a Daily ASR database.</span>
+              <span className="muted small">Saves automatically in Tradelens. Connect Notion to also sync to a Daily ASR database.</span>
             )}
             <div className="daily-form__actions">
               {sync.kind === 'saved' && (
@@ -324,15 +346,16 @@ export function DailyReviewPage({
                   {sync.message}
                 </span>
               )}
-              <button className="btn btn--primary" onClick={() => void save()} disabled={sync.kind === 'saving' || (!dirty && sync.kind !== 'error') || (toNotion && publishing.live && !target)}>
-                {sync.kind === 'saving' ? (
-                  <>
-                    <Spinner /> Saving…
-                  </>
-                ) : (
-                  'Save Daily ASR'
-                )}
-              </button>
+              {sync.kind === 'saving' && (
+                <span className="small muted" role="status">
+                  <Spinner /> Saving…
+                </span>
+              )}
+              {sync.kind === 'error' && (
+                <button className="btn btn--sm btn--ghost" onClick={() => void save()}>
+                  Try again
+                </button>
+              )}
             </div>
           </footer>
         </section>
@@ -366,11 +389,14 @@ export function DailyReviewPage({
             )}
             {missed.length > 0 && <p className="panel__note muted small">Missed trades are shown for context and don't count towards Net R.</p>}
           </section>
-          {checkins.length > 0 && (
-            <section className="panel">
-              <header className="panel__head">
+          <section className="panel">
+            <header className="panel__head">
+              <div>
                 <h3 className="section-title">Flow check-ins</h3>
-              </header>
+                <p className="section-sub">Quick 1–10 readings through the day. Separate from the daily flow score.</p>
+              </div>
+            </header>
+            {checkins.length > 0 && (
               <ul className="list">
                 {checkins.map((c) => (
                   <li key={c.id} className="list__item">
@@ -382,8 +408,9 @@ export function DailyReviewPage({
                   </li>
                 ))}
               </ul>
-            </section>
-          )}
+            )}
+            {isToday && flowRepo && <FlowCheckIn date={date} repo={flowRepo} publishing={publishing} onAdded={(e) => setFlow((f) => [...f, e])} />}
+          </section>
         </aside>
       </div>
     </>

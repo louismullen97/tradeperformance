@@ -4,7 +4,8 @@ import { createAsrPage, type CreateAsrRequest } from './asr';
 import { NotionApiError, NotionClient } from './client';
 import { upsertDailyPage, type SyncDailyRequest } from './daily';
 import { syncPlanPage, type SyncPlanRequest } from './plans';
-import { syncReviewRating, type SyncRatingRequest } from './rating';
+import { ensureTradeRelation, updateTradePage, type UpdateTradeRequest } from './trade';
+import { pageImages } from './images';
 
 /**
  * `/api/notion/*` routes, written against the web-standard Request/Response so
@@ -15,8 +16,9 @@ import { syncReviewRating, type SyncRatingRequest } from './rating';
  *   GET /data-sources/:id/schema     → SourceSchema
  *   GET /data-sources/:id/records    → SourceRecord[]
  *   GET /data-sources/:id/count      → { count }
+ *   GET /pages/:id/images            → TradeImage[]  (a trade's screenshots, with fresh links)
  *   POST /reviews                    → { id, url }  (creates an ASR page; needs Insert content)
- *   POST /trade-rating               → { id, url }  (sets a trade's review rating; needs Update content)
+ *   POST /trades                     → { id, url, lastEditedTime }  (updates a trade's columns, or logs a new trade without pageId; 409 if changed in Notion since sync)
  *   POST /plans                      → { id, url }  (creates/updates/archives a Plans item)
  *   POST /daily                      → { id, url, created }  (creates/updates a Daily ASR page; needs Insert + Update content)
  */
@@ -39,6 +41,7 @@ function connectorFor(token: string) {
 
 export function describeError(e: unknown): { status: number; code: string; message: string } {
   if (e instanceof NotionApiError) {
+    if (e.code === 'conflict') return { status: 409, code: 'conflict', message: e.message };
     if (e.status === 401)
       return { status: 401, code: 'unauthorized', message: 'Notion rejected the API token. Check NOTION_TOKEN or create a new token.' };
     if (e.code === 'object_not_found')
@@ -96,6 +99,21 @@ function isPlanRequest(b: unknown): b is SyncPlanRequest {
   );
 }
 
+const NOTION_ID = /^[0-9a-fA-F-]{32,36}$/;
+const isValue = (v: unknown) => v === null || typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v)) || (Array.isArray(v) && v.length <= 100 && v.every((x) => typeof x === 'string'));
+
+function isTradeRequest(b: unknown): b is UpdateTradeRequest {
+  const r = b as UpdateTradeRequest;
+  if (!r || !NOTION_ID.test(r.dataSourceId ?? '') || (r.pageId !== undefined && !NOTION_ID.test(r.pageId)) || !r.values || typeof r.values !== 'object') return false;
+  const entries = Object.entries(r.values);
+  const imagesOk =
+    r.images === undefined ||
+    (Array.isArray(r.images) &&
+      r.images.length <= 6 &&
+      r.images.every((i) => typeof i?.base64 === 'string' && /^image\/(png|jpeg|gif|webp)$/.test(i.contentType) && typeof i.filename === 'string' && /^[\w .-]{1,80}$/.test(i.filename)));
+  return imagesOk && entries.length > 0 && entries.length <= 40 && entries.every(([k, v]) => k.length <= 100 && isValue(v)) && (r.expectedLastEdited === undefined || !Number.isNaN(Date.parse(r.expectedLastEdited)));
+}
+
 function isDailyRequest(b: unknown): b is SyncDailyRequest {
   const r = b as SyncDailyRequest;
   return !!r && typeof r.dataSourceId === 'string' && /^[0-9a-fA-F-]{32,36}$/.test(r.dataSourceId) && !!r.entry && /^\d{4}-\d{2}-\d{2}$/.test(r.entry.date) && Array.isArray(r.entry.wins);
@@ -104,7 +122,7 @@ function isDailyRequest(b: unknown): b is SyncDailyRequest {
 /** `path` is relative to /api/notion, e.g. `/data-sources`. */
 export async function handleNotionApi(request: Request, path: string, config: NotionApiConfig): Promise<Response> {
   path = path.replace(/\/+$/, '') || '/';
-  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trade-rating'].includes(path);
+  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations'].includes(path);
   if (request.method !== 'GET' && !isWrite) return json(405, { error: { code: 'method_not_allowed', message: 'Method not allowed' } });
 
   if (!config.token) {
@@ -116,12 +134,14 @@ export async function handleNotionApi(request: Request, path: string, config: No
   try {
     if (isWrite) {
       const body = await readJson(request);
-      if (path === '/trade-rating') {
-        const b = body as SyncRatingRequest;
-        const id = /^[0-9a-fA-F-]{32,36}$/;
-        if (!b || !id.test(b.dataSourceId ?? '') || !id.test(b.pageId ?? '') || !(b.value === null || (typeof b.value === 'number' && b.value >= 0 && b.value <= 5)))
-          return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, pageId, value (0–5 or null) }.' } });
-        return json(200, await syncReviewRating(client, b));
+      if (path === '/trades') {
+        if (!isTradeRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, pageId?, values, expectedLastEdited? }.' } });
+        return json(200, await updateTradePage(client, body));
+      }
+      if (path === '/relations') {
+        const r = body as { dataSourceId?: string; tradesDataSourceId?: string } | null;
+        if (!NOTION_ID.test(r?.dataSourceId ?? '') || !NOTION_ID.test(r?.tradesDataSourceId ?? '')) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, tradesDataSourceId }.' } });
+        return json(200, await ensureTradeRelation(client, r!.dataSourceId!, r!.tradesDataSourceId!));
       }
       if (path === '/plans') {
         if (!isPlanRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, item, period, start, end }.' } });
@@ -138,6 +158,9 @@ export async function handleNotionApi(request: Request, path: string, config: No
       return json(200, { mode: 'live', workspace: await connector.workspaceName() });
     }
     if (path === '/data-sources') return json(200, await connector.listDatasets());
+
+    const img = /^\/pages\/([0-9a-fA-F-]{32,36})\/images$/.exec(path);
+    if (img) return json(200, await pageImages(client, img[1]));
 
     const m = ROUTE.exec(path);
     if (m) {
