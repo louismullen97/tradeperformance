@@ -50,6 +50,8 @@ export function TradeReviewCards({
   reflectionDone: boolean;
 }) {
   const p = reviewProgress(trades);
+  // Progressive disclosure: open only the next trade that needs assessing.
+  const firstPending = trades.findIndex((t) => reviewState(t) === 'pending');
   const has = (k: string) => !fields || fields.has(k);
   const unsaved = trades.filter((t) => ['failed', 'conflict'].includes(syncState(t)));
   return (
@@ -86,7 +88,7 @@ export function TradeReviewCards({
         <p className="panel__body muted">No trades this week.</p>
       ) : (
         <ul className="trade-cards">
-          {trades.map((t) => {
+          {trades.map((t, i) => {
             const state = reviewState(t);
             const sync = syncState(t);
             const orig = originalRating(t);
@@ -97,7 +99,7 @@ export function TradeReviewCards({
               );
             return (
               <li key={t.id}>
-                <details className="trade-card" open={state === 'pending'}>
+                <details className="trade-card" open={i === firstPending}>
                   <summary className="trade-card__head">
                     <span className="rate-row__main">
                       <span className="strong">
@@ -113,6 +115,7 @@ export function TradeReviewCards({
                         <Icon name="external" size={14} />
                       </a>
                     )}
+                    <Icon name="chevronDown" size={14} className="trade-card__chev" />
                   </summary>
                   <div className="trade-card__body">
                     <div>

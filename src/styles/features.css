@@ -2389,14 +2389,22 @@ button.highlight:hover {
   gap: 6px;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
-  background: var(--surface-subtle);
-  box-shadow: inset 3px 0 0 var(--border-strong), inset 0 0 0 1px var(--border);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
-.insight-card--loss {
-  box-shadow: inset 3px 0 0 var(--loss), inset 0 0 0 1px var(--border);
+.insight-card--loss .insight-card__factor::before,
+.insight-card--win .insight-card__factor::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: var(--radius-full);
+  background: var(--loss);
+  vertical-align: 1px;
 }
-.insight-card--win {
-  box-shadow: inset 3px 0 0 var(--gain), inset 0 0 0 1px var(--border);
+.insight-card--win .insight-card__factor::before {
+  background: var(--gain);
 }
 .insight-card__head {
   display: flex;
@@ -2584,11 +2592,31 @@ button.highlight:hover {
 }
 .trade-card__head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
   gap: var(--space-3);
   align-items: center;
-  padding: 10px var(--space-5);
+  padding: var(--space-3) var(--space-5);
   cursor: pointer;
+  list-style: none;
+  transition: background var(--duration-fast) var(--ease);
+}
+.trade-card__head::-webkit-details-marker {
+  display: none;
+}
+.trade-card__head:hover {
+  background: var(--surface-hover);
+}
+.trade-card__chev {
+  color: var(--text-3);
+  transition: transform var(--duration) var(--ease);
+}
+.trade-card[open] > .trade-card__head .trade-card__chev {
+  transform: rotate(180deg);
+}
+.trade-card[open] {
+  background: var(--surface-subtle);
 }
 .trade-card__body {
   display: grid;
@@ -2673,7 +2701,8 @@ button.highlight:hover {
 }
 @media (max-width: 640px) {
   .trade-card__head {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
   }
   .trade-card__body {
     grid-template-columns: 1fr;

@@ -31,7 +31,7 @@ function AccountCard({ a }: { a: AccountProgress }) {
       <header className="goal__head">
         <div>
           <div className="eyebrow">
-            {[p?.type, p?.status].filter(Boolean).join(' · ') || 'Account'} · {a.trades} {a.trades === 1 ? 'trade' : 'trades'}
+            {[p?.type, p?.status, `${a.trades} ${a.trades === 1 ? 'trade' : 'trades'}`].filter(Boolean).join(' · ')}
           </div>
           <div className="strong">
             {p?.source.recordUrl ? (
@@ -61,7 +61,7 @@ function AccountCard({ a }: { a: AccountProgress }) {
       ) : null}
       <LimitBar label={/static/i.test(p?.drawdownType ?? '') ? 'Max drawdown (from start)' : 'Max drawdown (from peak)'} used={a.drawdownUsed} value={a.drawdownPct} limit={p?.maxDrawdown ?? null} />
       <LimitBar label="Today's loss" used={a.dailyUsed} value={Math.max(0, -a.todayPct)} limit={p?.dailyLossLimit ?? null} />
-      {!p && <p className="goal__help">Add “{a.name}” to the Accounts database in Notion to track its target and loss limits.</p>}
+      {!p && <p className="goal__help">No target or limits set</p>}
     </article>
   );
 }
@@ -97,6 +97,9 @@ export function AccountsPanel({ trades, repo, today }: { trades: StandardTrade[]
           <AccountCard key={a.name} a={a} />
         ))}
       </div>
+      {accounts.some((a) => !a.profile) && (
+        <p className="panel__foot muted small">Add an account to the Accounts database in Notion (same name as in your journal) to track its profit target and loss limits.</p>
+      )}
     </section>
   );
 }
