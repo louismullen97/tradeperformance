@@ -24,6 +24,7 @@ import { EdgePage } from '../features/performance/EdgePage';
 import { StrategyPage } from '../features/strategy/StrategyPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
+import { RuleStatus } from '../features/accounts/RuleStatus';
 import type { UpdateTradeRequest } from '../domain/trades/writeback';
 import { AppShell, type SyncStatus, type View } from './AppShell';
 import { ModeBanner } from './ModeBanner';
@@ -162,11 +163,14 @@ export function App({
       view={view}
       sub={crumb}
       action={
-        !demo && hasTrades ? (
-          <button className="btn btn--primary btn--sm" onClick={() => void openLog()}>
-            Log trade
-          </button>
-        ) : undefined
+        <>
+          <RuleStatus key={dataVersion} trades={trades} accounts={accounts} />
+          {!demo && hasTrades && (
+            <button className="btn btn--primary btn--sm" onClick={() => void openLog()}>
+              Log trade
+            </button>
+          )}
+        </>
       }
       connection={{
         live: !demo,

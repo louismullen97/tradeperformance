@@ -1,7 +1,7 @@
 import { getDimension } from '../analytics/dimensions';
 import type { FieldDefinition } from '../fields/types';
 import type { SourceKind } from '../source/types';
-import { isTaken } from '../trades/status';
+import { isOpen, isTaken } from '../trades/status';
 import type { StandardTrade } from '../trades/types';
 
 /** One trading account from the Accounts database: its size and the rules it's traded under. */
@@ -15,6 +15,12 @@ export interface AccountProfile {
   profitTarget: number | null;
   maxDrawdown: number | null;
   dailyLossLimit: number | null;
+  /** Trades allowed per day (taken and still open). */
+  maxTradesPerDay: number | null;
+  /** Largest risk allowed on one trade, in % (0.5 = 0.5%). */
+  maxRiskPerTrade: number | null;
+  /** Sessions trades may be taken in, matched to the Session on trades. Empty = any. */
+  allowedSessions: string[];
   /** "Static" counts losses from the starting balance; anything else from the highest balance reached. */
   drawdownType: string | null;
   status: string | null;
@@ -38,6 +44,9 @@ export const ACCOUNT_FIELDS: readonly FieldDefinition[] = [
   num('profit_target', 'Profit target %', ['Profit target', 'Target', 'Profit target %', 'Target %'], 'percent'),
   num('max_drawdown', 'Max drawdown %', ['Max drawdown', 'Max loss', 'Drawdown limit', 'Max drawdown %', 'Overall loss limit'], 'percent'),
   num('daily_loss_limit', 'Daily loss limit %', ['Daily loss limit', 'Daily drawdown', 'Max daily loss', 'Daily loss limit %'], 'percent'),
+  num('max_trades_per_day', 'Max trades per day', ['Max trades per day', 'Max trades', 'Trades per day', 'Daily trade limit']),
+  num('max_risk_per_trade', 'Max risk per trade %', ['Max risk per trade', 'Max risk', 'Risk per trade', 'Max risk per trade %', 'Max risk %'], 'percent'),
+  { key: 'allowed_sessions', label: 'Allowed sessions', description: 'Sessions you may trade this account in, e.g. London, New York.', required: false, valueKind: 'string_list', group: 'meta', aliases: ['Allowed sessions', 'Sessions', 'Trading sessions'], example: 'London, New York' },
   text('drawdown_type', 'Drawdown type', ['Drawdown type', 'Drawdown', 'Drawdown rule']),
   text('account_status', 'Status', ['Status', 'State', 'Phase']),
   { key: 'start_date', label: 'Start date', description: 'When the account started.', required: false, valueKind: 'date', group: 'meta', aliases: ['Start date', 'Started', 'Date', 'Opened'], example: '' },
@@ -61,6 +70,12 @@ export interface AccountProgress {
   /** Today's P/L in %, and the share of the daily loss limit it has used. */
   todayPct: number;
   dailyUsed: number | null;
+  /** Trades taken or opened today, and the share of the daily maximum used. */
+  todayTrades: number;
+  tradesUsed: number | null;
+  /** Today's trades that broke the risk or session rule. */
+  oversized: number;
+  offSession: number;
 }
 
 /** Progress of one account towards its target and against its loss limits. */
@@ -75,6 +90,9 @@ export function accountProgress(name: string, profile: AccountProfile | null, tr
     peak = Math.max(peak, net);
   }
   const drawdownPct = /static/i.test(profile?.drawdownType ?? '') ? Math.max(0, -net) : peak - net;
+  const today_ = trades.filter((t) => (isTaken(t) || isOpen(t)) && t.trade_date === today && accountsOf(t).some((a) => norm(a) === norm(name)));
+  const allowed = new Set((profile?.allowedSessions ?? []).map(norm));
+  const session = (t: StandardTrade) => (typeof t.optional.trading_session === 'string' ? norm(t.optional.trading_session) : '');
   const todayPct = mine.filter((t) => t.trade_date === today).reduce((s, t) => s + t.profit_loss_percentage, 0);
   const share = (v: number, limit: number | null | undefined) => (limit ? v / limit : null);
   return {
@@ -88,6 +106,11 @@ export function accountProgress(name: string, profile: AccountProfile | null, tr
     drawdownUsed: share(drawdownPct, profile?.maxDrawdown),
     todayPct,
     dailyUsed: share(Math.max(0, -todayPct), profile?.dailyLossLimit),
+    todayTrades: today_.length,
+    tradesUsed: share(today_.length, profile?.maxTradesPerDay),
+    // Tiny tolerance: 0.5000001% risk from a rounded entry isn't a broken rule.
+    oversized: profile?.maxRiskPerTrade ? today_.filter((t) => t.risk_percentage > profile.maxRiskPerTrade! + 1e-6).length : 0,
+    offSession: allowed.size ? today_.filter((t) => session(t) && !allowed.has(session(t))).length : 0,
   };
 }
 
@@ -96,6 +119,43 @@ export function allAccounts(profiles: AccountProfile[], trades: StandardTrade[],
   const byName = new Map<string, { name: string; profile: AccountProfile | null }>();
   for (const p of profiles) byName.set(norm(p.name), { name: p.name, profile: p });
   for (const t of trades) for (const a of accountsOf(t)) if (!byName.has(norm(a))) byName.set(norm(a), { name: a, profile: null });
-  const closed = (p: AccountProgress) => /closed|failed|breach|inactive|archiv/i.test(p.profile?.status ?? '');
-  return [...byName.values()].map(({ name, profile }) => accountProgress(name, profile, trades, today)).sort((a, b) => Number(closed(a)) - Number(closed(b)) || b.trades - a.trades);
+  return [...byName.values()].map(({ name, profile }) => accountProgress(name, profile, trades, today)).sort((a, b) => Number(isClosed(a)) - Number(isClosed(b)) || b.trades - a.trades);
+}
+
+/** At this share of a limit Tradelens starts warning. */
+export const WARN_AT = 0.75;
+
+export interface LimitStatus {
+  level: 'ok' | 'warning' | 'breached';
+  /** Plain lines, e.g. "0.8% of 4% daily loss", "2 of 3 trades". */
+  parts: string[];
+}
+
+const pct = (n: number) => `${Number(n.toFixed(2))}%`;
+
+/** Today's standing against an account's rules, for the top bar and the account card. */
+export function limitStatus(a: AccountProgress): LimitStatus {
+  const p = a.profile;
+  const parts: string[] = [];
+  if (p?.dailyLossLimit) parts.push(`${pct(Math.max(0, -a.todayPct))} of ${pct(p.dailyLossLimit)} daily loss`);
+  if (p?.maxTradesPerDay) parts.push(`${a.todayTrades} of ${p.maxTradesPerDay} trades`);
+  if (p?.maxDrawdown && (a.drawdownUsed ?? 0) >= WARN_AT) parts.push(`${pct(a.drawdownPct)} of ${pct(p.maxDrawdown)} drawdown`);
+  if (a.oversized) parts.push(`${a.oversized} over max risk`);
+  if (a.offSession) parts.push(`${a.offSession} outside your sessions`);
+  const used = Math.max(a.dailyUsed ?? 0, a.drawdownUsed ?? 0, a.tradesUsed ?? 0);
+  const level = used >= 1 || a.oversized || a.offSession ? 'breached' : used >= WARN_AT ? 'warning' : 'ok';
+  return { level, parts };
+}
+
+const isClosed = (a: AccountProgress) => /closed|failed|breach|inactive|archiv/i.test(a.profile?.status ?? '');
+const hasRules = (p: AccountProfile | null) => !!(p?.dailyLossLimit || p?.maxTradesPerDay || p?.maxDrawdown || p?.maxRiskPerTrade || p?.allowedSessions?.length);
+
+/** Active accounts with rules, the one closest to a limit first. */
+export function watchedAccounts(accounts: AccountProgress[]): (AccountProgress & { status: LimitStatus })[] {
+  const rank = { breached: 2, warning: 1, ok: 0 };
+  const used = (a: AccountProgress) => Math.max(a.dailyUsed ?? 0, a.drawdownUsed ?? 0, a.tradesUsed ?? 0);
+  return accounts
+    .filter((a) => !isClosed(a) && hasRules(a.profile))
+    .map((a) => ({ ...a, status: limitStatus(a) }))
+    .sort((a, b) => rank[b.status.level] - rank[a.status.level] || b.todayTrades - a.todayTrades || used(b) - used(a));
 }

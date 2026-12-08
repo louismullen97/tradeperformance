@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { allAccounts, type AccountProfile, type AccountProgress, type AccountRepository } from '../../domain/accounts/accounts';
+import { allAccounts, limitStatus, WARN_AT, type AccountProfile, type AccountProgress, type AccountRepository } from '../../domain/accounts/accounts';
 import type { StandardTrade } from '../../domain/trades/types';
 import { journalLink } from '../../domain/journal/journalQuery';
 import { Badge, fmtAmount, fmtPct, signTone } from '../../ui/primitives';
@@ -8,15 +8,16 @@ import { Badge, fmtAmount, fmtPct, signTone } from '../../ui/primitives';
 const pct = (n: number) => `${Number(n.toFixed(2))}%`;
 const clamp = (n: number) => `${Math.max(0, Math.min(1, n)) * 100}%`;
 
-/** A limit bar: how much of an allowed loss is used. Breached at 100%, warning from 80%. */
-function LimitBar({ label, used, value, limit }: { label: string; used: number | null; value: number; limit: number | null }) {
+/** A limit bar: how much of an allowed limit is used. Breached at 100%, warning from 75%. */
+function LimitBar({ label, used, value, limit, unit = '%' }: { label: string; used: number | null; value: number; limit: number | null; unit?: '%' | '' }) {
   if (used === null || limit === null) return null;
+  const f = unit === '%' ? pct : String;
   return (
     <div className="account__limit">
       <span className="account__limit-label">
-        {label} <span className="num">{pct(value)} of {pct(limit)}</span>
+        {label} <span className="num">{f(value)} of {f(limit)}</span>
       </span>
-      <div className={`goal__bar ${used >= 1 ? 'is-breached' : used >= 0.8 ? 'is-warning' : ''}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={value}>
+      <div className={`goal__bar ${used >= 1 ? 'is-breached' : used >= WARN_AT ? 'is-warning' : ''}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={value}>
         <span style={{ width: clamp(used) }} />
       </div>
     </div>
@@ -25,7 +26,8 @@ function LimitBar({ label, used, value, limit }: { label: string; used: number |
 
 function AccountCard({ a, links, onEdit }: { a: AccountProgress; links?: boolean; onEdit?: (a: AccountProgress) => void }) {
   const p = a.profile;
-  const breached = (a.drawdownUsed ?? 0) >= 1 || (a.dailyUsed ?? 0) >= 1;
+  const level = limitStatus(a).level;
+  const rules = [p?.maxRiskPerTrade ? `Max risk ${pct(p.maxRiskPerTrade)} a trade` : null, p?.allowedSessions?.length ? `Sessions: ${p.allowedSessions.join(', ')}` : null].filter(Boolean);
   const passed = (a.targetProgress ?? 0) >= 1;
   return (
     <article className="goal account">
@@ -48,7 +50,7 @@ function AccountCard({ a, links, onEdit }: { a: AccountProgress; links?: boolean
             {a.netAmount !== null && <span className="goal__target"> {fmtAmount(a.netAmount)}</span>}
           </div>
         </div>
-        {breached ? <Badge tone="negative" icon="alert">Limit hit</Badge> : passed ? <Badge tone="positive" icon="check">Target reached</Badge> : null}
+        {level === 'breached' ? <Badge tone="negative" icon="alert">Rule broken</Badge> : level === 'warning' ? <Badge tone="warning" icon="alert">Near a limit</Badge> : passed ? <Badge tone="positive" icon="check">Target reached</Badge> : null}
       </header>
       {p?.profitTarget ? (
         <div className="account__limit">
@@ -62,6 +64,15 @@ function AccountCard({ a, links, onEdit }: { a: AccountProgress; links?: boolean
       ) : null}
       <LimitBar label={/static/i.test(p?.drawdownType ?? '') ? 'Max drawdown (from start)' : 'Max drawdown (from peak)'} used={a.drawdownUsed} value={a.drawdownPct} limit={p?.maxDrawdown ?? null} />
       <LimitBar label="Today's loss" used={a.dailyUsed} value={Math.max(0, -a.todayPct)} limit={p?.dailyLossLimit ?? null} />
+      <LimitBar label="Trades today" used={a.tradesUsed} value={a.todayTrades} limit={p?.maxTradesPerDay ?? null} unit="" />
+      {rules.length > 0 && <p className="goal__help">{rules.join(' · ')}</p>}
+      {(a.oversized > 0 || a.offSession > 0) && (
+        <p className="goal__help">
+          <span className="num-loss">
+            Today: {[a.oversized && `${a.oversized} ${a.oversized === 1 ? 'trade' : 'trades'} over max risk`, a.offSession && `${a.offSession} outside your sessions`].filter(Boolean).join(' · ')}
+          </span>
+        </p>
+      )}
       {!p && <p className="goal__help">No target or limits set</p>}
       {links && (
         <footer className="account__links">

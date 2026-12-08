@@ -4,6 +4,7 @@ import { plainError } from '../../domain/plainError';
 import type { DataSourceConnector, SourceProperty } from '../../domain/source/types';
 import type { MappingConfigRepository } from '../../domain/mapping/repository';
 import type { UpdateTradeRequest } from '../../domain/trades/writeback';
+import type { TradeFieldValue } from '../../domain/trades/types';
 import { Icon, Spinner } from '../../ui/primitives';
 
 type Values = Record<string, string | number | null>;
@@ -15,6 +16,9 @@ const fromProfile = (p: AccountProfile | null, name: string): Values => ({
   profit_target: p?.profitTarget ?? null,
   max_drawdown: p?.maxDrawdown ?? null,
   daily_loss_limit: p?.dailyLossLimit ?? null,
+  max_trades_per_day: p?.maxTradesPerDay ?? null,
+  max_risk_per_trade: p?.maxRiskPerTrade ?? null,
+  allowed_sessions: p?.allowedSessions?.join(', ') || null,
   drawdown_type: p?.drawdownType ?? null,
   account_status: p?.status ?? null,
   start_date: p?.startDate ?? null,
@@ -71,9 +75,11 @@ export function AccountDialog({
     if (!props || !target) return;
     setState({ kind: 'sending' });
     try {
-      const out: Record<string, string | number | null> = {};
+      const out: Record<string, TradeFieldValue> = {};
       for (const f of fields) {
-        const v = values[f.key] === '' ? null : values[f.key];
+        const raw = values[f.key] === '' ? null : values[f.key];
+        // Lists are typed "London, New York"; Notion gets one option per name.
+        const v = f.valueKind === 'string_list' ? String(raw ?? '').split(',').map((x) => x.trim()).filter(Boolean) : raw;
         // Percent columns hold fractions in Notion (10% = 0.1).
         out[props[f.key].id] = f.unit === 'percent' && props[f.key].numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v;
       }
@@ -114,7 +120,7 @@ export function AccountDialog({
               return (
                 <label key={f.key} className="field">
                   <span className="label">{f.label}</span>
-                  {options?.length ? (
+                  {options?.length && f.valueKind !== 'string_list' ? (
                     <span className="select">
                       <select value={v === null || v === undefined ? '' : String(v)} onChange={(e) => set(f.key, e.target.value || null)} disabled={sending}>
                         <option value="">—</option>
@@ -132,6 +138,7 @@ export function AccountDialog({
                         inputMode={numeric ? 'decimal' : undefined}
                         step={numeric ? 'any' : undefined}
                         value={v === null || v === undefined ? '' : String(v)}
+                        placeholder={f.valueKind === 'string_list' ? (options?.slice(0, 3).join(', ') || f.example) : undefined}
                         onChange={(e) => set(f.key, numeric ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value)}
                         disabled={sending}
                       />

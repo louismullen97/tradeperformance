@@ -24,7 +24,8 @@ import { fmtMetric, metricValue, TradeCalendar, type CalendarMetric } from './Tr
 const fitColumns = (n: number) => Math.ceil(n / Math.ceil(n / 6));
 
 const accountsOf = getDimension('account').values;
-const todayIso = () => new Date().toISOString().slice(0, 10);
+// Local date: the trading day (and daily loss limit) turns over at the trader's midnight, not UTC's.
+const todayIso = () => new Date().toLocaleDateString('en-CA');
 const longDate = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 function initialMonth(trades: StandardTrade[]): { year: number; month: number } {
