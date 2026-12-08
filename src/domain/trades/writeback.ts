@@ -99,6 +99,10 @@ export class TradeSync {
     toNotion: (key: string, v: TradeFieldValue) => TradeFieldValue | undefined = (_k, v) => v,
   ): Promise<StandardTrade> {
     const { profit_loss_percentage, result_r, ...optional } = changes;
+    // The caller's copy can predate our own last save; the stored one has Notion's latest edit time,
+    // so a second edit to the same trade isn't mistaken for a change made in Notion.
+    const stored = (await this.trades.list()).find((t) => t.id === trade.id);
+    if (stored) trade = { ...trade, source: { ...trade.source, recordLastEditedTime: stored.source.recordLastEditedTime } };
     const updated: StandardTrade = {
       ...trade,
       ...(typeof profit_loss_percentage === 'number' ? { profit_loss_percentage } : {}),

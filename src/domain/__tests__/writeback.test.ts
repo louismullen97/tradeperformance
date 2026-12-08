@@ -42,6 +42,16 @@ describe('saving trade edits to Notion', () => {
     expect(saved.source.recordLastEditedTime).toBe('2026-03-02T00:00:00.000Z');
   });
 
+  it('a second edit from a stale copy of the trade uses the edit time of our own last save', async () => {
+    const sent: UpdateTradeRequest[] = [];
+    const { sync } = await setup(async (req) => (sent.push(req), { id: 'pg', url: 'u', lastEditedTime: '2026-03-02T00:0' + sent.length + ':00.000Z' }));
+    const first = await sync.edit(trade('t1'), { review_rating: 4 });
+    await sync.flush();
+    await sync.edit(first, { lesson: 'Wait for the close' });
+    await sync.flush();
+    expect(sent[1].expectedLastEdited).toBe('2026-03-02T00:01:00.000Z');
+    expect(sync.stateOf('t1')).toBe('synced');
+  });
   it('keeps failed edits queued across reloads and retries them', async () => {
     let online = false;
     const { trades, storage, sync } = await setup(async () => {
