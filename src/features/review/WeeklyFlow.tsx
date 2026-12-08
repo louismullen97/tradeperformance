@@ -20,7 +20,7 @@ export function WeekChecklist({ steps, published, onPublish }: { steps: WeekStep
     <nav className="panel week-steps" aria-label="Weekly review steps">
       <ol className="week-steps__list">
         {steps.map((s, i) => (
-          <li key={s.target}>
+          <li key={s.label}>
             <button className={`week-steps__step ${s.done ? 'is-done' : ''}`} onClick={() => scrollTo(s.target)}>
               <span className="week-steps__mark" aria-hidden="true">
                 {s.done ? <Icon name="check" size={12} /> : i + 1}

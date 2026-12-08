@@ -364,6 +364,7 @@ export function createMomentTarget(repo: LocalStorageRows<Moment>): ImportTarget
             profitableResponse: textOrNull(v.profitable_response),
             outcome: textOrNull(v.outcome),
             outcomeR: numOrNull(v.outcome_r),
+            updates: textOrNull(v.updates),
             source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
           };
         },

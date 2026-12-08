@@ -29,6 +29,9 @@ import { RatingGapsPanel, TradeReviewCards } from './RatingReview';
 import { useTradeEditing } from './useTradeEditing';
 import { plainError } from '../../domain/plainError';
 import { ReflectionPanel, WeekChecklist, type WeekStep } from './WeeklyFlow';
+import { DecisionsPanel } from '../moments/DecisionsPanel';
+import type { MomentServices } from '../moments/saveMoment';
+import type { Moment } from '../../domain/moments/moments';
 import { activeFocusAreas, MAX_ACTIVE_FOCUS } from '../../domain/review/focus';
 
 export interface ReviewPublishing {
@@ -126,7 +129,7 @@ const PERIOD_ADJ: Record<ReviewPeriod, string> = {
   quarter: 'quarterly',
 };
 /** Weekly: the work first (trades, objectives, reflection), then the reading. */
-const WEEK_ORDER = ['focus', 'metrics', 'subs', 'trades', 'plan', 'reflection', 'setups', 'tags', 'best', 'missed', 'equity', 'disc', 'gaps'];
+const WEEK_ORDER = ['focus', 'metrics', 'subs', 'trades', 'decisions', 'plan', 'reflection', 'setups', 'tags', 'best', 'missed', 'equity', 'disc', 'gaps'];
 const PERIOD_ORDER = ['metrics', 'subs', 'focus', 'opps', 'details'];
 /** Month and quarter: the supporting panels, folded under "Details". */
 const DETAIL_ORDER = ['equity', 'disc', 'gaps', 'best', 'setups', 'tags', 'missed'];
@@ -137,7 +140,9 @@ const PLAN_HINT: Record<ReviewPeriod, string> = {
   quarter: 'Your strategic objectives for the quarter.',
 };
 
-export function ReviewPage(props: { trades: TradeRepository; period: ReviewTab; flow?: FlowRepository; daily: DailyRepository; plans: PlanRepository; publishing: ReviewPublishing; date?: string }) {
+type MomentsAccess = { services: MomentServices; open: (m: Moment) => void };
+
+export function ReviewPage(props: { trades: TradeRepository; period: ReviewTab; flow?: FlowRepository; daily: DailyRepository; plans: PlanRepository; publishing: ReviewPublishing; date?: string; moments?: MomentsAccess }) {
   if (props.period === 'day') {
     return (
       <div className="page">
@@ -156,6 +161,7 @@ function PeriodReview({
   daily: dailyRepo,
   plans,
   publishing,
+  moments,
 }: {
   trades: TradeRepository;
   period: ReviewPeriod;
@@ -163,7 +169,9 @@ function PeriodReview({
   daily: DailyRepository;
   plans: PlanRepository;
   publishing: ReviewPublishing;
+  moments?: MomentsAccess;
 }) {
+  const [decisions, setDecisions] = useState({ settled: 0, total: 0 });
   const [reviews, setReviews] = useState<DailyReview[]>([]);
   const [planVersion, setPlanVersion] = useState(0);
   const [planSync, setPlanSync] = useState<string | null>(null);
@@ -402,6 +410,9 @@ function PeriodReview({
     ),
     disc: <DisciplinePanel d={disc} q={quality} />,
     trades: <>{period === 'week' && <TradeReviewCards trades={weekTrades} {...editing} />}</>,
+    decisions: period === 'week' && moments && (
+      <DecisionsPanel key={key} services={moments.services} start={range.start} end={range.end} onOpen={moments.open} onChange={(settled, total) => setDecisions({ settled, total })} />
+    ),
     gaps: (
       <>
         <RatingGapsPanel trades={taken} />
@@ -516,6 +527,9 @@ function PeriodReview({
       done: pendingTrades === 0,
       detail: weekTrades.length ? `${weekTrades.length - pendingTrades} of ${weekTrades.length}` : undefined,
     },
+    ...(decisions.total
+      ? [{ target: 'review-decisions', label: 'Settle decisions', done: decisions.settled === decisions.total, detail: `${decisions.settled} of ${decisions.total}` }]
+      : []),
     {
       target: 'review-objectives',
       label: 'Review objectives',

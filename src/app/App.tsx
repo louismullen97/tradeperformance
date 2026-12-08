@@ -223,9 +223,7 @@ export function App({
           setMoment({ open: false, current: null });
           void openLog({ currency_pair: m.pair, setup: m.setup, trade_date: momentDay(m) });
         }}
-        repo={moments}
-        sync={tradeSync}
-        live={!demo}
+        services={{ repo: moments, sync: tradeSync, live: !demo }}
         pairs={suggest.pairs}
         setups={suggest.setups}
       />
@@ -247,7 +245,7 @@ export function App({
         {view === 'performance' && sub === 'edge' && <EdgePage trades={trades} />}
         {view === 'strategy' && <StrategyPage trades={trades} setup={setup} plans={plans} />}
         {view === 'review' && (
-          <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} />
+          <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: { repo: moments, sync: tradeSync, live: !demo }, open: openMoment }} />
         )}
         {view === 'psychology' && psych === 'overview' && <PsychologyPage trades={trades} flow={flow} />}
         {view === 'psychology' && psych === 'flow' && <FlowZonePage trades={trades} flow={flow} />}

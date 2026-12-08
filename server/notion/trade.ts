@@ -8,7 +8,8 @@ export type { UpdateTradeRequest };
 
 const text = (v: TradeFieldValue) => (v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v));
 const list = (v: TradeFieldValue) => (Array.isArray(v) ? v : v === null || v === '' ? [] : [String(v)]).map((s) => s.replace(/,/g, ' ').trim()).filter(Boolean);
-const rich = (v: TradeFieldValue) => (text(v) ? [{ type: 'text', text: { content: text(v).slice(0, 2000) } }] : []);
+// Notion caps each text piece at 2,000 characters and a property at 100 pieces.
+const rich = (v: TradeFieldValue) => (text(v).match(/[\s\S]{1,2000}/g) ?? []).slice(0, 100).map((content) => ({ type: 'text', text: { content } }));
 
 /** One trade value in the shape Notion expects for the column's type. New select/multi-select names become new options. */
 export function toNotionValue(type: string, v: TradeFieldValue): unknown {

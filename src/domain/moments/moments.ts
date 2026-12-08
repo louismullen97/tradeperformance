@@ -60,6 +60,7 @@ export const MOMENT_FIELDS: readonly FieldDefinition[] = [
   text('acting_on_it', 'Acting on it', ['Acting on it', 'What would acting on it look like?', 'Acting'], 'What would acting on it look like?'),
   text('profitable_response', 'Profitable response', ['Profitable response', 'How does the profitable version of you respond?', 'Profitable you'], 'How does the profitable version of you respond?'),
   text('outcome', 'Outcome', ['Outcome', 'Result', 'Verdict'], "For a skipped setup: Good skip, Missed or Didn't trigger."),
+  text('updates', 'Updates', ['Updates', 'Timeline', 'Log', 'Follow-ups'], 'Timestamped updates added as the moment developed.'),
   {
     key: 'outcome_r',
     label: 'Outcome R',
@@ -87,6 +88,8 @@ export interface Moment {
   profitableResponse: string | null;
   outcome: string | null;
   outcomeR: number | null;
+  /** One line per update: "10:32 — [Confident] Broke out, entering". */
+  updates: string | null;
   source: { kind: SourceKind; datasetId: string; datasetName: string; recordId: string; recordUrl?: string };
 }
 
@@ -119,4 +122,60 @@ export function localIsoNow(now = new Date()): string {
   const pad = (n: number) => String(Math.abs(n)).padStart(2, '0');
   const off = -now.getTimezoneOffset();
   return `${now.toLocaleDateString('en-CA')}T${pad(now.getHours())}:${pad(now.getMinutes())}:00${off >= 0 ? '+' : '-'}${pad(Math.trunc(off / 60))}:${pad(off % 60)}`;
+}
+
+// ── Updates: a moment can develop (a watched setup forms, the feeling changes) ──
+
+export interface MomentUpdate {
+  time: string;
+  emotions: string[];
+  text: string;
+}
+
+const UPDATE_LINE = /^(\d{2}:\d{2}) — (?:\[([^\]]*)\] ?)?(.*)$/;
+
+export function parseUpdates(text: string | null): MomentUpdate[] {
+  return (text ?? '')
+    .split('\n')
+    .map((line) => UPDATE_LINE.exec(line.trim()))
+    .filter((m): m is RegExpExecArray => !!m)
+    .map(([, time, emotions, body]) => ({ time, emotions: emotions ? emotions.split(',').map((e) => e.trim()).filter(Boolean) : [], text: body.trim() }));
+}
+
+/** Adds one update line; newlines and brackets in the text are flattened so the line reads back the same. */
+export function appendUpdate(existing: string | null, u: MomentUpdate): string {
+  const tags = u.emotions.length ? `[${u.emotions.map((e) => e.replace(/[\[\],]/g, ' ').trim()).join(', ')}] ` : '';
+  const line = `${u.time} — ${tags}${u.text.replace(/\s+/g, ' ').trim()}`.trim();
+  return existing?.trim() ? `${existing.trim()}\n${line}` : line;
+}
+
+// ── Decisions: settling skipped and watched setups in the weekly review ──
+
+export const settleable = (m: Pick<Moment, 'type'>) => m.type === 'Avoided' || m.type === 'Watching';
+
+export interface DecisionSummary {
+  total: number;
+  settled: number;
+  goodSkips: number;
+  missed: number;
+  noTrigger: number;
+  /** R you'd have lost on good skips (entered as a positive number). */
+  rKept: number;
+  /** R the missed ones would have made. */
+  rLeft: number;
+}
+
+export function decisionSummary(moments: Moment[]): DecisionSummary {
+  const list = moments.filter(settleable);
+  const by = (o: string) => list.filter((m) => m.outcome === o);
+  const sumR = (xs: Moment[]) => Math.round(xs.reduce((a, m) => a + Math.abs(m.outcomeR ?? 0), 0) * 100) / 100;
+  return {
+    total: list.length,
+    settled: list.filter((m) => m.outcome).length,
+    goodSkips: by('Good skip').length,
+    missed: by('Missed').length,
+    noTrigger: by("Didn't trigger").length,
+    rKept: sumR(by('Good skip')),
+    rLeft: sumR(by('Missed')),
+  };
 }
