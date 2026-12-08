@@ -1,0 +1,50 @@
+import type { UpdateTradeRequest } from '../../src/domain/trades/writeback';
+import type { TradeFieldValue } from '../../src/domain/trades/types';
+import type { NotionPropertySchema } from '../../src/sources/notion/types';
+import { NotionApiError, type NotionClient } from './client';
+
+export type { UpdateTradeRequest };
+
+const text = (v: TradeFieldValue) => (v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v));
+const list = (v: TradeFieldValue) => (Array.isArray(v) ? v : v === null || v === '' ? [] : [String(v)]).map((s) => s.replace(/,/g, ' ').trim()).filter(Boolean);
+const rich = (v: TradeFieldValue) => (text(v) ? [{ type: 'text', text: { content: text(v).slice(0, 2000) } }] : []);
+
+/** One trade value in the shape Notion expects for the column's type. New select/multi-select names become new options. */
+export function toNotionValue(type: string, v: TradeFieldValue): unknown {
+  switch (type) {
+    case 'multi_select':
+      return { multi_select: list(v).map((name) => ({ name })) };
+    case 'select':
+      return { select: text(v) ? { name: list(v)[0] } : null };
+    case 'status':
+      return { status: text(v) ? { name: text(v) } : null };
+    case 'number':
+      return { number: typeof v === 'number' && Number.isFinite(v) ? v : null };
+    case 'rich_text':
+      return { rich_text: rich(v) };
+    case 'title':
+      return { title: rich(v) };
+    default:
+      throw new Error(`Tradelens can't edit "${type}" columns. Change this one in Notion.`);
+  }
+}
+
+/** Updates columns on a trade's journal page. `values` is keyed by Notion property id, so renamed columns still work. */
+export async function updateTradePage(client: NotionClient, req: UpdateTradeRequest): Promise<{ id: string; url: string; lastEditedTime: string }> {
+  const ds = await client.retrieveDataSource(req.dataSourceId);
+  const byId = new Map((Object.values(ds.properties) as NotionPropertySchema[]).map((p) => [p.id, p]));
+  const properties: Record<string, unknown> = {};
+  for (const [id, value] of Object.entries(req.values)) {
+    const prop = byId.get(id);
+    if (!prop) throw new Error('A column this edit uses no longer exists in your journal. Sync, then try again.');
+    properties[prop.name] = toNotionValue(prop.type, value);
+  }
+  if (req.expectedLastEdited) {
+    // shortcut: Notion rounds last_edited_time to the minute, so a Notion edit in the same minute isn't caught; upgrade with webhooks.
+    const current = await client.request<{ last_edited_time: string }>('GET', `/pages/${req.pageId}`);
+    if (Date.parse(current.last_edited_time) > Date.parse(req.expectedLastEdited))
+      throw new NotionApiError(409, 'conflict', 'This trade was changed in Notion after your last sync.');
+  }
+  const page = await client.request<{ id: string; url: string; last_edited_time: string }>('PATCH', `/pages/${req.pageId}`, { properties });
+  return { id: page.id, url: page.url, lastEditedTime: page.last_edited_time };
+}

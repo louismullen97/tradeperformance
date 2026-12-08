@@ -7,12 +7,14 @@ import type { FlowEntry, FlowRepository } from '../../domain/flow/flow';
 import { buildAsr, PLAN_LABEL } from '../../domain/review/asr';
 import { dayRows, discipline, opportunityGaps, patterns, repeatableTags, subPanels, tradeQuality } from '../../domain/review/centre';
 import { centreTarget } from '../../domain/centre/settings';
-import { syncPlanItem, syncTradeRating } from '../../sources/http/reviewPublisher';
+import { syncPlanItem } from '../../sources/http/reviewPublisher';
+import { markPublished, publishedReviews, reviewState, statusChange } from '../../domain/review/tradeReview';
+import type { TradeSync } from '../../domain/trades/writeback';
 import { planKey, type DailyRepository, type DailyReview, type PlanItem, type PlanRepository } from '../../domain/review/daily';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { isMissed, isTaken } from '../../domain/trades/status';
-import type { StandardTrade } from '../../domain/trades/types';
+import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import { LineChart, type LineSeries } from '../../ui/charts/LineChart';
 import { ChartExport } from '../../ui/ChartExport';
 import { PageHeader } from '../../ui/PageHeader';
@@ -22,13 +24,14 @@ import { AsrDialog, type AsrChart } from './AsrDialog';
 import { DailyReviewPage } from './DailyReviewPage';
 import { DaySummaries, DisciplinePanel, GapsPanel, PatternsPanel, PlanPanel, RepeatableTagsPanel, ScoreTrend, SubPanels, type FocusCandidate } from './CentreSections';
 import { FocusAreas } from './FocusAreas';
-import { RateTrades, RatingGapsPanel } from './RatingReview';
+import { RatingGapsPanel, TradeReviewCards } from './RatingReview';
 import { activeFocusAreas, MAX_ACTIVE_FOCUS } from '../../domain/review/focus';
 
 export interface ReviewPublishing {
   live: boolean;
   connector: DataSourceConnector;
   apiBase: string;
+  sync: TradeSync;
 }
 
 export type ReviewTab = 'day' | ReviewPeriod;
@@ -159,7 +162,11 @@ function PeriodReview({
   const [reviews, setReviews] = useState<DailyReview[]>([]);
   const [planVersion, setPlanVersion] = useState(0);
   const [planSync, setPlanSync] = useState<string | null>(null);
-  const [rating, setRating] = useState<{ saving: Set<string>; error: string | null }>({ saving: new Set(), error: null });
+  const sync = publishing.sync;
+  const [, setSyncVersion] = useState(0);
+  useEffect(() => sync.subscribe(() => setSyncVersion((v) => v + 1)), [sync]);
+  /** Tag options and mapped columns of the week's journals, for the trade cards. */
+  const [cardMeta, setCardMeta] = useState<{ options: Record<string, string[]>; fields: Set<string> | null }>({ options: {}, fields: null });
   useEffect(() => void dailyRepo.list().then(setReviews), [dailyRepo]);
   const [all, setAll] = useState<StandardTrade[] | null>(null);
   const [anchor, setAnchor] = useState<string | null>(null);
@@ -181,6 +188,25 @@ function PeriodReview({
       setAnchor(hasCurrent || !latest ? today : latest);
     });
   }, [repo, period]);
+
+  useEffect(() => {
+    if (period !== 'week' || !all) return;
+    const datasets = [...new Map(all.filter((t) => t.source.kind === 'notion').map((t) => [t.source.datasetId, t])).values()];
+    if (!publishing.live || !datasets.length) return;
+    void (async () => {
+      const options: Record<string, string[]> = {};
+      const fields = new Set<string>();
+      for (const t of datasets) {
+        const cols = await sync.columns(t);
+        const schema = await publishing.connector.getSchema(t.source.datasetId).catch(() => null);
+        for (const [key, propId] of Object.entries(cols)) {
+          fields.add(key);
+          options[key] = [...(options[key] ?? []), ...(schema?.properties.find((p) => p.id === propId)?.options ?? [])];
+        }
+      }
+      setCardMeta({ options, fields });
+    })();
+  }, [period, all, publishing.live, publishing.connector, sync]);
 
   const range = anchor ? periodRange(period, anchor) : null;
   const prevRange = anchor ? periodRange(period, shiftPeriod(period, anchor, -1)) : null;
@@ -227,28 +253,23 @@ function PeriodReview({
   };
   const closeFocus = (k: string, item: PlanItem, status: PlanItem['status']) => setPlan(k)(plans.get(k).map((x) => (x.id === item.id ? { ...x, status } : x)));
 
-  /** Save a review rating locally, then on the trade's Notion page. */
-  const rateTrade = async (t: StandardTrade, value: number | null) => {
-    const updated: StandardTrade = { ...t, optional: { ...t.optional, review_rating: value } };
+  /** Save card edits locally and to the trade's Notion page, keeping Review Status in step. */
+  const editTrade = async (t: StandardTrade, changes: Record<string, TradeFieldValue>) => {
+    const next = { ...t, optional: { ...t.optional, ...changes } };
+    const status = statusChange(next);
+    const updated = await sync.edit(t, status ? { ...changes, review_status: status } : changes);
     setAll((prev) => (prev ? prev.map((x) => (x.id === t.id ? updated : x)) : prev));
-    await repo.upsertMany([updated]);
-    if (!publishing.live || t.source.kind !== 'notion') return;
-    setRating((r) => ({ saving: new Set(r.saving).add(t.id), error: null }));
-    try {
-      await syncTradeRating(publishing.apiBase, { dataSourceId: t.source.datasetId, pageId: t.source.recordId, value });
-      setRating((r) => {
-        const saving = new Set(r.saving);
-        saving.delete(t.id);
-        return { saving, error: null };
-      });
-    } catch (e) {
-      setRating((r) => {
-        const saving = new Set(r.saving);
-        saving.delete(t.id);
-        return { saving, error: `Saved in Tradelens, but not in Notion: ${e instanceof Error ? e.message : 'unknown error'}` };
-      });
-    }
   };
+  const weekTrades = [...taken].sort((a, b) => a.trade_date.localeCompare(b.trade_date));
+  /** Publishing the weekly review closes the loop on every assessed trade. */
+  const onPublished = () => {
+    markPublished(key);
+    for (const t of weekTrades) if (reviewState(t) === 'ready') void editTrade(t, { review_status: 'Reviewed' });
+  };
+  const usedTags = (k: string) => [...new Set(all.flatMap((t) => (Array.isArray(t.optional[k]) ? (t.optional[k] as string[]) : [])))];
+  const cardOptions = Object.fromEntries(
+    ['technical_tags', 'psychology_tags', 'behaviour_tags', 'technical_review_tags', 'psychology_review_tags'].map((k) => [k, [...new Set([...(cardMeta.options[k] ?? []), ...usedTags(k)])]]),
+  );
   const nextItems = plans.get(nextKey);
   const setPlan = (k: string) => (items: PlanItem[]) => {
     const before = plans.get(k);
@@ -330,6 +351,7 @@ function PeriodReview({
       <AsrDialog
         open={asrOpen}
         onClose={() => setAsrOpen(false)}
+        onPublished={period === 'week' ? onPublished : undefined}
         live={publishing.live}
         connector={publishing.connector}
         apiBase={publishing.apiBase}
@@ -398,7 +420,18 @@ function PeriodReview({
           )}
 
           <DisciplinePanel d={disc} q={quality} />
-          {period === 'week' && <RateTrades trades={[...taken].sort((a, b) => a.trade_date.localeCompare(b.trade_date))} onRate={(t, v) => void rateTrade(t, v)} saving={rating.saving} error={rating.error} />}
+          {period === 'week' && (
+            <TradeReviewCards
+              trades={weekTrades}
+              options={cardOptions}
+              fields={cardMeta.fields}
+              syncState={(t) => sync.stateOf(t.id)}
+              onEdit={(t, c) => void editTrade(t, c)}
+              onRetry={() => void sync.flush()}
+              onOverwrite={(t) => void sync.flush(t.id)}
+              reflectionDone={publishedReviews().has(key)}
+            />
+          )}
           <RatingGapsPanel trades={taken} />
           {period !== 'week' && <ScoreTrend rows={rows} />}
           {period === 'quarter' && <PatternsPanel {...patterns(taken)} />}

@@ -33,6 +33,7 @@ type State = { kind: 'idle' } | { kind: 'sending'; step: string } | { kind: 'don
 export function AsrDialog({
   open,
   onClose,
+  onPublished,
   live,
   connector,
   apiBase,
@@ -42,6 +43,8 @@ export function AsrDialog({
 }: {
   open: boolean;
   onClose: () => void;
+  /** Called once the review page exists in Notion. */
+  onPublished?: () => void;
   live: boolean;
   connector: DataSourceConnector;
   apiBase: string;
@@ -99,6 +102,7 @@ export function AsrDialog({
       setState({ kind: 'sending', step: 'Creating page in Notion…' });
       const page = await publishReview(apiBase, { dataSourceId: target, document, images });
       setState({ kind: 'done', url: page.url });
+      onPublished?.();
     } catch (e) {
       setState({ kind: 'error', message: e instanceof Error ? e.message : 'Something went wrong.' });
     }

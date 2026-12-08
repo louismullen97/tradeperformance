@@ -12,6 +12,7 @@ import { periodRange } from '../../domain/analytics/review';
 import { syncDailyReview } from '../../sources/http/reviewPublisher';
 import { centreTarget } from '../../domain/centre/settings';
 import { fmtR, fmtWinRate, Icon, signTone, Spinner, Stat } from '../../ui/primitives';
+import { TagPicker } from '../../ui/TagPicker';
 import type { ReviewPublishing } from './ReviewPage';
 
 const DAY = 86_400_000;
@@ -69,36 +70,6 @@ function ScorePicker({ label, value, onChange, hint }: { label: string; value: n
         ))}
       </div>
       {hint && <div className="daily-field__hint">{hint}</div>}
-    </div>
-  );
-}
-
-function TagPicker({ label, tone, options, value, onChange }: { label: string; tone: 'gain' | 'loss' | 'neutral'; options: string[]; value: string[]; onChange: (v: string[]) => void }) {
-  const [draft, setDraft] = useState('');
-  const all = [...new Set([...options, ...value])];
-  const toggle = (t: string) => onChange(value.includes(t) ? value.filter((x) => x !== t) : [...value, t]);
-  return (
-    <div className="daily-field">
-      <span className="label">{label}</span>
-      <div className="tag-picker">
-        {all.map((t) => (
-          <button key={t} className={`tag-toggle tag-toggle--${tone} ${value.includes(t) ? 'is-active' : ''}`} aria-pressed={value.includes(t)} onClick={() => toggle(t)}>
-            {value.includes(t) && <Icon name="check" size={11} />}
-            {t}
-          </button>
-        ))}
-        <form
-          className="tag-picker__add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const t = draft.trim().replace(/,/g, ' ');
-            if (t && !value.includes(t)) onChange([...value, t]);
-            setDraft('');
-          }}
-        >
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="+ Add tag" aria-label={`Add a ${label.toLowerCase()} tag`} />
-        </form>
-      </div>
     </div>
   );
 }

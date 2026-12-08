@@ -2574,31 +2574,60 @@ button.highlight:hover {
 }
 
 /* Review rating */
-.rate-list {
+.trade-cards {
   list-style: none;
   margin: 0;
   padding: 0 0 var(--space-2);
 }
-.rate-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 70px 80px auto 44px;
-  gap: var(--space-3);
-  align-items: center;
-  padding: 8px var(--space-5);
+.trade-card {
   box-shadow: inset 0 1px 0 var(--divider);
 }
-.rate-row__main,
-.rate-row__orig {
+.trade-card__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: 10px var(--space-5);
+  cursor: pointer;
+}
+.trade-card__body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-5);
+  padding: 0 var(--space-5) var(--space-4);
+}
+.trade-card__body > div {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+}
+.trade-card__group {
+  margin: 0;
+}
+.review-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.review-progress__bar {
+  display: flex;
+  flex: 1 1 120px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+.review-progress__reviewed {
+  background: var(--success);
+}
+.review-progress__ready {
+  background: var(--accent);
+  opacity: 0.45;
+}
+.rate-row__main {
   display: grid;
   min-width: 0;
-}
-.rate-row__r {
-  text-align: right;
-}
-.rate-row__gap {
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 .rate-picker {
   display: inline-flex;
@@ -2643,18 +2672,11 @@ button.highlight:hover {
   padding: 0;
 }
 @media (max-width: 640px) {
-  .rate-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 6px;
+  .trade-card__head {
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
-  .rate-row__orig {
-    grid-column: 1;
-  }
-  .rate-picker {
-    grid-column: 1 / -1;
-  }
-  .rate-row__gap {
-    display: none;
+  .trade-card__body {
+    grid-template-columns: 1fr;
   }
 }
 /* A+ profile: cell borders instead of a filled background, so a partial last row has no grey block. */

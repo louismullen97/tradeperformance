@@ -1,3 +1,5 @@
+import { TradeSync } from './domain/trades/writeback';
+import { sendTradeEdit } from './sources/http/reviewPublisher';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
@@ -80,10 +82,16 @@ async function main() {
   }
 
   const hasTrades = (await trades.count()) > 0;
+  const tradeRepo = withPlaybook(trades, playbook);
+  const tradeSync = new TradeSync(tradeRepo, mappings, demo ? null : (req) => sendTradeEdit(NOTION_API, req));
+  if (!demo) {
+    void tradeSync.flush();
+    window.addEventListener('online', () => void tradeSync.flush());
+  }
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App services={services} trades={withPlaybook(trades, playbook)} flow={flow} daily={daily} plans={plans} status={status} demo={demo} hasTrades={hasTrades} />
+      <App services={services} trades={tradeRepo} tradeSync={tradeSync} flow={flow} daily={daily} plans={plans} status={status} demo={demo} hasTrades={hasTrades} />
     </StrictMode>,
   );
 }

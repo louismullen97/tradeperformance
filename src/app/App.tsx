@@ -14,6 +14,7 @@ import type { PerformanceSub } from '../features/performance/PerformanceTabs';
 import type { ConnectionStatus } from '../sources/http/httpConnector';
 import type { FlowRepository } from '../domain/flow/flow';
 import type { TradeRepository } from '../domain/trades/repository';
+import type { TradeSync } from '../domain/trades/writeback';
 import { FlowZonePage } from '../features/psychology/FlowZonePage';
 import { TagsPerformance } from '../features/performance/TagsPerformance';
 import { EdgePage } from '../features/performance/EdgePage';
@@ -63,6 +64,7 @@ const goals = new LocalStorageGoalRepository();
 export function App({
   services,
   trades,
+  tradeSync,
   flow,
   daily,
   plans,
@@ -72,6 +74,7 @@ export function App({
 }: {
   services: ImportServices;
   trades: TradeRepository;
+  tradeSync: TradeSync;
   flow: FlowRepository;
   daily: DailyRepository;
   plans: PlanRepository;
@@ -114,7 +117,7 @@ export function App({
       {view === 'performance' && sub === 'edge' && <EdgePage trades={trades} />}
       {view === 'strategy' && <StrategyPage trades={trades} setup={setup} plans={plans} />}
       {view === 'review' && (
-        <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion' }} />
+        <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} />
       )}
       {view === 'psychology' && psych === 'overview' && <PsychologyPage trades={trades} flow={flow} />}
       {view === 'psychology' && psych === 'flow' && <FlowZonePage trades={trades} flow={flow} />}

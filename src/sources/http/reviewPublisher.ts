@@ -1,3 +1,4 @@
+import { EditConflict, type UpdateTradeRequest } from '../../domain/trades/writeback';
 import type { CreateAsrRequest } from '../../domain/review/asr';
 
 export interface PublishedReview {
@@ -50,17 +51,16 @@ export async function syncPlanItem(baseUrl: string, body: import('../../domain/r
   return json as PublishedReview;
 }
 
-/** Saves a trade's review rating to its page in the Notion journal. */
-export async function syncTradeRating(baseUrl: string, body: import('../../domain/review/rating').SyncRatingRequest): Promise<PublishedReview> {
-  const res = await fetch(`${baseUrl}/trade-rating`, {
+/** Sends a trade edit to its Notion page. A 409 means Notion has a newer version. */
+export async function sendTradeEdit(baseUrl: string, body: UpdateTradeRequest): Promise<{ lastEditedTime: string }> {
+  const res = await fetch(`${baseUrl}/trades`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(body),
   });
   const json = await res.json().catch(() => null);
-  if (!res.ok) {
-    const message = (json as { error?: { message?: string } } | null)?.error?.message;
-    throw new Error(message ?? `Couldn't save the rating to Notion (HTTP ${res.status}).`);
-  }
-  return json as PublishedReview;
+  const message = (json as { error?: { message?: string } } | null)?.error?.message;
+  if (res.status === 409) throw new EditConflict(message ?? 'Changed in Notion since your last sync.');
+  if (!res.ok) throw new Error(message ?? `Couldn't save to Notion (HTTP ${res.status}).`);
+  return json as { lastEditedTime: string };
 }

@@ -62,7 +62,8 @@ describe('daily sync', () => {
 });
 
 import { ratingGaps } from '../../src/domain/review/rating';
-import { syncReviewRating } from './rating';
+import { updateTradePage } from './trade';
+import { NotionApiError } from './client';
 import { planProperties } from './plans';
 import type { StandardTrade } from '../../src/domain/trades/types';
 
@@ -79,20 +80,38 @@ describe('review rating', () => {
     expect(g.underrated.map((t) => t.id)).toEqual(['d']);
     expect(g.overratedTags[0]).toEqual({ group: 'Behaviour', tag: 'FOMO entry', count: 2 });
   });
-  it('writes the review rating to the matching column', async () => {
+  const fakeNotion = (lastEdited = '2026-12-01T10:00:00.000Z') => {
     const calls: { method: string; path: string; body: unknown }[] = [];
     const impl = (async (input: URL, init: RequestInit) => {
       const path = new URL(input).pathname.replace('/v1', '');
       calls.push({ method: init.method ?? 'GET', path, body: init.body ? JSON.parse(init.body as string) : undefined });
       const json = path.startsWith('/data_sources/')
-        ? { id: 'ds', properties: { Rating: { id: 'r', name: 'Rating(1-5)', type: 'number', number: {} }, Review: { id: 'v', name: 'Review rating (1-5)', type: 'number', number: {} } } }
-        : { id: 'pg', url: 'u' };
+        ? { id: 'ds', properties: {
+            Review: { id: 'v', name: 'Review rating (1-5)', type: 'number', number: {} },
+            Behaviour: { id: 'b', name: 'Behaviour', type: 'multi_select', multi_select: { options: [] } },
+            Lesson: { id: 'l', name: 'Lesson', type: 'rich_text', rich_text: {} },
+            Status: { id: 's', name: 'Review Status', type: 'select', select: { options: [] } },
+          } }
+        : { id: 'pg', url: 'u', last_edited_time: lastEdited };
       return new Response(JSON.stringify(json));
     }) as unknown as typeof fetch;
-    const client = new NotionClient({ token: 's', fetchImpl: impl, minIntervalMs: 0, sleep: async () => {} });
-    const res = await syncReviewRating(client, { dataSourceId: 'ds', pageId: 'pg', value: 3 });
-    expect(res.property).toBe('Review rating (1-5)');
-    expect(calls[1]).toEqual({ method: 'PATCH', path: '/pages/pg', body: { properties: { 'Review rating (1-5)': { number: 3 } } } });
+    return { calls, client: new NotionClient({ token: 's', fetchImpl: impl, minIntervalMs: 0, sleep: async () => {} }) };
+  };
+  it('writes trade edits to the columns by property id', async () => {
+    const { calls, client } = fakeNotion();
+    const res = await updateTradePage(client, { dataSourceId: 'ds', pageId: 'pg', values: { v: 3, b: ['Patient', 'Early, exit'], l: 'Wait for the close', s: 'Reviewed' } });
+    expect(res.lastEditedTime).toBe('2026-12-01T10:00:00.000Z');
+    expect(calls.at(-1)).toEqual({ method: 'PATCH', path: '/pages/pg', body: { properties: {
+      'Review rating (1-5)': { number: 3 },
+      Behaviour: { multi_select: [{ name: 'Patient' }, { name: 'Early  exit' }] },
+      Lesson: { rich_text: [{ type: 'text', text: { content: 'Wait for the close' } }] },
+      'Review Status': { select: { name: 'Reviewed' } },
+    } } });
+  });
+  it('refuses to overwrite a trade changed in Notion since the last sync', async () => {
+    const { calls, client } = fakeNotion('2026-12-01T11:00:00.000Z');
+    await expect(updateTradePage(client, { dataSourceId: 'ds', pageId: 'pg', values: { v: 3 }, expectedLastEdited: '2026-12-01T10:00:00.000Z' })).rejects.toBeInstanceOf(NotionApiError);
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
   });
   it('syncs focus area source and goal to Plans', () => {
     const plansDs = { object: 'data_source', id: 'p', title: [], last_edited_time: '', properties: {
