@@ -4,7 +4,7 @@ import { createAsrPage, type CreateAsrRequest } from './asr';
 import { NotionApiError, NotionClient } from './client';
 import { upsertDailyPage, type SyncDailyRequest } from './daily';
 import { syncPlanPage, type SyncPlanRequest } from './plans';
-import { ensureTradeRelation, updateTradePage, type UpdateTradeRequest } from './trade';
+import { COLUMN_TYPES, ensureColumn, ensureTradeRelation, updateTradePage, type ColumnType, type UpdateTradeRequest } from './trade';
 import { pageImages } from './images';
 import { createForecastDatabase, listForecasts, saveForecast, type SaveForecastRequest } from './forecast';
 
@@ -137,7 +137,7 @@ function isDailyRequest(b: unknown): b is SyncDailyRequest {
 /** `path` is relative to /api/notion, e.g. `/data-sources`. */
 export async function handleNotionApi(request: Request, path: string, config: NotionApiConfig): Promise<Response> {
   path = path.replace(/\/+$/, '') || '/';
-  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations', '/forecasts', '/forecast-database'].includes(path);
+  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations', '/columns', '/forecasts', '/forecast-database'].includes(path);
   if (request.method !== 'GET' && !isWrite) return json(405, { error: { code: 'method_not_allowed', message: 'Method not allowed' } });
 
   if (!config.token) {
@@ -161,6 +161,16 @@ export async function handleNotionApi(request: Request, path: string, config: No
         const id = (body as { nearDataSourceId?: string } | null)?.nearDataSourceId ?? '';
         if (!NOTION_ID.test(id)) return json(400, { error: { code: 'bad_request', message: 'Expected { nearDataSourceId }.' } });
         return json(200, await createForecastDatabase(client, id));
+      }
+      if (path === '/columns') {
+        const r = body as { dataSourceId?: string; name?: string; type?: ColumnType; options?: string[] } | null;
+        const ok =
+          NOTION_ID.test(r?.dataSourceId ?? '') &&
+          typeof r?.name === 'string' && /^[\w %&/().-]{1,60}$/.test(r.name) &&
+          COLUMN_TYPES.includes(r.type as ColumnType) &&
+          (r.options === undefined || (Array.isArray(r.options) && r.options.length <= 20 && r.options.every((o) => typeof o === 'string' && o.length <= 50 && !o.includes(','))));
+        if (!ok) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, name, type, options? }.' } });
+        return json(200, await ensureColumn(client, r!.dataSourceId!, r!.name!, r!.type!, r!.options));
       }
       if (path === '/relations') {
         const r = body as { dataSourceId?: string; tradesDataSourceId?: string } | null;

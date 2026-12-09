@@ -324,6 +324,10 @@ export function createAccountTarget(repo: AccountRepository): ImportTarget {
             drawdownType: textOrNull(v.drawdown_type),
             status: textOrNull(v.account_status),
             startDate: textOrNull(v.start_date),
+            consistencyRule: numOrNull(v.consistency_rule),
+            minTradingDays: numOrNull(v.min_trading_days),
+            deadline: textOrNull(v.deadline),
+            otherRules: (textOrNull(v.other_rules) ?? '').split('\n').map((x) => x.trim()).filter(Boolean),
             source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
           };
         },

@@ -62,10 +62,44 @@ function AccountCard({ a, links, onEdit }: { a: AccountProgress; links?: boolean
           </div>
         </div>
       ) : null}
+      {p?.minTradingDays ? (
+        <div className="account__limit">
+          <span className="account__limit-label">
+            Trading days <span className="num">{a.tradingDays} of {p.minTradingDays}</span>
+          </span>
+          <div className="goal__bar account__target" role="meter" aria-label="Trading days" aria-valuemin={0} aria-valuemax={p.minTradingDays} aria-valuenow={a.tradingDays}>
+            <span style={{ width: clamp(a.daysProgress ?? 0) }} />
+          </div>
+        </div>
+      ) : null}
+      {p?.consistencyRule ? (
+        <p className="goal__help">
+          Consistency{' '}
+          {a.bestDayShare === null ? (
+            <span className="muted">· best day may be up to {pct(p.consistencyRule)} of your profit</span>
+          ) : (
+            <span className={a.consistent ? 'num-gain' : 'num-loss'}>
+              · best day is {pct(a.bestDayShare)} of profit (max {pct(p.consistencyRule)}){a.consistent ? '' : ' — spread your profit over more days'}
+            </span>
+          )}
+        </p>
+      ) : null}
+      {a.daysLeft !== null && (
+        <p className="goal__help">
+          {a.daysLeft >= 0 ? `${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'} left to reach the target` : <span className="num-loss">Deadline passed {-a.daysLeft} day{a.daysLeft === -1 ? '' : 's'} ago</span>}
+        </p>
+      )}
       <LimitBar label={/static/i.test(p?.drawdownType ?? '') ? 'Max drawdown (from start)' : 'Max drawdown (from peak)'} used={a.drawdownUsed} value={a.drawdownPct} limit={p?.maxDrawdown ?? null} />
       <LimitBar label="Today's loss" used={a.dailyUsed} value={Math.max(0, -a.todayPct)} limit={p?.dailyLossLimit ?? null} />
       <LimitBar label="Trades today" used={a.tradesUsed} value={a.todayTrades} limit={p?.maxTradesPerDay ?? null} unit="" />
       {rules.length > 0 && <p className="goal__help">{rules.join(' · ')}</p>}
+      {p?.otherRules?.length ? (
+        <ul className="account__rules">
+          {p.otherRules.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+      ) : null}
       {(a.oversized > 0 || a.offSession > 0) && (
         <p className="goal__help">
           <span className="num-loss">

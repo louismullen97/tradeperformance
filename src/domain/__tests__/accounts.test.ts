@@ -4,7 +4,7 @@ import type { StandardTrade } from '../trades/types';
 
 const trade = (date: string, pl: number, account: string): StandardTrade =>
   ({ id: `${date}${pl}${account}`, trade_date: date, currency_pair: 'EURUSD', setup: 'x', risk_percentage: 0.5, result_r: pl / 0.5, profit_loss_percentage: pl, optional: { account }, source: { kind: 'notion', datasetId: 'ds' } }) as unknown as StandardTrade;
-const profile = (o: Partial<AccountProfile>): AccountProfile => ({ id: 'a', name: 'FTMO 100k', type: 'Challenge', startingBalance: 100000, profitTarget: 10, maxDrawdown: 10, dailyLossLimit: 5, maxTradesPerDay: null, maxRiskPerTrade: null, allowedSessions: [], drawdownType: null, status: 'Active', startDate: null, source: { kind: 'notion', datasetId: 'acc', datasetName: 'Accounts', recordId: 'a' }, ...o });
+const profile = (o: Partial<AccountProfile>): AccountProfile => ({ id: 'a', name: 'FTMO 100k', type: 'Challenge', startingBalance: 100000, profitTarget: 10, maxDrawdown: 10, dailyLossLimit: 5, maxTradesPerDay: null, maxRiskPerTrade: null, allowedSessions: [], drawdownType: null, status: 'Active', startDate: null, consistencyRule: null, minTradingDays: null, deadline: null, otherRules: [], source: { kind: 'notion', datasetId: 'acc', datasetName: 'Accounts', recordId: 'a' }, ...o });
 
 // +4, then -3 (peak 4, now 1), then today -1.5 → net -0.5, drawdown from peak 4.5
 const trades = [trade('2026-12-01', 4, 'FTMO 100k'), trade('2026-12-02', -3, 'FTMO 100k, Personal'), trade('2026-12-08', -1.5, 'FTMO 100k'), trade('2026-12-08', 2, 'Personal')];
@@ -24,6 +24,17 @@ describe('account progress', () => {
   it('counts a static drawdown only below the starting balance, and ignores trades before the start date', () => {
     expect(accountProgress('FTMO 100k', profile({ drawdownType: 'Static' }), trades, '2026-12-08').drawdownPct).toBeCloseTo(0.5);
     expect(accountProgress('FTMO 100k', profile({ startDate: '2026-12-02' }), trades, '2026-12-08').trades).toBe(2);
+  });
+  it('tracks consistency, trading days and the deadline', () => {
+    // Days: +3, +1 → best day 75% of the +4 profit.
+    const ts = [trade('2026-12-01', 3, 'FTMO 100k'), trade('2026-12-02', 1, 'FTMO 100k')];
+    const p = accountProgress('FTMO 100k', profile({ consistencyRule: 20, minTradingDays: 4, deadline: '2026-12-18' }), ts, '2026-12-08');
+    expect(p.bestDayShare).toBeCloseTo(75);
+    expect(p.consistent).toBe(false);
+    expect(p.tradingDays).toBe(2);
+    expect(p.daysProgress).toBeCloseTo(0.5);
+    expect(p.daysLeft).toBe(10);
+    expect(accountProgress('FTMO 100k', profile({ consistencyRule: 80 }), ts, '2026-12-08').consistent).toBe(true);
   });
   it('lists accounts from trades without a profile, closed ones last', () => {
     const list = allAccounts([profile({ status: 'Failed' })], trades, '2026-12-08');

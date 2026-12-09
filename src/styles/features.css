@@ -3738,6 +3738,36 @@ button.highlight:hover {
   }
 }
 
+/* Account dialog: Account / Goals / Rules groups. */
+.account-form {
+  display: grid;
+  gap: var(--space-5);
+}
+.account-form__group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.account-form__legend {
+  padding: 0 0 var(--space-3);
+  font-weight: var(--weight-semibold, 600);
+}
+.account-form__wide {
+  grid-column: 1 / -1;
+}
+.account__rules {
+  margin: 0;
+  padding-left: 1.1em;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  display: grid;
+  gap: 2px;
+}
+.account-form .field {
+  align-content: start;
+}
+
 /* Forecasts: calendar "+", badge, pop-out and review panels */
 .day-cell {
   position: relative;
