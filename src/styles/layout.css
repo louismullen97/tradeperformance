@@ -72,7 +72,7 @@
 .sidebar__link.is-active {
   background: var(--side-active);
   color: var(--side-text);
-  box-shadow: 0 0 0 1px var(--side-border);
+  box-shadow: var(--shadow-sm);
 }
 .sidebar__link.is-active svg {
   opacity: 1;
@@ -149,7 +149,7 @@
   gap: var(--space-3);
   height: var(--topbar-h);
   padding: 0 var(--content-pad);
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(245, 245, 247, 0.85);
   backdrop-filter: saturate(1.6) blur(12px);
   border-bottom: var(--border-width) solid var(--divider);
 }
