@@ -65,6 +65,15 @@ const memory = () => {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } as Storage;
 };
 
+describe('Accounts with a plain "Name" title', () => {
+  it('is still found by its name, with the title as the account name', () => {
+    const [acc, fc] = detectRoles([db('Prop Firm Accounts', [['Name', 'title'], ['Tags', 'multi_select']]), db('Daily Forecast', [['Name', 'title'], ['Date', 'date']])], FIELDS);
+    expect(acc.role).toBe('accounts');
+    expect(acc.candidate?.config?.entries.account_name.propertyId).toBe('Prop Firm Accounts-0');
+    expect(fc.role).not.toBe('accounts');
+  });
+});
+
 describe('Playbook strategies', () => {
   const trade = (setup: string, strategy?: string): StandardTrade => ({
     id: setup, trade_date: '2026-11-02', currency_pair: 'EURUSD', setup, risk_percentage: 0.25, result_r: 1, profit_loss_percentage: 0.25,
