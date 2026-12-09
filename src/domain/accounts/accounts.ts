@@ -26,6 +26,14 @@ export interface AccountProfile {
   status: string | null;
   /** Trades before this date belong to an earlier account of the same name. */
   startDate: string | null;
+  /** Consistency rule: no single day may make more than this % of the total profit. */
+  consistencyRule: number | null;
+  /** Days with at least one trade needed before passing or a payout. */
+  minTradingDays: number | null;
+  /** Date the target must be reached by. */
+  deadline: string | null;
+  /** Any other rules, one per line, e.g. "No trading during red news". */
+  otherRules: string[];
   source: { kind: SourceKind; datasetId: string; datasetName: string; recordId: string; recordUrl?: string };
 }
 
@@ -50,6 +58,10 @@ export const ACCOUNT_FIELDS: readonly FieldDefinition[] = [
   text('drawdown_type', 'Drawdown type', ['Drawdown type', 'Drawdown', 'Drawdown rule']),
   text('account_status', 'Status', ['Status', 'State', 'Phase']),
   { key: 'start_date', label: 'Start date', description: 'When the account started.', required: false, valueKind: 'date', group: 'meta', aliases: ['Start date', 'Started', 'Date', 'Opened'], example: '' },
+  num('consistency_rule', 'Consistency rule %', ['Consistency rule %', 'Consistency rule', 'Consistency', 'Consistency score', 'Max day %', 'Best day limit']),
+  num('min_trading_days', 'Min trading days', ['Min trading days', 'Minimum trading days', 'Trading days', 'Min days']),
+  { key: 'deadline', label: 'Deadline', description: 'Date the target must be reached by.', required: false, valueKind: 'date', group: 'meta', aliases: ['Deadline', 'End date', 'Time limit', 'Expires'], example: '' },
+  text('other_rules', 'Other rules', ['Other rules', 'Rules', 'Notes', 'Extra rules']),
 ];
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -76,6 +88,14 @@ export interface AccountProgress {
   /** Today's trades that broke the risk or session rule. */
   oversized: number;
   offSession: number;
+  /** Distinct days traded, and the share of the minimum reached. */
+  tradingDays: number;
+  daysProgress: number | null;
+  /** Best day's share of the total profit, in % (null until in profit). Over the consistency rule = not yet consistent. */
+  bestDayShare: number | null;
+  consistent: boolean | null;
+  /** Calendar days until the deadline (negative once passed). */
+  daysLeft: number | null;
 }
 
 /** Progress of one account towards its target and against its loss limits. */
@@ -95,6 +115,9 @@ export function accountProgress(name: string, profile: AccountProfile | null, tr
   const session = (t: StandardTrade) => (typeof t.optional.trading_session === 'string' ? norm(t.optional.trading_session) : '');
   const todayPct = mine.filter((t) => t.trade_date === today).reduce((s, t) => s + t.profit_loss_percentage, 0);
   const share = (v: number, limit: number | null | undefined) => (limit ? v / limit : null);
+  const byDay = new Map<string, number>();
+  for (const t of mine) byDay.set(t.trade_date, (byDay.get(t.trade_date) ?? 0) + t.profit_loss_percentage);
+  const bestDayShare = net > 0 ? (Math.max(...byDay.values()) / net) * 100 : null;
   return {
     name,
     profile,
@@ -111,6 +134,11 @@ export function accountProgress(name: string, profile: AccountProfile | null, tr
     // Tiny tolerance: 0.5000001% risk from a rounded entry isn't a broken rule.
     oversized: profile?.maxRiskPerTrade ? today_.filter((t) => t.risk_percentage > profile.maxRiskPerTrade! + 1e-6).length : 0,
     offSession: allowed.size ? today_.filter((t) => session(t) && !allowed.has(session(t))).length : 0,
+    tradingDays: byDay.size,
+    daysProgress: share(byDay.size, profile?.minTradingDays),
+    bestDayShare,
+    consistent: profile?.consistencyRule && bestDayShare !== null ? bestDayShare <= profile.consistencyRule + 1e-6 : null,
+    daysLeft: profile?.deadline ? Math.round((Date.parse(profile.deadline) - Date.parse(today)) / 86_400_000) : null,
   };
 }
 

@@ -183,3 +183,19 @@ describe('ensureTradeRelation', () => {
     expect(calls[1]).toEqual({ method: 'PATCH', body: { properties: { Trade: { relation: { data_source_id: 'trades-ds', dual_property: { synced_property_name: 'Moments' } } } } } });
   });
 });
+
+describe('ensureColumn', () => {
+  it('adds a missing column, and reuses one with the same name', async () => {
+    const calls: { method: string; body: unknown }[] = [];
+    const impl = (async (_input: URL, init: RequestInit) => {
+      calls.push({ method: init.method ?? 'GET', body: init.body ? JSON.parse(init.body as string) : undefined });
+      const json = init.method === 'PATCH' ? { properties: { 'Drawdown type': { id: 'new' } } } : { id: 'ds', properties: { Consistency: { id: 'c', name: 'consistency', type: 'number' } } };
+      return new Response(JSON.stringify(json), { status: 200 });
+    }) as typeof fetch;
+    const { ensureColumn } = await import('./trade');
+    const client = new NotionClient({ token: 's', fetchImpl: impl, minIntervalMs: 0, sleep: async () => {} });
+    expect(await ensureColumn(client, 'ds', 'Consistency', 'number')).toEqual({ propertyId: 'c' });
+    expect(await ensureColumn(client, 'ds', 'Drawdown type', 'select', ['Trailing', 'Static'])).toEqual({ propertyId: 'new' });
+    expect(calls.at(-1)).toEqual({ method: 'PATCH', body: { properties: { 'Drawdown type': { select: { options: [{ name: 'Trailing' }, { name: 'Static' }] } } } } });
+  });
+});

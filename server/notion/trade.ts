@@ -90,3 +90,16 @@ export async function ensureTradeRelation(client: NotionClient, dataSourceId: st
   });
   return { propertyId: updated.properties[name].id };
 }
+
+export const COLUMN_TYPES = ['number', 'rich_text', 'date', 'select', 'multi_select'] as const;
+export type ColumnType = (typeof COLUMN_TYPES)[number];
+
+/** Returns the column called `name` (any letter case), adding it as `type` when the database has none. */
+export async function ensureColumn(client: NotionClient, dataSourceId: string, name: string, type: ColumnType, options: string[] = []): Promise<{ propertyId: string }> {
+  const ds = await client.retrieveDataSource(dataSourceId);
+  const hit = (Object.values(ds.properties) as NotionPropertySchema[]).find((p) => p.name.toLowerCase() === name.toLowerCase());
+  if (hit) return { propertyId: hit.id };
+  const config = type === 'select' || type === 'multi_select' ? { options: options.map((o) => ({ name: o })) } : {};
+  const updated = await client.request<{ properties: Record<string, NotionPropertySchema> }>('PATCH', `/data_sources/${encodeURIComponent(dataSourceId)}`, { properties: { [name]: { [type]: config } } });
+  return { propertyId: updated.properties[name].id };
+}

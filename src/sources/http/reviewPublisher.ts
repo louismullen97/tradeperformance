@@ -74,6 +74,14 @@ export async function ensureTradeRelation(baseUrl: string, dataSourceId: string,
   return (json as { propertyId: string }).propertyId;
 }
 
+/** Adds a column to a Notion database if it has none by that name; returns its property id. */
+export async function ensureColumn(baseUrl: string, dataSourceId: string, name: string, type: 'number' | 'rich_text' | 'date' | 'select' | 'multi_select', options?: string[]): Promise<string> {
+  const res = await fetch(`${baseUrl}/columns`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ dataSourceId, name, type, options }) });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((json as { error?: { message?: string } } | null)?.error?.message ?? `Couldn't add the "${name}" column (HTTP ${res.status}).`);
+  return (json as { propertyId: string }).propertyId;
+}
+
 /** A trade page's screenshots with fresh links (GET /pages/:id/images). */
 export async function fetchTradeImages(baseUrl: string, pageId: string): Promise<TradeImage[]> {
   const res = await fetch(`${baseUrl}/pages/${encodeURIComponent(pageId)}/images`, { headers: { Accept: 'application/json' } });
