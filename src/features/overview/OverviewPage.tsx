@@ -68,6 +68,7 @@ export function OverviewPage({
   const [metric, setMetric] = useState<CalendarMetric>('r');
   const [selected, setSelected] = useState<string | null>(null);
   const [news, setNews] = useState<Map<string, NewsEvent[]>>(new Map());
+  const [newsError, setNewsError] = useState<string | undefined>();
   const [dailyLogged, setDailyLogged] = useState(true);
   useEffect(() => void daily?.get(todayIso()).then((d) => setDailyLogged(!!d && hasContent(d))), [daily]);
 
@@ -77,7 +78,11 @@ export function OverviewPage({
     const from = new Date(Date.UTC(ym.year, ym.month, 1)).toISOString().slice(0, 10);
     const to = new Date(Date.UTC(ym.year, ym.month + 1, 0)).toISOString().slice(0, 10);
     let live = true;
-    void fetchNews(from, to).then((events) => live && setNews(groupByLocalDate(events)));
+    void fetchNews(from, to).then(({ events, error }) => {
+      if (!live) return;
+      setNews(groupByLocalDate(events));
+      setNewsError(error);
+    });
     return () => {
       live = false;
     };
@@ -201,6 +206,7 @@ export function OverviewPage({
           setYm({ year: now.getUTCFullYear(), month: now.getUTCMonth() });
         }}
         news={news}
+        newsError={newsError}
         onMetricChange={setMetric}
       />
 

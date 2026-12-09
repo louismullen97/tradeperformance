@@ -49,8 +49,14 @@ export class FairEconomyWeeklyProvider implements NewsProvider {
   ) {}
 
   async fetchEvents(): Promise<NewsEvent[]> {
-    const res = await this.fetchImpl(this.url, { headers: { Accept: 'application/json' } });
+    // The feed sits behind bot protection that turns away requests without a browser-like User-Agent (Workers send none).
+    const res = await this.fetchImpl(this.url, { headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; Tradelens/1.0)' } });
     if (!res.ok) throw new Error(`News feed returned HTTP ${res.status}`);
-    return parseFairEconomy((await res.json()) as FairEconomyEvent[]);
+    const text = await res.text();
+    try {
+      return parseFairEconomy(JSON.parse(text) as FairEconomyEvent[]);
+    } catch {
+      throw new Error('News feed sent a page instead of data (blocked or rate-limited)');
+    }
   }
 }
