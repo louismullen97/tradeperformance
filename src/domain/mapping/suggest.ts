@@ -19,7 +19,8 @@ const TYPE_WEIGHT: Record<Compatibility, number> = { native: 1, convertible: 0.8
  */
 export function unitAffinity(field: FieldDefinition, property: SourceProperty): number {
   if (property.type !== 'number' || !field.unit) return 1;
-  const fmt = property.numberFormat ?? 'number';
+  // Formula/rollup columns carry no format; a "%" in the name is the best evidence left.
+  const fmt = property.numberFormat ?? (property.name.includes('%') ? 'percent' : 'number');
   switch (field.unit) {
     case 'percent':
       return fmt === 'percent' ? 1 : fmt === 'currency' ? 0.3 : 0.84;
