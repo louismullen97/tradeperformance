@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FairEconomyWeeklyProvider } from './provider';
 import { groupByLocalDate } from '../../src/domain/news/types';
 import { NewsCache } from './cache';
 import { MemoryStore } from '../platform/env';
@@ -52,5 +53,17 @@ describe('news', () => {
     expect(r.events).toHaveLength(2);
     const reopened = new NewsCache(provider, store, 10 * 60_000, () => now);
     expect((await reopened.events()).events).toHaveLength(2); // persisted in the store
+  });
+});
+
+describe('FairEconomyWeeklyProvider', () => {
+  it('sends a User-Agent and explains a blocked response', async () => {
+    let ua: string | null = null;
+    const provider = new FairEconomyWeeklyProvider('https://feed', (async (_u: unknown, init?: RequestInit) => {
+      ua = new Headers(init?.headers).get('User-Agent');
+      return new Response('<html>Just a moment…</html>', { status: 200 });
+    }) as typeof fetch);
+    await expect(provider.fetchEvents()).rejects.toThrow(/blocked/);
+    expect(ua).toMatch(/Tradelens/);
   });
 });

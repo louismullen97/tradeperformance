@@ -37,13 +37,15 @@ interface Props {
   today: string;
   /** High-impact economic events by ISO date. */
   news?: Map<string, NewsEvent[]>;
+  /** Why news couldn't be refreshed, shown when the month has none. */
+  newsError?: string;
   onSelect: (date: string) => void;
   onMonthChange: (delta: number) => void;
   onToday?: () => void;
   onMetricChange: (m: CalendarMetric) => void;
 }
 
-export function TradeCalendar({ year, month, days, metric, metrics, selected, today, news, onSelect, onMonthChange, onToday, onMetricChange }: Props) {
+export function TradeCalendar({ year, month, days, metric, metrics, selected, today, news, newsError, onSelect, onMonthChange, onToday, onMetricChange }: Props) {
   // Trading week only: weekend columns are hidden, but any weekend trades still
   // count towards the weekly total and the month summary.
   const allWeeks = monthGrid(year, month);
@@ -254,8 +256,9 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
         )}
       </div>
 
-      {(monthHasNews || weekendTrades > 0) && (
+      {(monthHasNews || weekendTrades > 0 || newsError) && (
         <footer className="calendar__legend">
+          {!monthHasNews && newsError && <span className="muted">News couldn't load ({newsError}).</span>}
           {monthHasNews && (
             <span>
               <span className="news-dot news-dot--inline" aria-hidden="true" /> High-impact economic news
