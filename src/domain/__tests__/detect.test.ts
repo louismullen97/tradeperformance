@@ -74,6 +74,15 @@ describe('Accounts with a plain "Name" title', () => {
   });
 });
 
+describe('A calendar with Date and Type', () => {
+  it('is not taken for Moments; a "Daily Log" is', () => {
+    const cols: [string, T][] = [['Name', 'title'], ['Date', 'date'], ['Type', 'select']];
+    const [cal, log] = detectRoles([db('Master Calendar', cols), db('Daily Log', cols)], FIELDS);
+    expect(cal.role).not.toBe('moments');
+    expect(log.role).toBe('moments');
+  });
+});
+
 describe('Playbook strategies', () => {
   const trade = (setup: string, strategy?: string): StandardTrade => ({
     id: setup, trade_date: '2026-11-02', currency_pair: 'EURUSD', setup, risk_percentage: 0.25, result_r: 1, profit_loss_percentage: 0.25,
