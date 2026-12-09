@@ -380,11 +380,11 @@ export function buildAsr(input: AsrInput): AsrDocument {
     });
   }
 
-  // Best / worst
+  // Best / worst (not in the weekly review, which dropped them)
   const sorted = [...taken].sort((a, b) => b.result_r - a.result_r);
   const best = sorted.filter((t) => t.result_r > 0).slice(0, 3);
   const worst = [...sorted].reverse().filter((t) => t.result_r < 0).slice(0, 3);
-  if (best.length || worst.length) {
+  if (period !== 'week' && (best.length || worst.length)) {
     blocks.push({ type: 'heading', level: 2, text: 'Best & worst trades' });
     if (best.length) {
       blocks.push({ type: 'heading', level: 3, text: 'Best' });

@@ -37,6 +37,10 @@ describe('buildAsr', () => {
     expect(scorecard.type === 'table' && scorecard.rows[0].map((c) => c.map((s) => s.text).join(''))).toEqual(['Net R', '+4.00R', '−1.00R', '+5.00R']);
     expect(doc.blocks.filter((b) => b.type === 'image').map((b) => (b as { image: string }).image)).toEqual(['equity', 'missed']);
   });
+  it('leaves best & worst out of the weekly review', () => {
+    const week = buildAsr({ period: 'week', range: periodRange('week', '2026-11-25'), taken, prevTaken, missed, images: [] });
+    expect(week.blocks.some((b) => b.type === 'heading' && b.text === 'Best & worst trades')).toBe(false);
+  });
   it('links trades back to their Notion pages', () => {
     const at = doc.blocks.findIndex((b) => b.type === 'heading' && b.text === 'Best');
     const best = doc.blocks[at + 1];
