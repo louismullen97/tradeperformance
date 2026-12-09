@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { monthGrid, performance, type DayStats } from '../../domain/analytics/analytics';
 import type { NewsEvent } from '../../domain/news/types';
 import { fmtAmount, fmtPct, fmtR, fmtWinRate, Icon } from '../../ui/primitives';
@@ -77,6 +77,16 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
   const monthHasNews = news ? weeks.flat().some((d) => d && news.has(d)) : false;
   const isCurrentMonth = today.startsWith(`${year}-${String(month + 1).padStart(2, '0')}`);
 
+  // Phones show one week at a time (CSS scroll-snap); open on the selected week, else this week.
+  const focusDate = selected && weeks.some((w) => w.includes(selected)) ? selected : today;
+  const focusWeek = Math.max(0, weeks.findIndex((w) => w.includes(focusDate)));
+  const gridRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const grid = gridRef.current;
+    const row = grid?.querySelectorAll<HTMLElement>('.calendar__row:not(.calendar__row--head)')[focusWeek];
+    if (grid && row) grid.scrollLeft = row.offsetLeft;
+  }, [year, month]); // only on month change, so tapping a day doesn't jump
+
   const tipDay = tip ? days.get(tip.date) : undefined;
   const tipNews = tip ? news?.get(tip.date) : undefined;
 
@@ -146,7 +156,7 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
         </div>
       </dl>
 
-      <div className="calendar__grid" role="grid" aria-label="Daily results">
+      <div className="calendar__grid" role="grid" aria-label="Daily results" ref={gridRef}>
         <div className="calendar__row calendar__row--head" role="row">
           {WEEKDAYS.map((d) => (
             <div key={d} className="calendar__dow" role="columnheader">
@@ -197,6 +207,7 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
                       className={`day ${d ? `day--${tone(v)}` : 'day--empty'} ${selected === date ? 'is-selected' : ''} ${date === today ? 'is-today' : ''}`}
                       onClick={() => onSelect(date)}
                     >
+                      <span className="day__dow">{WEEKDAYS[di]}</span>
                       <span className="day__top">
                         <span className="day__date">{Number(date.slice(8))}</span>
                         {dayNews && <span className="news-dot" aria-hidden="true" />}
@@ -274,6 +285,7 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
           </div>
         )}
       </div>
+      <p className="calendar__swipe">Swipe for other weeks</p>
 
       {(monthHasNews || weekendTrades > 0 || newsError) && (
         <footer className="calendar__legend">

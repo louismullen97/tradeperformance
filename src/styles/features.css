@@ -147,6 +147,12 @@
   justify-content: space-between;
   min-height: 18px;
 }
+.day__dow {
+  display: none;
+}
+.calendar__swipe {
+  display: none;
+}
 .day__date {
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -1235,8 +1241,52 @@ button.highlight:hover {
     font-size: var(--text-2xs);
   }
   .day__value {
-    font-size: 10.5px;
-    letter-spacing: -0.03em;
+    font-size: var(--text-2xs);
+    letter-spacing: -0.02em;
+  }
+  /* One week at a time: swipe sideways between weeks. */
+  .calendar__grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    gap: 0;
+    padding: 0 0 var(--space-3);
+  }
+  .calendar__grid::-webkit-scrollbar {
+    display: none;
+  }
+  .calendar__grid > .calendar__row {
+    flex: 0 0 100%;
+    scroll-snap-align: start;
+    padding: 0 var(--space-3);
+  }
+  .calendar__grid > .calendar__row--head {
+    display: none;
+  }
+  .day__dow {
+    display: block;
+    font-size: var(--text-2xs);
+    line-height: 1.3;
+    color: var(--text-3);
+  }
+  .calendar__summary > div:nth-child(n + 4) {
+    display: none;
+  }
+  .calendar__grid .day {
+    justify-content: flex-start;
+    gap: 2px;
+  }
+  .calendar__grid .day--week .day__body {
+    margin-top: auto;
+  }
+  .calendar__swipe {
+    display: block;
+    margin: 0;
+    padding: 0 var(--space-4) var(--space-4);
+    font-size: var(--text-2xs);
+    color: var(--text-3);
+    text-align: center;
   }
   .day__count {
     display: none;
