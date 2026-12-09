@@ -1,5 +1,5 @@
 import type { FieldDefinition } from '../fields/types';
-import { createSuggestedConfig } from '../mapping/config';
+import { createSuggestedConfig, setFieldMapping } from '../mapping/config';
 import { evaluateMapping } from '../mapping/evaluate';
 import type { MappingConfig } from '../mapping/types';
 import type { SourceDataset, SourceSchema } from '../source/types';
@@ -63,11 +63,14 @@ function reviewsScore(schema: SourceSchema): number {
 }
 
 export function scoreRole(role: Exclude<CentreRole, 'reviews'>, fields: readonly FieldDefinition[], dataset: SourceDataset, schema: SourceSchema): RoleCandidate {
-  const config = createSuggestedConfig(dataset, schema, fields, role);
+  let config = createSuggestedConfig(dataset, schema, fields, role);
+  const hint = NAME_HINTS[role].test(dataset.name) ? 0.25 : 0;
+  // An accounts database often keeps the account name in a title column called just "Name".
+  const title = schema.properties.find((p) => p.type === 'title');
+  if (role === 'accounts' && hint && title && !config.entries.account_name?.propertyId) config = setFieldMapping(config, 'account_name', title);
   const ev = evaluateMapping(config, schema.properties, fields);
   const s = ev.summary;
   const coverage = (s.mandatoryMapped + s.optionalMapped) / Math.max(1, s.mandatoryTotal + s.optionalTotal);
-  const hint = NAME_HINTS[role].test(dataset.name) ? 0.25 : 0;
   return { role, score: ev.canProceed ? coverage + hint : 0, ready: ev.canProceed, config };
 }
 
