@@ -20,11 +20,11 @@
   --gray-900: #1c1c1e;
 
   /* ── Surfaces ─────────────────────────────────────────────────────── */
-  --bg: #ffffff; /* page plane */
+  --bg: #f5f5f7; /* page plane: light grey so white cards lift off it */
   --surface: var(--gray-0); /* cards, panels */
   --surface-raised: var(--gray-0); /* popovers, tooltips */
-  --surface-subtle: var(--gray-25); /* quiet fills inside a surface */
-  --surface-sunken: var(--gray-75); /* tracks, wells, segmented controls */
+  --surface-subtle: #fafafa; /* quiet fills inside a surface */
+  --surface-sunken: #ededf0; /* tracks, wells, segmented controls */
   --surface-hover: rgba(24, 24, 27, 0.035);
   --surface-pressed: rgba(24, 24, 27, 0.06);
 
@@ -35,9 +35,9 @@
   --border-width: 1px;
 
   /* ── Text ─────────────────────────────────────────────────────────── */
-  --text-1: #1c1c1e; /* primary */
-  --text-2: #6b6b6b; /* secondary */
-  --text-3: #999999; /* tertiary, labels, axes */
+  --text-1: #1d1d1f; /* primary */
+  --text-2: #6e6e73; /* secondary */
+  --text-3: #8e8e93; /* tertiary, labels, axes */
   --text-4: #b8b8b8; /* disabled, placeholders */
   --text-inverse: #ffffff;
 
@@ -83,27 +83,28 @@
   --series-2: var(--chart-2);
 
   /* ── Sidebar ──────────────────────────────────────────────────────── */
-  --side-bg: #f8f8f8;
+  --side-bg: transparent;
   --side-text: #1c1c1e;
   --side-text-2: #6b6b6b;
   --side-text-3: #9c9c9c;
   --side-hover: rgba(0, 0, 0, 0.04);
   --side-active: #ffffff;
-  --side-border: #ebebeb;
+  --side-border: transparent;
   --side-error: #b23a30;
 
   /* ── Typography ───────────────────────────────────────────────────── */
-  --font-sans: 'Poppins', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', system-ui, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --text-2xs: 11px;
-  --text-xs: 11.5px;
-  --text-sm: 12.5px;
-  --text-base: 13.5px;
-  --text-md: 14.5px;
-  --text-lg: 16px;
-  --text-xl: 19px;
-  --text-2xl: 24px;
-  --text-3xl: 28px;
+  /* Major Third (1.25) from 16px: five sizes only. The old names map onto them. */
+  --text-2xs: 0.8rem; /* 12.8 labels */
+  --text-xs: 0.8rem;
+  --text-sm: 0.8rem;
+  --text-base: 1rem; /* 16 body */
+  --text-md: 1rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem; /* 20 card headings */
+  --text-2xl: 1.563rem; /* 25 figures */
+  --text-3xl: 1.953rem; /* 31.25 page titles */
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
@@ -111,7 +112,7 @@
   --leading-snug: 1.35;
   --leading-normal: 1.5;
   --tracking-tight: -0.011em;
-  --tracking-tighter: -0.022em;
+  --tracking-tighter: -0.03em;
 
   /* ── Spacing (4px grid) ───────────────────────────────────────────── */
   --space-1: 4px;
@@ -129,14 +130,14 @@
   --radius-xs: 4px;
   --radius-sm: 8px;
   --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 16px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
   --radius-full: 999px;
 
   /* ── Elevation (rings stand in for borders on raised surfaces) ────── */
   --ring: 0 0 0 1px var(--border);
   --shadow-xs: 0 1px 1px rgba(16, 16, 20, 0.03);
-  --shadow-sm: 0 0 0 1px var(--gray-100);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.06); /* soft lift instead of an outline */
   --shadow-md: 0 0 0 1px rgba(16, 16, 20, 0.06), 0 2px 4px rgba(16, 16, 20, 0.04), 0 8px 20px -6px rgba(16, 16, 20, 0.08);
   --shadow-lg: 0 0 0 1px rgba(16, 16, 20, 0.07), 0 12px 32px -8px rgba(16, 16, 20, 0.18);
   --focus-ring: 0 0 0 3px var(--accent-ring);
