@@ -16,6 +16,7 @@
   gap: var(--space-5);
   padding: var(--space-4) var(--space-3);
   background: var(--side-bg);
+  border-right: 1px solid var(--side-border);
   color: var(--side-text);
   z-index: 30;
   overflow-y: auto;
@@ -71,16 +72,7 @@
 .sidebar__link.is-active {
   background: var(--side-active);
   color: var(--side-text);
-}
-.sidebar__link.is-active::before {
-  content: '';
-  position: absolute;
-  left: -12px;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  border-radius: 0 2px 2px 0;
-  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--side-border);
 }
 .sidebar__link.is-active svg {
   opacity: 1;
@@ -107,7 +99,7 @@
   gap: 10px;
   padding: 10px;
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--side-border);
 }
 .sidebar__conn-text {
@@ -157,7 +149,7 @@
   gap: var(--space-3);
   height: var(--topbar-h);
   padding: 0 var(--content-pad);
-  background: rgba(246, 246, 244, 0.82);
+  background: rgba(255, 255, 255, 0.85);
   backdrop-filter: saturate(1.6) blur(12px);
   border-bottom: var(--border-width) solid var(--divider);
 }
@@ -251,42 +243,43 @@
   gap: var(--space-2);
 }
 
-/* Underline sub-navigation for sub-pages (Performance, Review, …). */
+/* Pill sub-navigation for sub-pages (Performance, Review, …): white pills in a grey tray, the current one dark. */
 .subnav {
   display: flex;
-  gap: var(--space-6);
-  border-bottom: var(--border-width) solid var(--border);
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
   overflow-x: auto;
   scrollbar-width: none;
 }
 .subnav__item {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 0 12px;
-  font-size: var(--text-base);
+  height: 30px;
+  padding: 0 15px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  color: var(--text-3);
+  color: var(--text-1);
   text-decoration: none;
   white-space: nowrap;
-  transition: color var(--duration-fast) var(--ease);
+  transition: background var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
 }
 .subnav__item:hover {
-  color: var(--text-1);
+  background: var(--gray-50);
 }
 .subnav__item.is-active {
-  color: var(--text-1);
-}
-.subnav__item.is-active::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
   background: var(--accent);
+  color: var(--text-inverse);
+}
+.subnav__item.is-active .subnav__badge {
+  color: inherit;
+  opacity: 0.75;
 }
 .subnav__badge {
   font-size: var(--text-2xs);
