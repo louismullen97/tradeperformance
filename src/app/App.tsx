@@ -316,7 +316,7 @@ export function App({
       )}
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
-        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} />}
+        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={!demo && hasTrades ? () => void openLog() : undefined} />}
         {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview key={String(analyseMissed)} trades={analysed} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance key={String(analyseMissed)} trades={analysed} />}

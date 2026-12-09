@@ -47,6 +47,7 @@ export function OverviewPage({
   daily,
   moments,
   forecasts,
+  onLogTrade,
 }: {
   trades: TradeRepository;
   plans?: PlanRepository;
@@ -54,6 +55,8 @@ export function OverviewPage({
   daily?: DailyRepository;
   moments?: { repo: LocalStorageRows<Moment>; open: (m: Moment) => void; create: () => void };
   forecasts?: ForecastAccess;
+  /** Opens Log trade; absent in demo mode or before a journal is connected. */
+  onLogTrade?: () => void;
 }) {
   const [allTrades, setTrades] = useState<StandardTrade[] | null>(null);
   const [account, setAccount] = useState('');
@@ -169,7 +172,21 @@ export function OverviewPage({
         )}
       </nav>
 
-      {moments && <TodayTimeline repo={moments.repo} trades={allTrades!} today={todayIso()} onOpen={moments.open} onNew={moments.create} />}
+      {moments && (
+        <TodayTimeline
+          repo={moments.repo}
+          trades={allTrades!}
+          today={todayIso()}
+          onOpen={moments.open}
+          onNew={moments.create}
+          quick={[
+            ...(forecasts ? [{ label: '+ Forecast', onClick: () => forecasts.open(todayIso()) }] : []),
+            { label: '+ Moment', onClick: moments.create },
+            { label: 'Review day', href: `#/review/day/${todayIso()}` },
+            ...(onLogTrade ? [{ label: 'Log trade', onClick: onLogTrade, primary: true }] : []),
+          ]}
+        />
+      )}
 
       {boxes.length > 0 && (
         <div className="metrics metrics--fit" style={{ '--n': fitColumns(boxes.length) } as CSSProperties}>
