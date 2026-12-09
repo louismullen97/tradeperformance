@@ -6,6 +6,7 @@ import { upsertDailyPage, type SyncDailyRequest } from './daily';
 import { syncPlanPage, type SyncPlanRequest } from './plans';
 import { ensureTradeRelation, updateTradePage, type UpdateTradeRequest } from './trade';
 import { pageImages } from './images';
+import { createForecastDatabase, listForecasts, saveForecast, type SaveForecastRequest } from './forecast';
 
 /**
  * `/api/notion/*` routes, written against the web-standard Request/Response so
@@ -102,16 +103,30 @@ function isPlanRequest(b: unknown): b is SyncPlanRequest {
 const NOTION_ID = /^[0-9a-fA-F-]{32,36}$/;
 const isValue = (v: unknown) => v === null || typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v)) || (Array.isArray(v) && v.length <= 100 && v.every((x) => typeof x === 'string'));
 
+const isImages = (a: unknown) =>
+  Array.isArray(a) &&
+  a.length <= 6 &&
+  a.every((i) => typeof i?.base64 === 'string' && /^image\/(png|jpeg|gif|webp)$/.test(i.contentType) && typeof i.filename === 'string' && /^[\w .-]{1,80}$/.test(i.filename));
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function isForecastRequest(b: unknown): b is SaveForecastRequest {
+  const r = b as SaveForecastRequest;
+  return (
+    !!r && NOTION_ID.test(r.dataSourceId ?? '') && DAY.test(r.date ?? '') &&
+    Array.isArray(r.pairs) && r.pairs.length > 0 && r.pairs.length <= 20 &&
+    r.pairs.every((p) =>
+      typeof p?.pair === 'string' && /^[A-Za-z0-9/ ]{3,12}$/.test(p.pair) &&
+      (p.bias === null || ['Long', 'Short', 'Neutral'].includes(p.bias)) &&
+      Array.isArray(p.setups) && p.setups.length <= 20 && p.setups.every((x) => typeof x === 'string' && x.length <= 80) &&
+      typeof p.plan === 'string' && p.plan.length <= 20000 && isImages(p.images))
+  );
+}
+
 function isTradeRequest(b: unknown): b is UpdateTradeRequest {
   const r = b as UpdateTradeRequest;
   if (!r || !NOTION_ID.test(r.dataSourceId ?? '') || (r.pageId !== undefined && !NOTION_ID.test(r.pageId)) || !r.values || typeof r.values !== 'object') return false;
   const entries = Object.entries(r.values);
-  const imagesOk =
-    r.images === undefined ||
-    (Array.isArray(r.images) &&
-      r.images.length <= 6 &&
-      r.images.every((i) => typeof i?.base64 === 'string' && /^image\/(png|jpeg|gif|webp)$/.test(i.contentType) && typeof i.filename === 'string' && /^[\w .-]{1,80}$/.test(i.filename)));
-  return imagesOk && entries.length > 0 && entries.length <= 40 && entries.every(([k, v]) => k.length <= 100 && isValue(v)) && (r.expectedLastEdited === undefined || !Number.isNaN(Date.parse(r.expectedLastEdited)));
+  return (r.images === undefined || isImages(r.images)) && entries.length > 0 && entries.length <= 40 && entries.every(([k, v]) => k.length <= 100 && isValue(v)) && (r.expectedLastEdited === undefined || !Number.isNaN(Date.parse(r.expectedLastEdited)));
 }
 
 function isDailyRequest(b: unknown): b is SyncDailyRequest {
@@ -122,7 +137,7 @@ function isDailyRequest(b: unknown): b is SyncDailyRequest {
 /** `path` is relative to /api/notion, e.g. `/data-sources`. */
 export async function handleNotionApi(request: Request, path: string, config: NotionApiConfig): Promise<Response> {
   path = path.replace(/\/+$/, '') || '/';
-  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations'].includes(path);
+  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations', '/forecasts', '/forecast-database'].includes(path);
   if (request.method !== 'GET' && !isWrite) return json(405, { error: { code: 'method_not_allowed', message: 'Method not allowed' } });
 
   if (!config.token) {
@@ -137,6 +152,15 @@ export async function handleNotionApi(request: Request, path: string, config: No
       if (path === '/trades') {
         if (!isTradeRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, pageId?, values, expectedLastEdited? }.' } });
         return json(200, await updateTradePage(client, body));
+      }
+      if (path === '/forecasts') {
+        if (!isForecastRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, date, pairs }.' } });
+        return json(200, await saveForecast(client, body));
+      }
+      if (path === '/forecast-database') {
+        const id = (body as { nearDataSourceId?: string } | null)?.nearDataSourceId ?? '';
+        if (!NOTION_ID.test(id)) return json(400, { error: { code: 'bad_request', message: 'Expected { nearDataSourceId }.' } });
+        return json(200, await createForecastDatabase(client, id));
       }
       if (path === '/relations') {
         const r = body as { dataSourceId?: string; tradesDataSourceId?: string } | null;
@@ -158,6 +182,12 @@ export async function handleNotionApi(request: Request, path: string, config: No
       return json(200, { mode: 'live', workspace: await connector.workspaceName() });
     }
     if (path === '/data-sources') return json(200, await connector.listDatasets());
+    if (path === '/forecasts') {
+      const q = new URL(request.url).searchParams;
+      const [id, from, to] = [q.get('dataSourceId') ?? '', q.get('from') ?? '', q.get('to') ?? ''];
+      if (!NOTION_ID.test(id) || !DAY.test(from) || !DAY.test(to)) return json(400, { error: { code: 'bad_request', message: 'Expected ?dataSourceId&from&to.' } });
+      return json(200, await listForecasts(client, id, from, to, q.get('pairs') === '1'));
+    }
 
     const img = /^\/pages\/([0-9a-fA-F-]{32,36})\/images$/.exec(path);
     if (img) return json(200, await pageImages(client, img[1]));

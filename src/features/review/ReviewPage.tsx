@@ -31,6 +31,8 @@ import { useTradeEditing } from './useTradeEditing';
 import { plainError } from '../../domain/plainError';
 import { ReflectionPanel, WeekChecklist, type WeekStep } from './WeeklyFlow';
 import { DecisionsPanel } from '../moments/DecisionsPanel';
+import { WeekForecast } from '../forecast/ForecastPanels';
+import type { ForecastAccess } from '../forecast/ForecastDialog';
 import { EmotionInsights } from '../moments/EmotionInsights';
 import { OldYouPanel } from '../moments/OldYouPanel';
 import type { MomentServices } from '../moments/saveMoment';
@@ -132,7 +134,7 @@ const PERIOD_ADJ: Record<ReviewPeriod, string> = {
   quarter: 'quarterly',
 };
 /** Weekly: the work first (trades, objectives, reflection), then the reading. */
-const WEEK_ORDER = ['focus', 'metrics', 'equity', 'subs', 'trades', 'decisions', 'plan', 'reflection', 'setups', 'tags', 'missed', 'disc', 'gaps'];
+const WEEK_ORDER = ['focus', 'metrics', 'equity', 'forecast', 'subs', 'trades', 'decisions', 'plan', 'reflection', 'setups', 'tags', 'missed', 'disc', 'gaps'];
 const PERIOD_ORDER = ['metrics', 'subs', 'oldyou', 'focus', 'opps', 'emotions', 'details'];
 /** Month and quarter: the supporting panels, folded under "Details". */
 const DETAIL_ORDER = ['equity', 'disc', 'gaps', 'best', 'setups', 'tags', 'missed'];
@@ -145,12 +147,12 @@ const PLAN_HINT: Record<ReviewPeriod, string> = {
 
 export type MomentsAccess = { services: MomentServices; open: (m: Moment | null, day?: string) => void };
 
-export function ReviewPage(props: { trades: TradeRepository; period: ReviewTab; flow?: FlowRepository; daily: DailyRepository; plans: PlanRepository; publishing: ReviewPublishing; date?: string; moments?: MomentsAccess }) {
+export function ReviewPage(props: { trades: TradeRepository; period: ReviewTab; flow?: FlowRepository; daily: DailyRepository; plans: PlanRepository; publishing: ReviewPublishing; date?: string; moments?: MomentsAccess; forecasts?: ForecastAccess }) {
   if (props.period === 'day') {
     return (
       <div className="page">
         <PageHeader title={HEADER.title} description={HEADER.description} tabs={TABS} activeTab="day" />
-        <DailyReviewPage trades={props.trades} flow={props.flow} daily={props.daily} publishing={props.publishing} date={props.date} moments={props.moments} />
+        <DailyReviewPage trades={props.trades} flow={props.flow} daily={props.daily} publishing={props.publishing} date={props.date} moments={props.moments} forecasts={props.forecasts} />
       </div>
     );
   }
@@ -165,6 +167,7 @@ function PeriodReview({
   plans,
   publishing,
   moments,
+  forecasts,
 }: {
   trades: TradeRepository;
   period: ReviewPeriod;
@@ -173,6 +176,7 @@ function PeriodReview({
   plans: PlanRepository;
   publishing: ReviewPublishing;
   moments?: MomentsAccess;
+  forecasts?: ForecastAccess;
 }) {
   const [momentList, setMomentList] = useState<Moment[]>([]);
   useEffect(() => void moments?.services.repo.list().then(setMomentList), [moments?.services.repo]);
@@ -422,6 +426,7 @@ function PeriodReview({
         </div>
       </section>
     ),
+    forecast: period === 'week' && forecasts && <WeekForecast access={forecasts} start={range.start} end={range.end} trades={all ?? []} moments={momentList} />,
     disc: <DisciplinePanel d={disc} q={quality} />,
     trades: <>{period === 'week' && <TradeReviewCards trades={weekTrades} {...editing} />}</>,
     decisions: period === 'week' && moments && (

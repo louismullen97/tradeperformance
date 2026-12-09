@@ -29,12 +29,12 @@ const TYPE_HINT: Record<MomentType, string> = {
   Watching: 'Waiting for it to form',
   Thought: 'Something on my mind',
 };
-type Shot = NonNullable<UpdateTradeRequest['images']>[number] & { preview: string };
+export type Shot = NonNullable<UpdateTradeRequest['images']>[number] & { preview: string };
 const nowTime = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** Screenshots go to Notion as base64; big ones are re-encoded as JPEG to stay under Notion's 5 MB limit. */
-async function toShot(file: File): Promise<Shot> {
+export async function toShot(file: File, prefix = 'moment'): Promise<Shot> {
   let blob: Blob = file;
   let type = file.type || 'image/png';
   if (file.size > 3.5 * 1024 * 1024) {
@@ -54,7 +54,7 @@ async function toShot(file: File): Promise<Shot> {
     r.readAsDataURL(blob);
   });
   const ext = type.split('/')[1].replace('jpeg', 'jpg');
-  return { filename: `moment-${Date.now().toString(36)}.${ext}`, contentType: type, base64: dataUrl.split(',')[1], preview: dataUrl };
+  return { filename: `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}.${ext}`, contentType: type, base64: dataUrl.split(',')[1], preview: dataUrl };
 }
 
 /**
@@ -120,7 +120,7 @@ export function MomentDialog({
 
   const addFiles = async (files: Iterable<File>) => {
     try {
-      const added = await Promise.all([...files].filter((f) => f.type.startsWith('image/')).map(toShot));
+      const added = await Promise.all([...files].filter((f) => f.type.startsWith('image/')).map((f) => toShot(f)));
       setShots((s) => [...s, ...added].slice(0, 6));
     } catch (e) {
       setState({ kind: 'error', message: plainError(e, "Couldn't add that screenshot.") });

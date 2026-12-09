@@ -26,6 +26,8 @@ import { SettingsPage } from '../features/settings/SettingsPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { RuleStatus } from '../features/accounts/RuleStatus';
 import { MomentDialog } from '../features/moments/MomentDialog';
+import { ForecastDialog, type ForecastAccess } from '../features/forecast/ForecastDialog';
+import { localForecasts, notionForecasts } from '../sources/http/forecasts';
 import type { LocalStorageRows } from '../domain/centre/playbook';
 import { momentDay, type Moment } from '../domain/moments/moments';
 import type { StandardTrade, TradeFieldValue } from '../domain/trades/types';
@@ -182,14 +184,22 @@ export function App({
     }
     setLinkMoment(null);
   };
-  /** `day`: log a new Moment on a past day (from the daily review). */
-  const openMoment = (current: Moment | null, day?: string) => {
+  const loadSuggestions = () =>
     void trades.list().then((all) => {
       const recent = [...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date));
       setSuggest({ pairs: [...new Set(recent.map((t) => t.currency_pair))], setups: [...new Set(recent.map((t) => t.setup))], trades: recent });
     });
+  /** `day`: log a new Moment on a past day (from the daily review). */
+  const openMoment = (current: Moment | null, day?: string) => {
+    loadSuggestions();
     setMoment({ open: true, current, day });
   };
+
+  // One Forecast pop-out, opened from the calendar's "+" on a day.
+  const forecastStore = useMemo(() => (demo ? localForecasts() : notionForecasts('/api/notion', services.connector)), [demo, services.connector]);
+  const [forecastDay, setForecastDay] = useState<{ open: boolean; date: string }>({ open: false, date: '' });
+  const [forecastVersion, setForecastVersion] = useState(0);
+  const forecasts: ForecastAccess = useMemo(() => ({ store: forecastStore, version: forecastVersion, open: (date) => (loadSuggestions(), setForecastDay({ open: true, date })) }), [forecastStore, forecastVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // M opens a new Moment, unless you're typing or another window is open.
   useEffect(() => {
@@ -240,6 +250,18 @@ export function App({
       }}
     >
       <TestSiteBanner />
+      {forecastDay.date && (
+        <ForecastDialog
+          key={forecastDay.date}
+          open={forecastDay.open}
+          date={forecastDay.date}
+          store={forecastStore}
+          pairs={suggest.pairs}
+          setups={suggest.setups}
+          onClose={() => setForecastDay((f) => ({ ...f, open: false }))}
+          onSaved={() => setForecastVersion((v) => v + 1)}
+        />
+      )}
       <MomentDialog
         key={moment.current?.id ?? `new-${newMoments}-${moment.day ?? ''}`}
         open={moment.open}
@@ -284,14 +306,14 @@ export function App({
       )}
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
-        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} />}
+        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} />}
         {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview key={String(analyseMissed)} trades={analysed} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance key={String(analyseMissed)} trades={analysed} />}
         {view === 'performance' && sub === 'edge' && <EdgePage key={String(analyseMissed)} trades={analysed} />}
         {view === 'strategy' && <StrategyPage key={String(analyseMissed)} trades={analysed} setup={setup} plans={plans} />}
         {view === 'review' && (
-          <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: momentServices, open: openMoment }} />
+          <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: momentServices, open: openMoment }} forecasts={forecasts} />
         )}
         {view === 'psychology' && psych === 'overview' && <PsychologyPage key={String(analyseMissed)} trades={analysed} flow={flow} moments={moments} />}
         {view === 'psychology' && psych === 'flow' && <FlowZonePage key={String(analyseMissed)} trades={analysed} flow={flow} />}

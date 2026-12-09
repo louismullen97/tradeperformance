@@ -15,7 +15,10 @@ import { fmtR, fmtWinRate, Icon, signTone, Spinner, Stat } from '../../ui/primit
 import { TagPicker } from '../../ui/TagPicker';
 import { plainError } from '../../domain/plainError';
 import type { MomentsAccess, ReviewPublishing } from './ReviewPage';
+import type { Moment } from '../../domain/moments/moments';
 import { DayMoments } from '../moments/DayMoments';
+import { DayForecast } from '../forecast/ForecastPanels';
+import type { ForecastAccess } from '../forecast/ForecastDialog';
 import { TradeCards } from './RatingReview';
 import { FlowCheckIn } from './FlowCheckIn';
 import { useTradeEditing } from './useTradeEditing';
@@ -97,6 +100,7 @@ export function DailyReviewPage({
   publishing,
   date: routeDate,
   moments,
+  forecasts,
 }: {
   trades: TradeRepository;
   flow?: FlowRepository;
@@ -104,6 +108,7 @@ export function DailyReviewPage({
   publishing: ReviewPublishing;
   date?: string;
   moments?: MomentsAccess;
+  forecasts?: ForecastAccess;
 }) {
   const [date, setDay] = useState(() => routeDate ?? lastWeekday(todayIso()));
   // Keep the day in the address, so it survives the page refreshing after a Moment is saved.
@@ -126,6 +131,8 @@ export function DailyReviewPage({
   const notionTarget = publishing.live ? (centreDaily ?? (toNotion ? target : '')) : '';
 
   useEffect(() => void tradeRepo.list().then(setTrades), [tradeRepo]);
+  const [momentList, setMomentList] = useState<Moment[]>([]);
+  useEffect(() => void moments?.services.repo.list().then(setMomentList), [moments?.services.repo]);
   const editing = useTradeEditing(trades, setTrades, { sync: publishing.sync, connector: publishing.connector, live: publishing.live });
   useEffect(() => void flowRepo?.list().then(setFlow), [flowRepo]);
   useEffect(() => void dailyRepo.list().then(setReviews), [dailyRepo]);
@@ -240,6 +247,7 @@ export function DailyReviewPage({
         ))}
       </nav>
 
+      {forecasts && <DayForecast access={forecasts} date={date} trades={trades} moments={momentList} />}
       {moments && <DayMoments repo={moments.services.repo} trades={trades} day={date} onOpen={(m) => moments.open(m)} onNew={() => moments.open(null, date === todayIso() ? undefined : date)} />}
 
       {taken.length > 0 && (
