@@ -19,6 +19,7 @@ import { DEFAULT_BOXES, loadBoxes, saveBoxes, STAT_BOXES } from '../../domain/da
 import type { StandardTrade } from '../../domain/trades/types';
 import { groupByLocalDate, type NewsEvent } from '../../domain/news/types';
 import { fetchNews } from '../../sources/news/newsClient';
+import type { ForecastAccess } from '../forecast/ForecastDialog';
 import { PageHeader } from '../../ui/PageHeader';
 import { Badge, fmtDate, fmtPct, fmtR, Icon, signTone, Stat } from '../../ui/primitives';
 import { fmtMetric, metricValue, TradeCalendar, type CalendarMetric } from './TradeCalendar';
@@ -45,12 +46,14 @@ export function OverviewPage({
   accounts,
   daily,
   moments,
+  forecasts,
 }: {
   trades: TradeRepository;
   plans?: PlanRepository;
   accounts?: AccountRepository;
   daily?: DailyRepository;
   moments?: { repo: LocalStorageRows<Moment>; open: (m: Moment) => void; create: () => void };
+  forecasts?: ForecastAccess;
 }) {
   const [allTrades, setTrades] = useState<StandardTrade[] | null>(null);
   const [account, setAccount] = useState('');
@@ -69,6 +72,7 @@ export function OverviewPage({
   const [selected, setSelected] = useState<string | null>(null);
   const [news, setNews] = useState<Map<string, NewsEvent[]>>(new Map());
   const [newsError, setNewsError] = useState<string | undefined>();
+  const [forecastDays, setForecastDays] = useState<Set<string>>(new Set());
   const [dailyLogged, setDailyLogged] = useState(true);
   useEffect(() => void daily?.get(todayIso()).then((d) => setDailyLogged(!!d && hasContent(d))), [daily]);
 
@@ -83,10 +87,11 @@ export function OverviewPage({
       setNews(groupByLocalDate(events));
       setNewsError(error);
     });
+    forecasts?.store.list(from, to).then((l) => live && setForecastDays(new Set(l.map((f) => f.date))), () => {});
     return () => {
       live = false;
     };
-  }, [ym]);
+  }, [ym, forecasts?.store, forecasts?.version]);
 
   useEffect(() => {
     void repo.list().then((all) => {
@@ -200,6 +205,8 @@ export function OverviewPage({
         selected={selected}
         today={todayIso()}
         onSelect={setSelected}
+        forecasts={forecastDays}
+        onForecast={forecasts?.open}
         onMonthChange={moveMonth}
         onToday={() => {
           const now = new Date();

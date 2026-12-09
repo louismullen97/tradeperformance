@@ -40,12 +40,16 @@ interface Props {
   /** Why news couldn't be refreshed, shown when the month has none. */
   newsError?: string;
   onSelect: (date: string) => void;
+  /** Days with a forecast saved. */
+  forecasts?: Set<string>;
+  /** Shows a "+" on today and later days to write that day's forecast. */
+  onForecast?: (date: string) => void;
   onMonthChange: (delta: number) => void;
   onToday?: () => void;
   onMetricChange: (m: CalendarMetric) => void;
 }
 
-export function TradeCalendar({ year, month, days, metric, metrics, selected, today, news, newsError, onSelect, onMonthChange, onToday, onMetricChange }: Props) {
+export function TradeCalendar({ year, month, days, metric, metrics, selected, today, news, newsError, onSelect, forecasts, onForecast, onMonthChange, onToday, onMetricChange }: Props) {
   // Trading week only: weekend columns are hidden, but any weekend trades still
   // count towards the weekly total and the month summary.
   const allWeeks = monthGrid(year, month);
@@ -178,30 +182,45 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
                 ]
                   .filter(Boolean)
                   .join('. ');
+                const fc = forecasts?.has(date);
                 return (
-                  <button
+                  <div
                     key={date}
                     role="gridcell"
-                    aria-label={label}
-                    aria-pressed={selected === date}
-                    className={`day ${d ? `day--${tone(v)}` : 'day--empty'} ${selected === date ? 'is-selected' : ''} ${date === today ? 'is-today' : ''}`}
-                    onClick={() => onSelect(date)}
+                    className="day-cell"
                     onPointerEnter={(e) => (d || dayNews) && setTip({ date, x: e.currentTarget.offsetLeft + e.currentTarget.offsetWidth / 2, y: e.currentTarget.offsetTop })}
                     onPointerLeave={() => setTip(null)}
                   >
-                    <span className="day__top">
-                      <span className="day__date">{Number(date.slice(8))}</span>
-                      {dayNews && <span className="news-dot" aria-hidden="true" />}
-                    </span>
-                    {d && (
-                      <span className="day__body">
-                        <span className="day__value">{fmtMetric(v, metric)}</span>
-                        <span className="day__count">
-                          {d.count} trade{d.count === 1 ? '' : 's'}
-                        </span>
+                    <button
+                      aria-label={fc ? `${label}. Forecast saved` : label}
+                      aria-pressed={selected === date}
+                      className={`day ${d ? `day--${tone(v)}` : 'day--empty'} ${selected === date ? 'is-selected' : ''} ${date === today ? 'is-today' : ''}`}
+                      onClick={() => onSelect(date)}
+                    >
+                      <span className="day__top">
+                        <span className="day__date">{Number(date.slice(8))}</span>
+                        {dayNews && <span className="news-dot" aria-hidden="true" />}
                       </span>
+                      {fc && (
+                        <span className="day__forecast" aria-hidden="true">
+                          ◆<span className="day__forecast-text"> Forecast</span>
+                        </span>
+                      )}
+                      {d && (
+                        <span className="day__body">
+                          <span className="day__value">{fmtMetric(v, metric)}</span>
+                          <span className="day__count">
+                            {d.count} trade{d.count === 1 ? '' : 's'}
+                          </span>
+                        </span>
+                      )}
+                    </button>
+                    {onForecast && date >= today && (
+                      <button className="day__plus" aria-label={`${fc ? 'Add to' : 'Write'} the forecast for ${longDate.format(new Date(`${date}T00:00:00Z`))}`} title="Forecast" onClick={() => onForecast(date)}>
+                        <span aria-hidden="true">+</span>
+                      </button>
                     )}
-                  </button>
+                  </div>
                 );
               })}
               <div className={`day day--week ${weekCount ? `day--week-${tone(wv)}` : ''}`} role="gridcell">

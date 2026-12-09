@@ -65,14 +65,17 @@ export async function updateTradePage(client: NotionClient, req: UpdateTradeRequ
 /** Uploads screenshots to Notion and adds them to the end of the page body. */
 async function appendImages(client: NotionClient, pageId: string, images: NonNullable<UpdateTradeRequest['images']>) {
   const children = [];
-  for (const img of images) {
-    const bytes = decodeBase64(img.base64);
-    if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) throw new Error(`${img.filename} is empty or over 5 MB.`);
-    const created = await client.request<{ id: string }>('POST', '/file_uploads', { mode: 'single_part', filename: img.filename, content_type: img.contentType });
-    await client.sendFile(created.id, new Blob([bytes], { type: img.contentType }), img.filename);
-    children.push({ type: 'image', image: { type: 'file_upload', file_upload: { id: created.id } } });
-  }
+  for (const img of images) children.push(await imageBlock(client, img));
   if (children.length) await client.request('PATCH', `/blocks/${pageId}/children`, { children });
+}
+
+/** Uploads one screenshot and returns the image block that shows it. */
+export async function imageBlock(client: NotionClient, img: NonNullable<UpdateTradeRequest['images']>[number]) {
+  const bytes = decodeBase64(img.base64);
+  if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) throw new Error(`${img.filename} is empty or over 5 MB.`);
+  const created = await client.request<{ id: string }>('POST', '/file_uploads', { mode: 'single_part', filename: img.filename, content_type: img.contentType });
+  await client.sendFile(created.id, new Blob([bytes], { type: img.contentType }), img.filename);
+  return { type: 'image', image: { type: 'file_upload', file_upload: { id: created.id } } };
 }
 
 /**

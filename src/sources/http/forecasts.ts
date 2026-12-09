@@ -1,0 +1,68 @@
+import type { Forecast, ForecastPair } from '../../domain/forecast/forecast';
+import { centreTarget } from '../../domain/centre/settings';
+import type { DataSourceConnector } from '../../domain/source/types';
+import type { UpdateTradeRequest } from '../../domain/trades/writeback';
+
+export type NewPair = Omit<ForecastPair, 'charts'> & { images: NonNullable<UpdateTradeRequest['images']> };
+export interface ForecastStore {
+  /** Forecasts dated from..to (YYYY-MM-DD); `pairs` also reads each page's pairs. */
+  list(from: string, to: string, pairs?: boolean): Promise<Forecast[]>;
+  /** Adds pairs to the day's forecast (never rewrites what's there). */
+  save(date: string, pairs: NewPair[]): Promise<{ url?: string }>;
+}
+
+async function call<T>(url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, body === undefined ? { headers: { Accept: 'application/json' } } : { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((json as { error?: { message?: string } } | null)?.error?.message ?? `Notion request failed (HTTP ${res.status}).`);
+  return json as T;
+}
+
+/** Forecasts in the Notion database whose name has "Forecast" in it; one is created beside the journal on first save if there's none. */
+export function notionForecasts(base: string, connector: DataSourceConnector): ForecastStore {
+  let found: Promise<string | undefined> | undefined;
+  const find = () => (found ??= connector.listDatasets().then((l) => l.find((d) => /forecast/i.test(d.name))?.id).catch((e) => ((found = undefined), Promise.reject(e))));
+  return {
+    async list(from, to, pairs) {
+      const id = await find();
+      return id ? call<Forecast[]>(`${base}/forecasts?dataSourceId=${id}&from=${from}&to=${to}${pairs ? '&pairs=1' : ''}`) : [];
+    },
+    async save(date, pairs) {
+      let id = await find();
+      if (!id) {
+        const near = centreTarget('trades') ?? (await connector.listDatasets())[0]?.id;
+        if (!near) throw new Error('Connect your Trading Centre first.');
+        id = (await call<{ dataSourceId: string }>(`${base}/forecast-database`, { nearDataSourceId: near })).dataSourceId;
+        found = Promise.resolve(id);
+      }
+      return call<{ url: string }>(`${base}/forecasts`, { dataSourceId: id, date, pairs });
+    },
+  };
+}
+
+/** Demo mode: forecasts kept in this browser (screenshots counted, not kept). */
+export function localForecasts(key = 'tradelens.forecasts.v1'): ForecastStore {
+  const read = (): Forecast[] => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? '[]');
+    } catch {
+      return [];
+    }
+  };
+  return {
+    async list(from, to) {
+      return read().filter((f) => f.date >= from && f.date <= to);
+    },
+    async save(date, pairs) {
+      const all = read();
+      const day = all.find((f) => f.date === date) ?? (all.push({ id: `local-${date}`, date, pairs: [] }), all.at(-1)!);
+      day.pairs!.push(...pairs.map(({ images, ...p }) => ({ ...p, charts: images.length })));
+      try {
+        localStorage.setItem(key, JSON.stringify(all));
+      } catch {
+        throw new Error("Couldn't save the forecast in this browser.");
+      }
+      return {};
+    },
+  };
+}

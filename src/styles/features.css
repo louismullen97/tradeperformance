@@ -3767,3 +3767,229 @@ button.highlight:hover {
 .account-form .field {
   align-content: start;
 }
+
+/* Forecasts: calendar "+", badge, pop-out and review panels */
+.day-cell {
+  position: relative;
+  display: grid;
+}
+.day__plus {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--text-inverse);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease);
+}
+.day-cell:hover .day__plus,
+.day__plus:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .day__plus {
+    opacity: 0.85;
+    width: 22px;
+    height: 22px;
+  }
+}
+.day__forecast {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .day__forecast-text {
+    display: none;
+  }
+}
+.forecast__mark {
+  color: var(--accent);
+}
+.forecast {
+  display: grid;
+  gap: var(--space-4);
+}
+.forecast__card {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+.forecast__card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.forecast__pair {
+  flex: 1 1 140px;
+}
+.forecast__card-head .icon-btn {
+  margin-left: auto;
+}
+.forecast__more {
+  justify-self: start;
+}
+.forecast__existing {
+  display: grid;
+  gap: var(--space-2);
+}
+.forecast__saved summary,
+.forecast-list__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.forecast__plan {
+  margin: var(--space-2) 0 0;
+  white-space: pre-wrap;
+  color: var(--text-2);
+}
+.forecast__bias {
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  background: var(--surface-subtle);
+  color: var(--text-2);
+}
+.forecast__bias--long {
+  background: var(--gain-soft);
+  color: var(--gain-text);
+}
+.forecast__bias--short {
+  background: var(--loss-soft);
+  color: var(--loss-text);
+}
+.forecast__outcome {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  background: var(--surface-subtle);
+  color: var(--text-3);
+}
+.forecast__outcome--taken {
+  background: var(--gain-soft);
+  color: var(--gain-text);
+}
+.forecast__outcome--missed {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.forecast__outcome--avoided {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.forecast-list {
+  display: grid;
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3);
+  list-style: none;
+}
+.forecast-list li {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--divider);
+}
+.forecast-list li:first-child {
+  border-top: 0;
+}
+.forecast-list details > :not(summary) {
+  margin-left: 0;
+}
+.forecast-panel__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 var(--space-4) var(--space-4);
+}
+.forecast-week {
+  display: grid;
+  gap: var(--space-5);
+}
+.forecast-week__totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+.forecast-week__totals dt {
+  font-size: var(--text-sm);
+  color: var(--text-3);
+}
+.forecast-week__totals dd {
+  margin: 2px 0 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+.forecast-week__setups {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.forecast-week__setups li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: var(--space-4);
+}
+.forecast-week__name {
+  display: grid;
+}
+.forecast-week__bar {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+.forecast-week__bar .forecast__outcome--taken {
+  background: var(--gain);
+}
+.forecast-week__bar .forecast__outcome--missed {
+  background: var(--warning-mark);
+}
+.forecast-week__bar .forecast__outcome--avoided {
+  background: var(--accent);
+}
+.forecast-week__unplanned ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+@media (max-width: 640px) {
+  .forecast-week__totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .forecast-week__setups li {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+  }
+}
