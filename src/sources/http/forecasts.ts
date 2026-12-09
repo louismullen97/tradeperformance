@@ -18,10 +18,10 @@ async function call<T>(url: string, body?: unknown): Promise<T> {
   return json as T;
 }
 
-/** Forecasts in the Notion database whose name has "Forecast" in it; one is created beside the journal on first save if there's none. */
+/** Forecasts in the Notion database whose name has "Forecast" in it, else a calendar (Forecast pages in a Master Calendar); one is created beside the journal on first save if there's none. */
 export function notionForecasts(base: string, connector: DataSourceConnector): ForecastStore {
   let found: Promise<string | undefined> | undefined;
-  const find = () => (found ??= connector.listDatasets().then((l) => l.find((d) => /forecast/i.test(d.name))?.id).catch((e) => ((found = undefined), Promise.reject(e))));
+  const find = () => (found ??= connector.listDatasets().then((l) => (l.find((d) => /forecast/i.test(d.name)) ?? l.find((d) => /calendar/i.test(d.name)))?.id).catch((e) => ((found = undefined), Promise.reject(e))));
   return {
     async list(from, to, pairs) {
       const id = await find();

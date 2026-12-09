@@ -71,7 +71,9 @@ export function scoreRole(role: Exclude<CentreRole, 'reviews'>, fields: readonly
   const ev = evaluateMapping(config, schema.properties, fields);
   const s = ev.summary;
   const coverage = (s.mandatoryMapped + s.optionalMapped) / Math.max(1, s.mandatoryTotal + s.optionalTotal);
-  return { role, score: ev.canProceed ? coverage + hint : 0, ready: ev.canProceed, config };
+  // Moments only need a date and a "Type", which a calendar also has; insist on the name so one isn't written into.
+  const ok = ev.canProceed && (role !== 'moments' || hint > 0);
+  return { role, score: ok ? coverage + hint : 0, ready: ok, config };
 }
 
 /**
