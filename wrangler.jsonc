@@ -1,7 +1,10 @@
 {
   // Cloudflare Worker config. See DEPLOY.md.
   // "name" must match the Worker's name in the Cloudflare dashboard.
-  "name": "tradeperformance",
+  // This is the dev-2027 branch: it deploys to the separate 2027 TEST Worker, never the live app.
+  // (The live Worker, "tradeperformance", deploys from main.) Change this back to "tradeperformance"
+  // when merging into main.
+  "name": "tradelens-staging",
   "main": "worker/index.ts",
   "compatibility_date": "2025-07-18",
   "assets": {
@@ -13,6 +16,8 @@
   // Keep variables set in the dashboard when deploying (secrets are always kept).
   "keep_vars": true,
   "observability": { "enabled": true },
-  // Storage for widget settings and caches (namespace "tradelens").
-  "kv_namespaces": [{ "binding": "TRADELENS_KV", "id": "d9ea833b38c7468493a5bd2d18117ecd" }]
+  // The test site has no KV storage of its own yet, so widget settings and the news cache are kept
+  // in memory (fine for testing). To add one: create a KV namespace called "tradelens-staging" and put
+  // its ID here. Never reuse the live namespace ID.
+  "kv_namespaces": []
 }
