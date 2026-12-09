@@ -41,6 +41,17 @@ describe('suggestMappings', () => {
     const s = suggestMappings(TRADE_FIELDS, props);
     variants.forEach(([name, , field]) => expect(s[field].propertyNameSnapshot).toBe(name));
   });
+  it('treats a "%" formula column as a percentage (missed-trades journal)', () => {
+    const s = suggestMappings(TRADE_FIELDS, [
+      prop('res', 'Result (%)', 'number', { numberFormat: 'percent' }),
+      prop('pl', 'P/L %', 'number', { nativeType: 'formula' }),
+      prop('r', 'R Multiple', 'number', { nativeType: 'formula' }),
+      prop('risk', 'Risk (%)', 'number', { nativeType: 'formula' }),
+    ]);
+    expect(s.profit_loss_percentage.propertyId).toBe('pl');
+    expect(s.result_r.propertyId).toBe('r');
+    expect(s.risk_percentage.propertyId).toBe('risk');
+  });
   it('does not auto-map a text property to a date field with a confident score', () => {
     const s = suggestMappings(TRADE_FIELDS, [prop('a', 'Date', 'text')]);
     expect(s.trade_date.propertyId).toBe('a');
