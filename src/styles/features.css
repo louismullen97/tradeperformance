@@ -3980,6 +3980,25 @@ button.highlight:hover {
 .forecast-week__bar .forecast__outcome--avoided {
   background: var(--accent);
 }
+.forecast-week__sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+.forecast-week__sides > div {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.forecast-week__sides dt {
+  font-size: var(--text-sm);
+  color: var(--text-3);
+}
+.forecast-week__sides dd {
+  margin: 2px 0 0;
+  font-weight: var(--weight-medium);
+}
 .forecast-week__unplanned ul {
   margin: var(--space-2) 0 0;
   padding-left: var(--space-4);
@@ -3987,6 +4006,9 @@ button.highlight:hover {
 @media (max-width: 640px) {
   .forecast-week__totals {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .forecast-week__sides {
+    grid-template-columns: 1fr;
   }
   .forecast-week__setups li {
     grid-template-columns: 1fr;

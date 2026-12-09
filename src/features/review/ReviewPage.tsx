@@ -31,7 +31,8 @@ import { useTradeEditing } from './useTradeEditing';
 import { plainError } from '../../domain/plainError';
 import { ReflectionPanel, WeekChecklist, type WeekStep } from './WeeklyFlow';
 import { DecisionsPanel } from '../moments/DecisionsPanel';
-import { WeekForecast } from '../forecast/ForecastPanels';
+import { PeriodForecast, useForecasts } from '../forecast/ForecastPanels';
+import { forecastWeek } from '../../domain/forecast/forecast';
 import type { ForecastAccess } from '../forecast/ForecastDialog';
 import { EmotionInsights } from '../moments/EmotionInsights';
 import { OldYouPanel } from '../moments/OldYouPanel';
@@ -135,7 +136,7 @@ const PERIOD_ADJ: Record<ReviewPeriod, string> = {
 };
 /** Weekly: the work first (trades, objectives, reflection), then the reading. */
 const WEEK_ORDER = ['focus', 'metrics', 'equity', 'forecast', 'subs', 'trades', 'decisions', 'plan', 'reflection', 'setups', 'tags', 'missed', 'disc', 'gaps'];
-const PERIOD_ORDER = ['metrics', 'subs', 'oldyou', 'focus', 'opps', 'emotions', 'details'];
+const PERIOD_ORDER = ['metrics', 'subs', 'forecast', 'oldyou', 'focus', 'opps', 'emotions', 'details'];
 /** Month and quarter: the supporting panels, folded under "Details". */
 const DETAIL_ORDER = ['equity', 'disc', 'gaps', 'best', 'setups', 'tags', 'missed'];
 
@@ -222,6 +223,8 @@ function PeriodReview({
   const taken = useMemo(() => (all && range ? all.filter((t) => isTaken(t) && inRange(t, range)) : []), [all, range?.start]); // eslint-disable-line react-hooks/exhaustive-deps
   const prevTaken = useMemo(() => (all && prevRange ? all.filter((t) => isTaken(t) && inRange(t, prevRange)) : []), [all, prevRange?.start]); // eslint-disable-line react-hooks/exhaustive-deps
   const missed = useMemo(() => (all && range ? all.filter((t) => isMissed(t) && inRange(t, range)) : []), [all, range?.start]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fc = useForecasts(forecasts, range?.start ?? '', range?.end ?? '');
+  const forecastStats = useMemo(() => (fc.list && all ? forecastWeek(fc.list, all, momentList) : null), [fc.list, all, momentList]);
   const perf = useMemo(() => performance(taken), [taken]);
   const prev = useMemo(() => performance(prevTaken), [prevTaken]);
   const setups = useMemo(() => breakdown(taken, getDimension('setup')), [taken]);
@@ -426,7 +429,7 @@ function PeriodReview({
         </div>
       </section>
     ),
-    forecast: period === 'week' && forecasts && <WeekForecast access={forecasts} start={range.start} end={range.end} trades={all ?? []} moments={momentList} />,
+    forecast: <PeriodForecast w={forecastStats} error={fc.error} />,
     disc: <DisciplinePanel d={disc} q={quality} />,
     trades: <>{period === 'week' && <TradeReviewCards trades={weekTrades} {...editing} />}</>,
     decisions: period === 'week' && moments && (
@@ -617,6 +620,7 @@ function PeriodReview({
             flow,
             images,
             moments: periodMoments,
+            forecast: forecastStats ?? undefined,
             daily: reviews,
             plan: planItems,
             nextPlan: nextItems,
