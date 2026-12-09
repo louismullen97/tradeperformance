@@ -38,6 +38,7 @@ function stepDay(date: string, dir: 1 | -1) {
   while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
   return iso(d);
 }
+const stepCalendarDay = (date: string) => iso(new Date(new Date(`${date}T00:00:00Z`).getTime() + DAY));
 function lastWeekday(date: string) {
   const d = new Date(`${date}T00:00:00Z`).getUTCDay();
   return d === 0 || d === 6 ? stepDay(date, -1) : date;
@@ -131,6 +132,7 @@ export function DailyReviewPage({
   const notionTarget = publishing.live ? (centreDaily ?? (toNotion ? target : '')) : '';
 
   useEffect(() => void tradeRepo.list().then(setTrades), [tradeRepo]);
+  const nextDay = stepDay(date, 1);
   const [momentList, setMomentList] = useState<Moment[]>([]);
   useEffect(() => void moments?.services.repo.list().then(setMomentList), [moments?.services.repo]);
   const editing = useTradeEditing(trades, setTrades, { sync: publishing.sync, connector: publishing.connector, live: publishing.live });
@@ -339,6 +341,11 @@ export function DailyReviewPage({
               <span className="muted small">Saves automatically in Tradelens. Connect Notion to also sync to a Daily ASR database.</span>
             )}
             <div className="daily-form__actions">
+              {forecasts && nextDay >= todayIso() && (
+                <button className="btn btn--sm" onClick={() => forecasts.open(nextDay)}>
+                  <span className="forecast__mark" aria-hidden="true">◆</span> Forecast {nextDay === stepCalendarDay(date) ? 'tomorrow' : shortFmt.format(new Date(`${nextDay}T00:00:00Z`))}
+                </button>
+              )}
               {sync.kind === 'saved' && (
                 <span className="small num-gain" role="status">
                   <Icon name="check" size={12} /> Saved{!sync.local && ' · synced to Notion'}{' '}

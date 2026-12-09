@@ -28,7 +28,7 @@ import { RuleStatus } from '../features/accounts/RuleStatus';
 import { MomentDialog } from '../features/moments/MomentDialog';
 import { ForecastDialog, type ForecastAccess } from '../features/forecast/ForecastDialog';
 import { localForecasts, notionForecasts } from '../sources/http/forecasts';
-import type { LocalStorageRows } from '../domain/centre/playbook';
+import type { LocalStorageRows, PlaybookRepository } from '../domain/centre/playbook';
 import { momentDay, type Moment } from '../domain/moments/moments';
 import type { StandardTrade, TradeFieldValue } from '../domain/trades/types';
 import { saveMoment } from '../features/moments/saveMoment';
@@ -90,6 +90,7 @@ export function App({
   daily,
   plans,
   moments,
+  playbook,
   status,
   demo,
   hasTrades,
@@ -104,6 +105,7 @@ export function App({
   daily: DailyRepository;
   plans: PlanRepository;
   moments: LocalStorageRows<Moment>;
+  playbook?: PlaybookRepository;
   status: ConnectionStatus;
   demo: boolean;
   hasTrades: boolean;
@@ -169,7 +171,7 @@ export function App({
   // One Moment pop-out for the whole app; a new one keeps its draft until it's saved.
   const [moment, setMoment] = useState<{ open: boolean; current: Moment | null; day?: string }>({ open: false, current: null });
   const [newMoments, setNewMoments] = useState(0);
-  const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[] }>({ pairs: [], setups: [], trades: [] });
+  const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[]; planned: { pair: string; setup: string | null }[] }>({ pairs: [], setups: [], trades: [], planned: [] });
   const momentServices = { repo: moments, sync: tradeSync, live: !demo };
   // "Took it": the Moment waiting for its trade to be logged, so the two get linked.
   const [linkMoment, setLinkMoment] = useState<Moment | null>(null);
@@ -184,22 +186,29 @@ export function App({
     }
     setLinkMoment(null);
   };
-  const loadSuggestions = () =>
-    void trades.list().then((all) => {
+  // One Forecast pop-out, opened from the calendar's "+" on a day.
+  const forecastStore = useMemo(() => (demo ? localForecasts() : notionForecasts('/api/notion', services.connector)), [demo, services.connector]);
+  /** Pairs and setups to suggest: the day's forecast first, then your journal; setups also from the Playbook. */
+  const loadSuggestions = (day = new Date().toLocaleDateString('en-CA')) =>
+    void Promise.all([trades.list(), playbook?.list() ?? [], forecastStore.list(day, day, true).catch(() => [])]).then(([all, book, fc]) => {
       const recent = [...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date));
-      setSuggest({ pairs: [...new Set(recent.map((t) => t.currency_pair))], setups: [...new Set(recent.map((t) => t.setup))], trades: recent });
+      const fp = fc.flatMap((f) => f.pairs ?? []);
+      const planned = fp.flatMap((p) => (p.setups.length ? p.setups : [null]).map((setup) => ({ pair: p.pair, setup })));
+      setSuggest({
+        pairs: [...new Set([...fp.map((p) => p.pair), ...recent.map((t) => t.currency_pair)])],
+        setups: [...new Set([...fp.flatMap((p) => p.setups), ...recent.map((t) => t.setup), ...book.map((b) => b.setup)].filter(Boolean))],
+        trades: recent,
+        planned,
+      });
     });
   /** `day`: log a new Moment on a past day (from the daily review). */
   const openMoment = (current: Moment | null, day?: string) => {
-    loadSuggestions();
+    loadSuggestions(day);
     setMoment({ open: true, current, day });
   };
-
-  // One Forecast pop-out, opened from the calendar's "+" on a day.
-  const forecastStore = useMemo(() => (demo ? localForecasts() : notionForecasts('/api/notion', services.connector)), [demo, services.connector]);
   const [forecastDay, setForecastDay] = useState<{ open: boolean; date: string }>({ open: false, date: '' });
   const [forecastVersion, setForecastVersion] = useState(0);
-  const forecasts: ForecastAccess = useMemo(() => ({ store: forecastStore, version: forecastVersion, open: (date) => (loadSuggestions(), setForecastDay({ open: true, date })) }), [forecastStore, forecastVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const forecasts: ForecastAccess = useMemo(() => ({ store: forecastStore, version: forecastVersion, open: (date) => (loadSuggestions(date), setForecastDay({ open: true, date })) }), [forecastStore, forecastVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // M opens a new Moment, unless you're typing or another window is open.
   useEffect(() => {
@@ -282,6 +291,7 @@ export function App({
         trades={suggest.trades}
         pairs={suggest.pairs}
         setups={suggest.setups}
+        planned={moment.current ? [] : suggest.planned}
       />
       {!demo && <QuickLogDialog prefill={logPrefill} open={!!journals?.length} onClose={() => {
             setJournals(null);

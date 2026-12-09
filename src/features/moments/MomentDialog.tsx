@@ -71,6 +71,7 @@ export function MomentDialog({
   trades,
   pairs,
   setups,
+  planned = [],
   day,
 }: {
   open: boolean;
@@ -86,6 +87,8 @@ export function MomentDialog({
   /** Pairs and setups from the journal, offered as suggestions. */
   pairs: string[];
   setups: string[];
+  /** The day's forecast as pair + setup: one click fills both. */
+  planned?: { pair: string; setup: string | null }[];
   /** New Moment on a past day (YYYY-MM-DD); today when absent. */
   day?: string;
 }) {
@@ -211,6 +214,23 @@ export function MomentDialog({
   );
 
   const pairSetup = type !== 'Thought' && (
+    <>
+    {planned.length > 0 && (
+      <div className="field">
+        <span className="label">From your forecast</span>
+        <div className="tag-picker">
+          {planned.map((f) => {
+            const on = pair === f.pair && setup === (f.setup ?? '');
+            return (
+              <button key={`${f.pair}|${f.setup}`} type="button" className={`tag-toggle tag-toggle--neutral ${on ? 'is-active' : ''}`} aria-pressed={on} onClick={() => (setPair(f.pair), setSetup(f.setup ?? ''))} disabled={sending}>
+                <span aria-hidden="true">◆</span> {f.pair}
+                {f.setup && ` · ${f.setup}`}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    )}
     <div className="quick-log__grid">
       <label className="field">
         <span className="label">Pair (optional)</span>
@@ -223,6 +243,7 @@ export function MomentDialog({
         <datalist id="moment-setups">{setups.map((s) => <option key={s} value={s} />)}</datalist>
       </label>
     </div>
+    </>
   );
 
   const reflect = (

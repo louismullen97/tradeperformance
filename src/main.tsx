@@ -102,6 +102,7 @@ async function main() {
         daily={daily}
         plans={plans}
         moments={moments}
+        playbook={playbook}
         status={status}
         demo={demo}
         hasTrades={hasTrades}
