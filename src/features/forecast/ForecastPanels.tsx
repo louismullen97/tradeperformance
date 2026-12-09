@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react';
-import { forecastWeek, pairOutcome, type Forecast, type PairOutcome } from '../../domain/forecast/forecast';
+import { performance } from '../../domain/analytics/analytics';
+import { pairOutcome, type Forecast, type ForecastWeek, type PairOutcome } from '../../domain/forecast/forecast';
 import type { Moment } from '../../domain/moments/moments';
 import type { StandardTrade } from '../../domain/trades/types';
-import { fmtR, Icon } from '../../ui/primitives';
-
-const todayIso = () => new Date().toLocaleDateString('en-CA');
+import { fmtR, fmtWinRate, Icon } from '../../ui/primitives';
 import type { ForecastAccess } from './ForecastDialog';
 
-function useForecasts(access: ForecastAccess, from: string, to: string) {
+const todayIso = () => new Date().toLocaleDateString('en-CA');
+
+/** Forecasts (with their pairs) dated from..to; an empty list when forecasts aren't available. */
+export function useForecasts(access: ForecastAccess | undefined, from: string, to: string) {
   const [list, setList] = useState<Forecast[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    if (!access || !from) return setList([]);
     let live = true;
     access.store.list(from, to, true).then(
       (l) => live && setList(l),
@@ -19,7 +22,7 @@ function useForecasts(access: ForecastAccess, from: string, to: string) {
     return () => {
       live = false;
     };
-  }, [access.store, access.version, from, to]);
+  }, [access?.store, access?.version, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
   return { list, error };
 }
 
@@ -80,13 +83,27 @@ export function DayForecast({ access, date, trades, moments }: { access: Forecas
   );
 }
 
-/** Forecast against what you did over the week: taken, missed and avoided by setup, and trades outside the forecast. */
-export function WeekForecast({ access, start, end, trades, moments }: { access: ForecastAccess; start: string; end: string; trades: StandardTrade[]; moments: Moment[] }) {
-  const { list, error } = useForecasts(access, start, end);
-  if (!list) return null;
-  const w = forecastWeek(list, trades, moments);
-  if (!w.forecast && !error) return null;
+/** Forecast against what you did over a period: taken, missed and avoided by setup, and trades inside vs outside the forecast. */
+export function PeriodForecast({ w, error }: { w: ForecastWeek | null; error?: string | null }) {
+  if (!w || (!w.forecast && !error)) return null;
   const pct = (n: number, of: number) => `${of ? (n / of) * 100 : 0}%`;
+  const side = (label: string, list: StandardTrade[]) => {
+    const p = performance(list);
+    return (
+      <div>
+        <dt>{label}</dt>
+        <dd>
+          {p.count} trade{p.count === 1 ? '' : 's'}
+          {p.count > 0 && (
+            <span className="muted small">
+              {' '}
+              · {fmtWinRate(p.winRate)} won · avg {fmtR(p.avgR)} · <span className={p.netR >= 0 ? 'num-gain' : 'num-loss'}>{fmtR(p.netR)}</span>
+            </span>
+          )}
+        </dd>
+      </div>
+    );
+  };
   return (
     <section className="panel forecast-panel">
       <header className="panel__head">
@@ -141,7 +158,13 @@ export function WeekForecast({ access, start, end, trades, moments }: { access: 
               </li>
             ))}
           </ul>
-          {w.unplanned.length > 0 && (
+          {(w.inside.length > 0 || w.unplanned.length > 0) && (
+            <dl className="forecast-week__sides">
+              {side('In your forecast', w.inside)}
+              {side('Outside your forecast', w.unplanned)}
+            </dl>
+          )}
+          {w.unplanned.length > 0 && w.unplanned.length <= 8 && (
             <div className="forecast-week__unplanned">
               <span className="label">Taken outside the forecast</span>
               <ul>

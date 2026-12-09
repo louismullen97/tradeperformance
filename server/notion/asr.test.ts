@@ -41,6 +41,15 @@ describe('buildAsr', () => {
     const week = buildAsr({ period: 'week', range: periodRange('week', '2026-11-25'), taken, prevTaken, missed, images: [] });
     expect(week.blocks.some((b) => b.type === 'heading' && b.text === 'Best & worst trades')).toBe(false);
   });
+  it('adds forecast vs what you did when there was a forecast', () => {
+    const forecast = { days: 1, forecast: 2, taken: { count: 1, r: 2 }, missed: { count: 0, r: 0 }, avoided: 1, bySetup: [{ setup: '2 Touch', forecast: 2, taken: 1, missed: 0, avoided: 1 }], inside: taken.slice(0, 1), unplanned: taken.slice(1) };
+    const d = buildAsr({ period: 'month', range, taken, prevTaken, missed, images: [], forecast });
+    const i = d.blocks.findIndex((b) => b.type === 'heading' && b.text === 'Forecast vs what you did');
+    expect(i).toBeGreaterThan(-1);
+    const tables = d.blocks.slice(i).filter((b) => b.type === 'table').slice(0, 2) as { header: string[]; rows: { text: string }[][][] }[];
+    expect(tables[0].header).toEqual(['Setup', 'Forecast', 'Taken', 'Missed', 'Avoided']);
+    expect(tables[1].rows.map((row) => row[0][0].text)).toEqual(['In your forecast', 'Outside your forecast']);
+  });
   it('links trades back to their Notion pages', () => {
     const at = doc.blocks.findIndex((b) => b.type === 'heading' && b.text === 'Best');
     const best = doc.blocks[at + 1];

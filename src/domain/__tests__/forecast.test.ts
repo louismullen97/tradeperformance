@@ -45,5 +45,6 @@ describe('forecast against what you did', () => {
     expect(w).toMatchObject({ days: 1, forecast: 4, taken: { count: 1, r: 2.1 }, missed: { count: 1, r: 3 }, avoided: 1 });
     expect(w.bySetup.find((r) => r.setup === '3 Touch')).toEqual({ setup: '3 Touch', forecast: 1, taken: 0, missed: 1, avoided: 0 });
     expect(w.unplanned.map((x) => `${x.currency_pair} ${x.setup}`)).toEqual(['EURJPY Insurance Entry', 'GBPUSD V-Shape']);
+    expect(w.inside.map((x) => `${x.currency_pair} ${x.setup}`)).toEqual(['GBPUSD 2 Touch']);
   });
 });

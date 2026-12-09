@@ -8,6 +8,7 @@ import { dailyFlow, flowByDayOutcome, flowTagImpact, type FlowEntry } from '../f
 import type { StandardTrade } from '../trades/types';
 import { dayRows, discipline, opportunityGaps, patterns, repeatableTags, subPanels, tradeQuality, type DayRow, type Panel } from './centre';
 import type { DailyReview, PlanItem } from './daily';
+import type { ForecastWeek } from '../forecast/forecast';
 
 /**
  * Advanced Self Review (ASR): a provider-neutral document describing one review
@@ -96,6 +97,8 @@ export interface AsrInput {
   today?: string;
   /** Answers to the reflection questions, written in Tradelens (question → answer). */
   reflection?: Record<string, string>;
+  /** Forecast vs what you did over the period. */
+  forecast?: ForecastWeek;
   /** Moments logged in the period: settled skips feed "You vs old you" and the emotion breakdown. */
   moments?: Moment[];
 }
@@ -378,6 +381,27 @@ export function buildAsr(input: AsrInput): AsrDocument {
         [span(r(s.stats.netR), { color: tone(s.stats.netR) })],
       ]),
     });
+  }
+
+  // Forecast vs what you did
+  const fw = input.forecast;
+  if (fw?.forecast) {
+    const side = (label: string, list: StandardTrade[]): Rich[] => {
+      const p = performance(list);
+      return [plain(label), plain(String(p.count)), plain(pct(p.winRate)), [span(r(p.avgR), { color: tone(p.avgR) })], [span(r(p.netR), { color: tone(p.netR) })]];
+    };
+    blocks.push({ type: 'heading', level: 2, text: 'Forecast vs what you did' });
+    blocks.push({
+      type: 'paragraph',
+      rich: plain(`${fw.forecast} pairs forecast over ${fw.days} days: ${fw.taken.count} taken (${r(fw.taken.r)}), ${fw.missed.count} missed (${r(fw.missed.r)}), ${fw.avoided} avoided, ${fw.forecast - fw.taken.count - fw.missed.count - fw.avoided} with no setup.`),
+    });
+    blocks.push({
+      type: 'table',
+      header: ['Setup', 'Forecast', 'Taken', 'Missed', 'Avoided'],
+      rows: fw.bySetup.map((s) => [[span(s.setup, { bold: true })], plain(String(s.forecast)), plain(String(s.taken)), plain(String(s.missed)), plain(String(s.avoided))]),
+    });
+    if (fw.inside.length || fw.unplanned.length)
+      blocks.push({ type: 'table', header: ['Trades', 'Count', 'Win rate', 'Avg R', 'Net R'], rows: [side('In your forecast', fw.inside), side('Outside your forecast', fw.unplanned)] });
   }
 
   // Best / worst (not in the weekly review, which dropped them)

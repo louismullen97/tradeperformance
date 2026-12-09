@@ -73,6 +73,9 @@ export function OverviewPage({
   const [news, setNews] = useState<Map<string, NewsEvent[]>>(new Map());
   const [newsError, setNewsError] = useState<string | undefined>();
   const [forecastDays, setForecastDays] = useState<Set<string>>(new Set());
+  // False once we know today has no forecast (unknown or failed lookups show nothing).
+  const [todayForecast, setTodayForecast] = useState<boolean | null>(null);
+  useEffect(() => void forecasts?.store.list(todayIso(), todayIso()).then((l) => setTodayForecast(l.length > 0), () => {}), [forecasts?.store, forecasts?.version]);
   const [dailyLogged, setDailyLogged] = useState(true);
   useEffect(() => void daily?.get(todayIso()).then((d) => setDailyLogged(!!d && hasContent(d))), [daily]);
 
@@ -131,7 +134,7 @@ export function OverviewPage({
   const day = selected ? days.get(selected) : undefined;
   const week = periodRange('week', todayIso());
   const openObjectives = plans ? plans.get(planKey('week', week.start)).filter((i) => i.text.trim() && i.status === 'open').length : 0;
-  const tasks = todayTasks(allTrades!, todayIso(), { dailyLogged: !daily || dailyLogged, openObjectives, openTrades });
+  const tasks = todayTasks(allTrades!, todayIso(), { dailyLogged: !daily || dailyLogged, openObjectives, openTrades, forecastDue: todayForecast === false });
   const moveMonth = (delta: number) => {
     const d = new Date(Date.UTC(ym.year, ym.month + delta, 1));
     setYm({ year: d.getUTCFullYear(), month: d.getUTCMonth() });
@@ -159,7 +162,7 @@ export function OverviewPage({
           </span>
         ) : (
           tasks.map((t) => (
-            <a key={t.key} className="today__task" href={t.href}>
+            <a key={t.key} className="today__task" href={t.href} onClick={t.key === 'forecast' ? (e) => (e.preventDefault(), forecasts?.open(todayIso())) : undefined}>
               {t.label} <Icon name="arrowRight" size={12} />
             </a>
           ))

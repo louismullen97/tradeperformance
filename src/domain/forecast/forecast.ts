@@ -99,6 +99,8 @@ export interface ForecastWeek {
   missed: { count: number; r: number };
   avoided: number;
   bySetup: SetupRow[];
+  /** Trades taken on forecast days that were in that day's forecast. */
+  inside: StandardTrade[];
   /** Trades taken on forecast days that weren't in that day's forecast. */
   unplanned: StandardTrade[];
 }
@@ -106,7 +108,7 @@ export interface ForecastWeek {
 /** Forecast against what you did, over a period. Each pair counts once per setup it named ("Any setup" if none). */
 export function forecastWeek(forecasts: Forecast[], trades: StandardTrade[], moments: Moment[]): ForecastWeek {
   const rows = new Map<string, SetupRow>();
-  const res: ForecastWeek = { days: 0, forecast: 0, taken: { count: 0, r: 0 }, missed: { count: 0, r: 0 }, avoided: 0, bySetup: [], unplanned: [] };
+  const res: ForecastWeek = { days: 0, forecast: 0, taken: { count: 0, r: 0 }, missed: { count: 0, r: 0 }, avoided: 0, bySetup: [], inside: [], unplanned: [] };
   for (const fc of forecasts) {
     const pairs = fc.pairs ?? [];
     if (!pairs.length) continue;
@@ -124,7 +126,7 @@ export function forecastWeek(forecasts: Forecast[], trades: StandardTrade[], mom
         rows.set(setup, row);
       }
     }
-    res.unplanned.push(...trades.filter((t) => t.trade_date === fc.date && isTaken(t) && !pairs.some((p) => samePair(p.pair, t.currency_pair) && fits(p, t.setup))));
+    for (const t of trades.filter((x) => x.trade_date === fc.date && isTaken(x))) (pairs.some((p) => samePair(p.pair, t.currency_pair) && fits(p, t.setup)) ? res.inside : res.unplanned).push(t);
   }
   res.bySetup = [...rows.values()].sort((a, b) => b.forecast - a.forecast);
   return res;
