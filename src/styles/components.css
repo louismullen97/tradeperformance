@@ -9,9 +9,8 @@
   height: 32px;
   padding: 0 var(--space-3);
   border: 0;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
   color: var(--text-1);
   font-size: var(--text-base);
   font-weight: var(--weight-medium);
@@ -21,24 +20,22 @@
   transition: background var(--duration-fast) var(--ease), box-shadow var(--duration-fast) var(--ease), opacity var(--duration-fast);
 }
 .btn:hover:not(:disabled) {
-  background: var(--surface-subtle);
-  box-shadow: 0 0 0 1px var(--border-strong), 0 1px 2px rgba(16, 16, 20, 0.05);
+  background: var(--gray-100);
 }
 .btn:active:not(:disabled) {
-  background: var(--surface-sunken);
+  background: var(--gray-200);
 }
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 .btn--primary {
-  background: var(--text-1);
+  background: var(--accent);
   color: var(--text-inverse);
-  box-shadow: 0 1px 2px rgba(16, 16, 20, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
-.btn--primary:hover:not(:disabled) {
-  background: var(--gray-700);
-  box-shadow: 0 1px 2px rgba(16, 16, 20, 0.14);
+.btn--primary:hover:not(:disabled),
+.btn--primary:active:not(:disabled) {
+  background: var(--accent-hover);
 }
 .btn--ghost {
   background: transparent;
@@ -59,7 +56,6 @@
   height: 26px;
   padding: 0 9px;
   font-size: var(--text-sm);
-  border-radius: var(--radius-sm);
 }
 .icon-btn {
   display: inline-grid;
@@ -225,9 +221,9 @@
 .tabs {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-md);
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-full);
   background: var(--surface-sunken);
 }
 .segmented button,
@@ -235,12 +231,12 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-2);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text-1);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   text-decoration: none;
@@ -254,9 +250,8 @@
 }
 .segmented button.is-active,
 .tab.is-active {
-  background: var(--surface);
-  color: var(--text-1);
-  box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(16, 16, 20, 0.06);
+  background: var(--accent);
+  color: var(--text-inverse);
 }
 .tab__n {
   color: var(--text-3);
