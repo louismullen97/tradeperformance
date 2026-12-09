@@ -3084,17 +3084,17 @@ button.highlight:hover {
   white-space: nowrap;
   text-align: right;
 }
+.journal-table__end .icon-btn {
+  vertical-align: middle;
+}
 .review-dot {
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
   margin-right: 6px;
   border-radius: var(--radius-full);
   vertical-align: middle;
   background: var(--warning-mark);
-}
-.review-dot--ready {
-  background: var(--accent);
 }
 .review-dot--reviewed {
   background: var(--gain);

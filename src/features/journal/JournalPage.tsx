@@ -374,7 +374,7 @@ export function JournalPage({
                 {header('profit_loss_percentage', 'P/L %')}
                 {hasAmount && <th className="num">P/L</th>}
                 <th>Outcome</th>
-                <th aria-label="Details" />
+                <th className="journal-table__end">Review</th>
               </tr>
             </thead>
             <tbody>
@@ -400,7 +400,8 @@ export function JournalPage({
                         <Badge tone={OUTCOME_TONE[outcome]}>{OUTCOME_LABEL[outcome]}</Badge>
                       </td>
                       <td className="journal-table__end">
-                        <span className={`review-dot review-dot--${reviewState(t)}`} title={REVIEW_STATUS[reviewState(t)]} aria-label={REVIEW_STATUS[reviewState(t)]} />
+                        {/* Two states only: amber until assessed, green once reviewed. */}
+                        <span className={`review-dot review-dot--${reviewState(t)}`} title={reviewState(t) === 'reviewed' ? 'Reviewed' : 'Pending review'} aria-label={reviewState(t) === 'reviewed' ? 'Reviewed' : 'Pending review'} />
                         <button
                           className="icon-btn"
                           aria-expanded={open}
