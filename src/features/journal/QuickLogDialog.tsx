@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
 import type { DataSourceConnector, SourceProperty } from '../../domain/source/types';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
@@ -61,12 +61,17 @@ export function QuickLogDialog({
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const [kind, setKind] = useState<'taken' | 'open' | 'missed'>('taken');
   const missedTrade = kind === 'missed';
+  // × or Escape keeps a half-filled trade for next time; Cancel and logging it start fresh.
+  const keep = useRef(false);
 
   useEffect(() => {
     if (open) {
-      setValues({ ...remembered(), trade_date: today(), ...prefill });
+      if (!keep.current || prefill) {
+        setValues({ ...remembered(), trade_date: today(), ...prefill });
+        setKind('taken');
+      }
+      keep.current = false;
       setState({ kind: 'idle' });
-      setKind('taken');
       setDatasetId((id) => id || datasets[0]?.id || '');
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -182,7 +187,7 @@ export function QuickLogDialog({
   const pair = typeof values.currency_pair === 'string' ? values.currency_pair : '';
   const date = typeof values.trade_date === 'string' && values.trade_date ? values.trade_date : today();
   return (
-    <PageWindow open={open} title={`Log trade${pair ? ` · ${pair}` : ''}`} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : undefined} onClose={() => !sending && onClose()}>
+    <PageWindow open={open} title={`Log trade${pair ? ` · ${pair}` : ''}`} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : undefined} onClose={() => !sending && ((keep.current = true), onClose())}>
       <div className="moment-page">
         {(datasets.length > 1 || kinds.length > 1) && (
           <div className="moment-page__tags">
