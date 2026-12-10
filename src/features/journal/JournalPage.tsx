@@ -242,7 +242,13 @@ export function JournalPage({
       <CloseTradeDialog trade={closing} sync={sync} connector={connector} onClose={() => setClosing(null)} onClosed={reload} />
 
       <div className="metrics metrics--5">
-        <Stat label={filtered ? 'Trades (filtered)' : 'Trades'} value={s.count} foot={`${s.wins}W · ${s.losses}L · ${s.breakeven} BE`} />
+        <Stat label="Net R" value={fmtR(s.netR)} tone={s.netR > 0 ? 'positive' : s.netR < 0 ? 'negative' : undefined} foot={`Avg ${fmtR(s.avgR)} per trade`} />
+        <Stat
+          label="Net P/L"
+          value={fmtPct(s.netPl)}
+          tone={s.netPl > 0 ? 'positive' : s.netPl < 0 ? 'negative' : undefined}
+          foot={s.netAmount !== null ? `${fmtAmount(s.netAmount)} · avg risk ${fmtRisk(s.avgRisk)}` : `Avg risk ${fmtRisk(s.avgRisk)}`}
+        />
         <Stat
           label="Win rate"
           value={s.winRate === null ? '—' : `${(s.winRate * 100).toFixed(1)}%`}
@@ -257,18 +263,12 @@ export function JournalPage({
             </>
           }
         />
-        <Stat label="Net R" value={fmtR(s.netR)} tone={s.netR > 0 ? 'positive' : s.netR < 0 ? 'negative' : undefined} foot={`Avg ${fmtR(s.avgR)} per trade`} />
-        <Stat
-          label="Net P/L"
-          value={fmtPct(s.netPl)}
-          tone={s.netPl > 0 ? 'positive' : s.netPl < 0 ? 'negative' : undefined}
-          foot={s.netAmount !== null ? `${fmtAmount(s.netAmount)} · avg risk ${fmtRisk(s.avgRisk)}` : `Avg risk ${fmtRisk(s.avgRisk)}`}
-        />
         <Stat
           label="Profit factor"
           value={s.profitFactor === null ? '—' : s.profitFactor.toFixed(2)}
           foot={`Avg win ${fmtR(s.avgWinR)} · loss ${fmtR(s.avgLossR)}`}
         />
+        <Stat label={filtered ? 'Trades (filtered)' : 'Trades'} value={s.count} foot={`${s.wins}W · ${s.losses}L · ${s.breakeven} BE`} />
       </div>
 
       <section className="panel">
