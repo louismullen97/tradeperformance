@@ -143,11 +143,12 @@ export class TradeSync {
     dataset: { id: string; name: string },
     fields: Record<string, TradeFieldValue>,
     toNotion: (key: string, v: TradeFieldValue) => TradeFieldValue = (_k, v) => v,
+    images?: UpdateTradeRequest['images'],
   ): Promise<StandardTrade> {
     if (!this.send) throw new Error('Connect your Notion workspace to log trades.');
     const cols = await this.columnsOf(dataset.id);
     const values = Object.fromEntries(Object.entries(fields).filter(([k, v]) => cols[k] && v !== null && v !== '').map(([k, v]) => [cols[k], toNotion(k, v)]));
-    const page = await this.send({ dataSourceId: dataset.id, values });
+    const page = await this.send({ dataSourceId: dataset.id, values, ...(images?.length && { images }) });
     const { trade_date, currency_pair, setup, risk_percentage, profit_loss_percentage, ...rest } = fields;
     // Keep the local copy in Tradelens' own terms ("Missed" → missed, "Open" → open) until the next sync reads it back.
     const optional = Object.fromEntries(
