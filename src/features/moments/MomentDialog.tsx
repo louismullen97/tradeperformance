@@ -112,7 +112,6 @@ export function MomentDialog({
   // Candidates: trades that day, the Moment's pair first.
   const sameDay = moment ? trades.filter((t) => t.trade_date === momentDay(moment)).sort((a, b) => Number(b.currency_pair === moment.pair) - Number(a.currency_pair === moment.pair)) : [];
   const [shots, setShots] = useState<Shot[]>([]);
-  const [savedShots, setSavedShots] = useState(0);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
   const initial = useRef({ type, pair, setup, emotions, thoughts, acting, profitable, outcome, tradeId }).current;
@@ -293,9 +292,8 @@ export function MomentDialog({
             shots={shots}
             onChange={setShots}
             onFiles={(f) => void addFiles(f)}
-            savedCount={savedShots}
             disabled={sending}
-            saved={services.live && moment && <TradeImages trade={{ id: moment.id, source: moment.source, optional: {}, currency_pair: moment.pair ?? '', setup: momentLabel(moment) }} live inline onCount={setSavedShots} />}
+            saved={services.live && moment && <TradeImages trade={{ id: moment.id, source: moment.source, optional: {}, currency_pair: moment.pair ?? '', setup: momentLabel(moment) }} live inline />}
           />
           {!services.live && shots.length > 0 && <span className="small muted">Demo data: screenshots aren't kept.</span>}
 

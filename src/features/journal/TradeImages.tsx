@@ -19,12 +19,10 @@ export function TradeImages({
   trade,
   live,
   inline,
-  onCount,
 }: {
   trade: Pick<StandardTrade, 'id' | 'optional' | 'currency_pair' | 'setup'> & { source: Pick<StandardTrade['source'], 'kind' | 'recordId'> };
   live: boolean;
   inline?: boolean;
-  onCount?: (n: number) => void;
 }) {
   const fromNotion = live && trade.source.kind === 'notion';
   const local = () => tradeImages((Array.isArray(trade.optional.screenshots) ? (trade.optional.screenshots as string[]) : []).map((url) => ({ url })));
@@ -53,9 +51,6 @@ export function TradeImages({
   useEffect(() => {
     if (open && !dialog.current?.open) dialog.current?.showModal();
   }, [open]);
-
-  const count = state.kind === 'ready' ? state.images.length : 0;
-  useEffect(() => onCount?.(count), [count]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (state.kind === 'loading')
     return (
