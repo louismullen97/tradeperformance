@@ -2,6 +2,7 @@ import { DAY_HEADING, parseForecastDay, parseForecastLines, SETUPS_PREFIX, type 
 import type { UpdateTradeRequest } from '../../src/domain/trades/writeback';
 import type { NotionPropertySchema } from '../../src/sources/notion/types';
 import type { NotionClient } from './client';
+import { urlOf } from './images';
 import { imageBlock } from './trade';
 
 type Image = NonNullable<UpdateTradeRequest['images']>[number];
@@ -39,13 +40,16 @@ async function queryForecasts(client: NotionClient, dataSourceId: string, from: 
 
 const plain = (b: Block) => ((b[b.type] as { rich_text?: { plain_text: string }[] })?.rich_text ?? []).map((r) => r.plain_text).join('');
 
-/** A page's top-level blocks as lines (images as "[image]"), up to 300 blocks. */
+/** A page's top-level blocks as lines (images as "[image] <url>\t<caption>"), up to 300 blocks. */
 async function pageLines(client: NotionClient, pageId: string): Promise<string[]> {
   const lines: string[] = [];
   let cursor: string | undefined;
   for (let i = 0; i < 3; i++) {
     const res = await client.request<{ results: Block[]; has_more: boolean; next_cursor: string | null }>('GET', `/blocks/${pageId}/children`, undefined, { page_size: ['100'], ...(cursor ? { start_cursor: [cursor] } : {}) });
-    for (const b of res.results) lines.push(b.type === 'image' ? '[image]' : plain(b));
+    for (const b of res.results) {
+      const img = b.image as (Parameters<typeof urlOf>[0] & { caption?: { plain_text: string }[] }) | undefined;
+      lines.push(img ? `[image] ${urlOf(img)}\t${(img.caption ?? []).map((c) => c.plain_text).join('')}` : plain(b));
+    }
     if (!res.has_more || !res.next_cursor) break;
     cursor = res.next_cursor;
   }

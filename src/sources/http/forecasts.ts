@@ -3,7 +3,7 @@ import { centreTarget } from '../../domain/centre/settings';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { UpdateTradeRequest } from '../../domain/trades/writeback';
 
-export type NewPair = Omit<ForecastPair, 'charts'> & { images: NonNullable<UpdateTradeRequest['images']> };
+export type NewPair = Omit<ForecastPair, 'charts' | 'images'> & { images: NonNullable<UpdateTradeRequest['images']> };
 export interface ForecastStore {
   /** Forecasts dated from..to (YYYY-MM-DD); `pairs` also reads each page's pairs. */
   list(from: string, to: string, pairs?: boolean): Promise<Forecast[]>;

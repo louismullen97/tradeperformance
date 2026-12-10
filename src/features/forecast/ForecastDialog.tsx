@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BIASES, DAY_HEADING, type Bias, type Forecast } from '../../domain/forecast/forecast';
+import { BIASES, DAY_HEADING, type Bias, type Forecast, type ForecastImage } from '../../domain/forecast/forecast';
 import { plainError } from '../../domain/plainError';
 import type { ForecastStore } from '../../sources/http/forecasts';
 import { fmtDate, Icon, Spinner } from '../../ui/primitives';
@@ -117,7 +117,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
                 <details className="forecast__saved" open>
                   <summary><span className="strong">{DAY_HEADING}</span></summary>
                   {existing.day.notes ? <p className="forecast__plan">{existing.day.notes}</p> : <p className="muted small">No notes written.</p>}
-                  {!!existing.day.charts && <p className="muted small">{existing.day.charts} chart{existing.day.charts === 1 ? '' : 's'}</p>}
+                  <Charts images={existing.day.images} count={existing.day.charts} />
                 </details>
               )}
               {existing.pairs?.map((p, i) => (
@@ -128,7 +128,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
                     {p.setups.length > 0 && <span className="muted small">{p.setups.join(', ')}</span>}
                   </summary>
                   {p.plan ? <p className="forecast__plan">{p.plan}</p> : <p className="muted small">No plan written.</p>}
-                  {!!p.charts && <p className="muted small">{p.charts} chart{p.charts === 1 ? '' : 's'}</p>}
+                  <Charts images={p.images} count={p.charts} />
                 </details>
               ))}
               {existing.url && (
@@ -196,4 +196,22 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
       </div>
     </PageWindow>
   );
+}
+
+/** Saved charts as pictures with their notes; just the count when there are no links (demo mode). */
+function Charts({ images, count }: { images?: ForecastImage[]; count?: number }) {
+  if (images?.length)
+    return (
+      <div className="photos">
+        {images.map((img, i) => (
+          <figure key={img.url} className="photos__item">
+            <a href={img.url} target="_blank" rel="noreferrer" aria-label={`Open chart ${i + 1}`}>
+              <img src={img.url} alt={img.name ?? `Chart ${i + 1}`} loading="lazy" />
+            </a>
+            {img.name && <figcaption className="photos__caption">{img.name}</figcaption>}
+          </figure>
+        ))}
+      </div>
+    );
+  return count ? <p className="muted small">{count} chart{count === 1 ? '' : 's'}</p> : null;
 }

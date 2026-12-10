@@ -29,6 +29,12 @@ describe('forecast pages', () => {
     expect(parseForecastDay(['Pair #1) EURJPY – Short', 'Wait.'])).toBeUndefined();
   });
 
+  it('keeps chart links and notes with their section', () => {
+    const lines = ['The day', '[image] https://n/a.png\tCPI spike', 'Pair #1) EURJPY – Short', '[image] https://n/b.png\t', 'Wait.'];
+    expect(parseForecastDay(lines)?.images).toEqual([{ url: 'https://n/a.png', name: 'CPI spike' }]);
+    expect(parseForecastLines(lines)[0]).toMatchObject({ charts: 1, images: [{ url: 'https://n/b.png' }], plan: 'Wait.' });
+  });
+
   it("keeps the day's notes out of the pairs, even when added after one", () => {
     const pairs = parseForecastLines(['Pair #1) EURJPY – Short', 'Wait for the H1 break.', 'The day', 'CPI at 13:30.', '[image]', 'Pair #2) GBPCAD – Long', 'Above 1.74.']);
     expect(pairs.map((p) => [p.pair, p.plan, p.charts])).toEqual([['EURJPY', 'Wait for the H1 break.', 0], ['GBPCAD', 'Above 1.74.', 0]]);
