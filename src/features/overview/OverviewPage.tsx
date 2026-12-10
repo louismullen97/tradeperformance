@@ -14,7 +14,8 @@ import { TodayTimeline } from '../moments/TodayTimeline';
 import type { LocalStorageRows } from '../../domain/centre/playbook';
 import type { Moment } from '../../domain/moments/moments';
 import type { AccountRepository } from '../../domain/accounts/accounts';
-import { amountOf } from '../../domain/trades/summary';
+import { amountOf, cumulativeR } from '../../domain/trades/summary';
+import { EquityCurve } from '../../ui/charts/EquityCurve';
 import { DEFAULT_BOXES, loadBoxes, saveBoxes, STAT_BOXES } from '../../domain/dashboard/statBoxes';
 import type { StandardTrade } from '../../domain/trades/types';
 import { groupByLocalDate, type NewsEvent } from '../../domain/news/types';
@@ -112,6 +113,10 @@ export function OverviewPage({
 
   const days = useMemo(() => dailyStats(trades ?? []), [trades]);
   const perf = useMemo(() => performance(trades ?? []), [trades]);
+  const equity = useMemo(() => {
+    const sorted = [...(trades ?? [])].sort((a, b) => a.trade_date.localeCompare(b.trade_date));
+    return cumulativeR(sorted).map((p, i) => ({ ...p, tradeR: sorted[i].result_r, label: `${sorted[i].currency_pair} ${sorted[i].setup}` }));
+  }, [trades]);
   const hasAmount = (trades ?? []).some((t) => amountOf(t) !== null);
 
   if (!trades || !ym) return null;
@@ -172,22 +177,6 @@ export function OverviewPage({
         )}
       </nav>
 
-      {moments && (
-        <TodayTimeline
-          repo={moments.repo}
-          trades={allTrades!}
-          today={todayIso()}
-          onOpen={moments.open}
-          onNew={moments.create}
-          quick={[
-            ...(forecasts ? [{ label: '+ Forecast', onClick: () => forecasts.open(todayIso()) }] : []),
-            { label: '+ Moment', onClick: moments.create },
-            { label: 'Review day', href: `#/review/day/${todayIso()}` },
-            ...(onLogTrade ? [{ label: 'Log trade', onClick: onLogTrade, primary: true }] : []),
-          ]}
-        />
-      )}
-
       {boxes.length > 0 && (
         <div className="metrics metrics--fit" style={{ '--n': fitColumns(boxes.length) } as CSSProperties}>
           {boxes.map((k) => {
@@ -216,6 +205,7 @@ export function OverviewPage({
       )}
       {editing && <BoxPicker boxes={boxes} onChange={setBoxes} onDone={() => setEditing(false)} />}
 
+      <div className="dash-row">
       <TradeCalendar
         year={ym.year}
         month={ym.month}
@@ -236,6 +226,39 @@ export function OverviewPage({
         newsError={newsError}
         onMetricChange={setMetric}
       />
+      {moments && (
+        <TodayTimeline
+          repo={moments.repo}
+          trades={allTrades!}
+          today={todayIso()}
+          onOpen={moments.open}
+          onNew={moments.create}
+          quick={[
+            ...(forecasts ? [{ label: '+ Forecast', onClick: () => forecasts.open(todayIso()) }] : []),
+            { label: '+ Moment', onClick: moments.create },
+            { label: 'Review day', href: `#/review/day/${todayIso()}` },
+            ...(onLogTrade ? [{ label: 'Log trade', onClick: onLogTrade, primary: true }] : []),
+          ]}
+        />
+      )}
+
+      </div>
+
+
+      <div className="dash-row">
+        <section className="panel">
+          <header className="panel__head">
+            <h3 className="section-title">Equity</h3>
+            <span className="panel__aside muted num">
+              {trades.length} trades · {fmtR(perf.netR)}
+            </span>
+          </header>
+          <div className="panel__body">
+            <EquityCurve points={equity} height={260} ariaLabel={`Cumulative R for all trades, ending at ${fmtR(perf.netR)}`} />
+          </div>
+        </section>
+        {accounts && <AccountsPanel trades={allTrades!} repo={accounts} today={todayIso()} />}
+      </div>
 
         <section className="panel">
           <header className="panel__head">
@@ -288,8 +311,6 @@ export function OverviewPage({
             </a>
           </footer>
         </section>
-
-      {accounts && <AccountsPanel trades={allTrades!} repo={accounts} today={todayIso()} />}
 
       {plans && activeFocusAreas(plans.entries()).length > 0 && <FocusAreas entries={activeFocusAreas(plans.entries())} trades={trades} today={todayIso()} compact />}
     </div>
