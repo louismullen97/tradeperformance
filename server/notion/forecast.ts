@@ -1,4 +1,4 @@
-import { parseForecastLines, SETUPS_PREFIX, type Forecast, type ForecastPair } from '../../src/domain/forecast/forecast';
+import { DAY_HEADING, parseForecastLines, SETUPS_PREFIX, type Forecast, type ForecastPair } from '../../src/domain/forecast/forecast';
 import type { UpdateTradeRequest } from '../../src/domain/trades/writeback';
 import type { NotionPropertySchema } from '../../src/sources/notion/types';
 import type { NotionClient } from './client';
@@ -9,6 +9,8 @@ export interface SaveForecastRequest {
   dataSourceId: string;
   date: string;
   pairs: (Omit<ForecastPair, 'charts'> & { images: Image[] })[];
+  /** Notes and charts for the whole day, written above the pairs. */
+  day?: { notes: string; images: Image[] };
 }
 type Page = { id: string; url: string; properties: Record<string, { type: string; date?: { start: string } | null }> };
 type Block = { id: string; type: string; has_children?: boolean } & Record<string, unknown>;
@@ -78,6 +80,12 @@ export async function saveForecast(client: NotionClient, req: SaveForecastReques
   const existing = pages[0];
   const already = existing ? parseForecastLines(await pageLines(client, existing.id)).length : 0;
   const children: Record<string, unknown>[] = [];
+  if (req.day && (req.day.notes.trim() || req.day.images.length)) {
+    children.push({ type: 'heading_2', heading_2: { rich_text: text(DAY_HEADING) } });
+    for (const line of req.day.notes.split('\n').filter((l) => l.trim())) children.push({ type: 'paragraph', paragraph: { rich_text: text(line) } });
+    for (const img of req.day.images) children.push(await imageBlock(client, img));
+    children.push({ type: 'divider', divider: {} });
+  }
   for (const [i, p] of req.pairs.entries()) children.push(...(await pairBlocks(client, already + i + 1, p)));
   let page = existing;
   if (!page) {

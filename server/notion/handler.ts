@@ -113,7 +113,8 @@ function isForecastRequest(b: unknown): b is SaveForecastRequest {
   const r = b as SaveForecastRequest;
   return (
     !!r && NOTION_ID.test(r.dataSourceId ?? '') && DAY.test(r.date ?? '') &&
-    Array.isArray(r.pairs) && r.pairs.length > 0 && r.pairs.length <= 20 &&
+    Array.isArray(r.pairs) && (r.pairs.length > 0 || !!r.day) && r.pairs.length <= 20 &&
+    (r.day === undefined || (typeof r.day?.notes === 'string' && r.day.notes.length <= 20000 && isImages(r.day.images))) &&
     r.pairs.every((p) =>
       typeof p?.pair === 'string' && /^[A-Za-z0-9/ ]{3,12}$/.test(p.pair) &&
       (p.bias === null || ['Long', 'Short', 'Neutral'].includes(p.bias)) &&

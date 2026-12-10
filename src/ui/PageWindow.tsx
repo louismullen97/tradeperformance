@@ -1,12 +1,30 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { Icon } from './primitives';
 
 /** Stacking order shared by every open page: the last one opened is on top. */
 let top = 60;
 
+type Size = { w: number; h: number };
+const SIZE_KEY = 'tradelens.page.v1';
+const MIN: Size = { w: 420, h: 360 };
+const clamp = (n: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(n, hi)));
+/** The page stays centred, so a corner dragged to (x, y) sets the size to twice its distance from the middle. */
+export const sizeFromCorner = (x: number, y: number, vw: number, vh: number): Size => ({
+  w: clamp(2 * Math.abs(x - vw / 2), MIN.w, vw - 16),
+  h: clamp(2 * Math.abs(y - vh / 2), MIN.h, vh - 16),
+});
+const savedSize = (): Size | null => {
+  try {
+    const s = JSON.parse(localStorage.getItem(SIZE_KEY) ?? 'null');
+    return s && s.w > 0 && s.h > 0 ? s : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
- * A page centred over the dimmed app, one thing at a time. Expand fills the screen; ×, Escape or a
- * click on the dimmed app closes it. On phones it's a sheet from the bottom.
+ * A page centred over the dimmed app, one thing at a time. Drag a corner to size it; expand fills the
+ * screen; ×, Escape or a click on the dimmed app closes it. On phones it's a sheet from the bottom.
  */
 export function PageWindow({
   open,
@@ -29,6 +47,8 @@ export function PageWindow({
   children: ReactNode;
 }) {
   const [big, setBig] = useState(false);
+  const [size, setSize] = useState<Size | null>(savedSize);
+  const [resizing, setResizing] = useState(false);
   const [z, setZ] = useState(top);
   const ref = useRef<HTMLElement>(null);
 
@@ -56,11 +76,58 @@ export function PageWindow({
 
   if (!open) return null;
 
+  // Drag any corner to size the page; it stays centred and remembers the size.
+  const resize = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    setBig(false);
+    setResizing(true);
+    let last = size;
+    const move = (ev: globalThis.PointerEvent) => setSize((last = sizeFromCorner(ev.clientX, ev.clientY, innerWidth, innerHeight)));
+    const up = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      setResizing(false);
+      try {
+        if (last) localStorage.setItem(SIZE_KEY, JSON.stringify(last));
+      } catch {
+        /* private mode: the page opens at its usual size next time */
+      }
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+  };
+
+  // Writing at the end of a box: the page glides down so the line you're on stays clear of the bottom.
+  const follow = (e: FormEvent) => {
+    const t = e.target as HTMLElement;
+    const page = t.closest<HTMLElement>('.moment-page');
+    if (!page || !(t instanceof HTMLTextAreaElement) || t.selectionEnd < t.value.length) return;
+    const gap = page.getBoundingClientRect().bottom - t.getBoundingClientRect().bottom;
+    if (gap < 140) page.scrollBy({ top: 140 - gap, behavior: 'instant' });
+  };
+
+  // A click on the empty page puts the cursor at the end of its writing, like a note.
+  const writeHere = (e: MouseEvent) => {
+    const t = e.target as HTMLElement;
+    if (!t.matches('.moment-page__sheet')) return;
+    const notes = [...t.querySelectorAll<HTMLTextAreaElement>('textarea.moment-page__text:not(.photos__note):not(:disabled)')].pop();
+    if (!notes) return;
+    notes.focus();
+    notes.setSelectionRange(notes.value.length, notes.value.length);
+  };
+
   return (
     <>
       {/* Dims the app behind; a click closes, as × does. */}
       <div className="page-window__scrim" style={{ zIndex: z * 2 - 1 }} onClick={onClose} aria-hidden="true" />
-      <section ref={ref} className={`page-window ${big ? 'is-max' : ''}`} role="dialog" aria-label={typeof title === 'string' ? title : 'Page'} style={{ zIndex: z * 2 }}>
+      <section
+        ref={ref}
+        className={`page-window ${big ? 'is-max' : ''} ${resizing ? 'is-resizing' : ''}`}
+        role="dialog"
+        aria-label={typeof title === 'string' ? title : 'Page'}
+        style={{ zIndex: z * 2, ...(size && ({ '--pw-w': `${size.w}px`, '--pw-h': `${size.h}px` } as CSSProperties)) }}
+      >
         <header className="page-window__bar">
           <span className="page-window__title">{title}</span>
           {status && <span className="page-window__status">{status}</span>}
@@ -76,7 +143,12 @@ export function PageWindow({
             </button>
           </span>
         </header>
-        <div className="page-window__body">{children}</div>
+        <div className="page-window__body" onClick={writeHere} onInput={follow}>
+          {children}
+        </div>
+        {(['nw', 'ne', 'sw', 'se'] as const).map((c) => (
+          <span key={c} className={`page-window__corner page-window__corner--${c}`} onPointerDown={resize} aria-hidden="true" />
+        ))}
       </section>
     </>
   );

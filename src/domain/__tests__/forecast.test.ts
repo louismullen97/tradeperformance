@@ -22,6 +22,11 @@ describe('forecast pages', () => {
       { pair: 'GBPCAD', bias: 'Neutral', setups: [], plan: 'Wait for the H1 break.', charts: 0 },
     ]);
   });
+
+  it("keeps the day's notes out of the pairs, even when added after one", () => {
+    const pairs = parseForecastLines(['Pair #1) EURJPY – Short', 'Wait for the H1 break.', 'The day', 'CPI at 13:30.', '[image]', 'Pair #2) GBPCAD – Long', 'Above 1.74.']);
+    expect(pairs.map((p) => [p.pair, p.plan, p.charts])).toEqual([['EURJPY', 'Wait for the H1 break.', 0], ['GBPCAD', 'Above 1.74.', 0]]);
+  });
 });
 
 describe('forecast against what you did', () => {

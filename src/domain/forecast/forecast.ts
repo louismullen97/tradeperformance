@@ -49,16 +49,23 @@ export function parsePairHeader(line: string): { pair: string; bias: Bias | null
 export const SETUPS_PREFIX = 'Setups:';
 
 /** Text lines of a forecast page (headings and paragraphs, in order) → its pairs. Images count as "[image]". */
+/** Heading of the notes for the whole day on a Forecast page. */
+export const DAY_HEADING = 'The day';
+
 export function parseForecastLines(lines: string[]): ForecastPair[] {
   const out: ForecastPair[] = [];
+  let inDay = false;
   for (const raw of lines) {
     const line = raw.trim();
     const head = parsePairHeader(line);
     if (head) {
       out.push({ ...head, setups: [], plan: '', charts: 0 });
+      inDay = false;
       continue;
     }
-    const cur = out.at(-1);
+    // Notes for the whole day belong to no pair, until the next pair heading.
+    if (line.toLowerCase() === DAY_HEADING.toLowerCase()) inDay = true;
+    const cur = inDay ? undefined : out.at(-1);
     if (!cur || !line) continue;
     if (line === '[image]') cur.charts = (cur.charts ?? 0) + 1;
     else if (line.toLowerCase().startsWith(SETUPS_PREFIX.toLowerCase())) cur.setups = line.slice(SETUPS_PREFIX.length).split(',').map((s) => s.trim()).filter(Boolean);

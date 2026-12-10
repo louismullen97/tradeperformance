@@ -7,8 +7,8 @@ export type NewPair = Omit<ForecastPair, 'charts'> & { images: NonNullable<Updat
 export interface ForecastStore {
   /** Forecasts dated from..to (YYYY-MM-DD); `pairs` also reads each page's pairs. */
   list(from: string, to: string, pairs?: boolean): Promise<Forecast[]>;
-  /** Adds pairs to the day's forecast (never rewrites what's there). */
-  save(date: string, pairs: NewPair[]): Promise<{ url?: string }>;
+  /** Adds pairs, and notes for the whole day, to the day's forecast (never rewrites what's there). */
+  save(date: string, pairs: NewPair[], day?: { notes: string; images: NewPair['images'] }): Promise<{ url?: string }>;
 }
 
 async function call<T>(url: string, body?: unknown): Promise<T> {
@@ -27,7 +27,7 @@ export function notionForecasts(base: string, connector: DataSourceConnector): F
       const id = await find();
       return id ? call<Forecast[]>(`${base}/forecasts?dataSourceId=${id}&from=${from}&to=${to}${pairs ? '&pairs=1' : ''}`) : [];
     },
-    async save(date, pairs) {
+    async save(date, pairs, day) {
       let id = await find();
       if (!id) {
         const near = centreTarget('trades') ?? (await connector.listDatasets())[0]?.id;
@@ -35,7 +35,7 @@ export function notionForecasts(base: string, connector: DataSourceConnector): F
         id = (await call<{ dataSourceId: string }>(`${base}/forecast-database`, { nearDataSourceId: near })).dataSourceId;
         found = Promise.resolve(id);
       }
-      return call<{ url: string }>(`${base}/forecasts`, { dataSourceId: id, date, pairs });
+      return call<{ url: string }>(`${base}/forecasts`, { dataSourceId: id, date, pairs, ...(day && { day }) });
     },
   };
 }

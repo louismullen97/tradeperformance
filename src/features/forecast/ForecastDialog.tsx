@@ -45,7 +45,9 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
 }) {
   const [existing, setExisting] = useState<Forecast | null | undefined>(undefined);
   const [cards, setCards] = useState<Card[]>(() => [blank()]);
-  const [active, setActive] = useState(0);
+  // -1 is the notes for the whole day.
+  const [active, setActive] = useState(-1);
+  const [day, setDay] = useState<{ notes: string; shots: Shot[] }>({ notes: '', shots: [] });
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
 
@@ -58,7 +60,8 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
   const addFiles = async (i: number, files: Iterable<File>) => {
     try {
       const added = await Promise.all([...files].filter((f) => f.type.startsWith('image/')).map((f) => toShot(f, 'forecast')));
-      setCards((cs) => cs.map((c, j) => (j === i ? { ...c, shots: [...c.shots, ...added].slice(0, 6) } : c)));
+      if (i < 0) setDay((d) => ({ ...d, shots: [...d.shots, ...added].slice(0, 6) }));
+      else setCards((cs) => cs.map((c, j) => (j === i ? { ...c, shots: [...c.shots, ...added].slice(0, 6) } : c)));
     } catch (e) {
       setState({ kind: 'error', message: plainError(e, "Couldn't add that screenshot.") });
     }
@@ -67,16 +70,19 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
   const save = async () => {
     const todo = cards.filter(filled);
     const unnamed = todo.findIndex((c) => !/^[A-Za-z0-9/ ]{3,12}$/.test(c.pair.trim()));
-    if (!todo.length) return setState({ kind: 'error', message: 'Add a pair to forecast first.' });
+    const dayFilled = !!(day.notes.trim() || day.shots.length);
+    if (!todo.length && !dayFilled) return setState({ kind: 'error', message: 'Write about the day or add a pair first.' });
     if (unnamed >= 0) return setState({ kind: 'error', message: 'Each forecast needs its pair, e.g. EURUSD.' });
     setState({ kind: 'sending' });
     try {
       await store.save(
         date,
         todo.map((c) => ({ pair: c.pair.trim().toUpperCase(), bias: c.bias, setups: c.setups, plan: c.plan.trim(), images: c.shots.map(({ preview: _p, ...img }) => img) })),
+        dayFilled ? { notes: day.notes.trim(), images: day.shots.map(({ preview: _p, ...img }) => img) } : undefined,
       );
       setCards([blank()]);
-      setActive(0);
+      setDay({ notes: '', shots: [] });
+      setActive(-1);
       setState({ kind: 'idle' });
       onSaved();
       onClose();
@@ -85,7 +91,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
     }
   };
   // Red and Esc save first when there's something to save.
-  const dirty = cards.some(filled);
+  const dirty = cards.some(filled) || !!day.notes.trim() || day.shots.length > 0;
   const closeWindow = () => {
     if (sending) return;
     if (dirty) void save();
@@ -101,7 +107,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
           <h2 className="moment-page__title">
             <span className="forecast__mark" aria-hidden="true">◆</span> Forecast
           </h2>
-          <p className="muted small">One section per pair you're watching. Tag the setups you're waiting for, so your reviews can show what you took, missed and avoided.</p>
+          <p className="muted small">Start with the day as a whole, then one section per pair you're watching. Tag the setups you're waiting for, so your reviews can show what you took, missed and avoided.</p>
 
           {existing === undefined && open && <p className="muted small"><Spinner /> Checking for a forecast already saved…</p>}
           {existing?.pairs && existing.pairs.length > 0 && (
@@ -126,12 +132,18 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
             </div>
           )}
 
+          <section className="forecast-page__pair" onFocus={() => setActive(-1)}>
+            <h3>The day</h3>
+            <textarea className="moment-page__text" rows={3} aria-label="Notes for the whole day" autoFocus placeholder="Write freely: news, sessions, the dollar, how you feel going in. Paste charts with Ctrl/⌘ V." maxLength={20000} value={day.notes} onChange={(e) => setDay((d) => ({ ...d, notes: e.target.value }))} disabled={sending} />
+            <PhotoNotes shots={day.shots} onChange={(shots) => setDay((d) => ({ ...d, shots }))} onFiles={(f) => void addFiles(-1, f)} disabled={sending} />
+          </section>
+
           {cards.map((c, i) => (
             <fieldset key={c.key} className="forecast-page__pair" onFocus={() => setActive(i)} disabled={sending}>
               <div className="forecast-page__tags">
                 <label className="moment-page__input">
                   <span>Pair</span>
-                  <input list="forecast-pairs" placeholder="EURUSD" value={c.pair} onChange={(e) => edit(i, { pair: e.target.value.toUpperCase() })} autoFocus={i === 0} />
+                  <input list="forecast-pairs" placeholder="EURUSD" value={c.pair} onChange={(e) => edit(i, { pair: e.target.value.toUpperCase() })} />
                 </label>
                 <span className="moment-page__group" role="radiogroup" aria-label={`Bias for ${c.pair || `pair ${i + 1}`}`}>
                   {BIASES.map((b) => (
