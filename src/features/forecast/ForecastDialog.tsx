@@ -147,7 +147,8 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
                   </button>
                 )}
               </div>
-              <textarea className="moment-page__text" rows={3} aria-label={`Plan for ${c.pair || `pair ${i + 1}`}`} placeholder="Plan: levels, what you need to see, where you're out" value={c.plan} onChange={(e) => edit(i, { plan: e.target.value })} />
+              <h3>Notes</h3>
+              <textarea className="moment-page__text" rows={3} aria-label={`Notes for ${c.pair || `pair ${i + 1}`}`} placeholder="Write freely: levels, what you need to see, where you're out. Paste charts with Ctrl/⌘ V." maxLength={20000} value={c.plan} onChange={(e) => edit(i, { plan: e.target.value })} />
               <PhotoNotes shots={c.shots} onChange={(shots) => edit(i, { shots })} onFiles={(f) => void addFiles(i, f)} disabled={sending} />
             </fieldset>
           ))}
