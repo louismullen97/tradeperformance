@@ -3348,31 +3348,6 @@ button.highlight:hover {
   background: rgba(16, 16, 20, 0.45);
   backdrop-filter: blur(2px);
 }
-.moment__types {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--space-2);
-}
-.moment__type {
-  display: grid;
-  justify-items: start;
-  gap: 2px;
-  padding: var(--space-3);
-  text-align: left;
-  border: var(--border-width) solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text-1);
-  cursor: pointer;
-}
-.moment__type:hover {
-  background: var(--surface-hover);
-}
-.moment__type.is-active {
-  border-color: var(--moment, var(--accent));
-  box-shadow: 0 0 0 1px var(--moment, var(--accent));
-  background: var(--accent-soft);
-}
 .moment__type--took {
   --moment: var(--gain);
 }
@@ -4132,4 +4107,330 @@ button.highlight:hover {
   .dash-row .calendar__summary {
     display: flex;
   }
+}
+
+/* ── Page window: a note-like page over the app (PageWindow) ─────────────── */
+.page-window {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 26px 70px -12px rgba(0, 0, 0, 0.34), 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+  animation: page-window-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.page-window.is-max {
+  transition: left 0.22s, top 0.22s, width 0.22s, height 0.22s;
+}
+.page-window.is-moving {
+  user-select: none;
+  transition: none;
+}
+@keyframes page-window-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.page-window__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 46px;
+  padding: 0 var(--space-3) 0 14px;
+  border-bottom: var(--border-width) solid var(--divider);
+  border-radius: 16px 16px 0 0;
+  background: var(--surface-subtle);
+  cursor: default;
+  user-select: none;
+  touch-action: none;
+}
+.page-window__lights {
+  display: flex;
+  gap: 8px;
+}
+.page-window__light {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+}
+.page-window__light svg {
+  width: 8px;
+  height: 8px;
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 1.6;
+  opacity: 0;
+}
+.page-window__lights:hover svg,
+.page-window__light:focus-visible svg {
+  opacity: 1;
+}
+.page-window__light--close {
+  background: #ff5f57;
+}
+.page-window__light--hide {
+  background: #febc2e;
+}
+.page-window__light--max {
+  background: #28c840;
+}
+.page-window__title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.page-window__status {
+  font-size: var(--text-2xs);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.page-window__tools {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+.page-window__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0 0 16px 16px;
+  overflow: hidden;
+}
+.page-window__grip {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+.page-window__grip--n,
+.page-window__grip--s {
+  left: 12px;
+  right: 12px;
+  height: 8px;
+  cursor: ns-resize;
+}
+.page-window__grip--n {
+  top: -3px;
+}
+.page-window__grip--s {
+  bottom: -3px;
+}
+.page-window__grip--e,
+.page-window__grip--w {
+  top: 12px;
+  bottom: 12px;
+  width: 8px;
+  cursor: ew-resize;
+}
+.page-window__grip--e {
+  right: -3px;
+}
+.page-window__grip--w {
+  left: -3px;
+}
+.page-window__grip--ne,
+.page-window__grip--nw,
+.page-window__grip--se,
+.page-window__grip--sw {
+  width: 18px;
+  height: 18px;
+}
+.page-window__grip--ne {
+  top: -3px;
+  right: -3px;
+  cursor: nesw-resize;
+}
+.page-window__grip--sw {
+  bottom: -3px;
+  left: -3px;
+  cursor: nesw-resize;
+}
+.page-window__grip--nw {
+  top: -3px;
+  left: -3px;
+  cursor: nwse-resize;
+}
+.page-window__grip--se {
+  bottom: -3px;
+  right: -3px;
+  cursor: nwse-resize;
+}
+.page-window__tab {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  box-shadow: 0 12px 40px -8px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+@media (max-width: 640px) {
+  .page-window {
+    left: 0 !important;
+    top: auto !important;
+    bottom: 0;
+    width: 100% !important;
+    height: calc(100% - 24px) !important;
+    border-radius: 16px 16px 0 0;
+  }
+  .page-window.is-max {
+    height: 100% !important;
+    border-radius: 0;
+  }
+  .page-window__grip,
+  .page-window__status {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-window,
+  .page-window.is-max {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Moment as a page: tags along the top, then the note itself. */
+.moment-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.moment-page__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: var(--border-width) solid var(--divider);
+}
+.moment-page__tags .daily-field {
+  display: contents;
+}
+.moment-page__tags .daily-field > .label {
+  display: none;
+}
+.moment-page__group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.moment-page__group .moment__dot {
+  margin-right: 2px;
+}
+.moment-page__input {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px 0 11px;
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
+  font-size: var(--text-sm);
+}
+.moment-page__input span {
+  color: var(--text-2);
+}
+.moment-page__input input {
+  width: 9ch;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--text-1);
+  outline: none;
+}
+.moment-page__sheet {
+  flex: 1;
+  overflow: auto;
+  padding: var(--space-4) var(--space-7) var(--space-6);
+}
+.moment-page__date {
+  margin: 0 0 var(--space-2);
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+.moment-page__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.moment-page__sheet h3 {
+  margin: var(--space-5) 0 var(--space-1);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--text-2);
+}
+.moment-page__text {
+  display: block;
+  width: 100%;
+  min-height: 2lh;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-base);
+  line-height: 1.6;
+  color: var(--text-1);
+  resize: none;
+  outline: none;
+  field-sizing: content;
+}
+.moment-page__text::placeholder {
+  color: var(--text-4);
+}
+.moment-page__sheet .moment__shots {
+  margin-top: var(--space-3);
+}
+.moment-page__foot {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-width) solid var(--divider);
+  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 640px) {
+  .moment-page__tags {
+    padding: var(--space-3) var(--space-4);
+  }
+  .moment-page__sheet {
+    padding: var(--space-3) var(--space-4) var(--space-5);
+  }
+}
+.moment-page__input:focus-within {
+  box-shadow: 0 0 0 2px var(--border-strong);
+}
+.moment-page__input input:focus-visible {
+  outline: none;
+}
+.moment-page__input input::-webkit-calendar-picker-indicator {
+  display: none !important;
 }
