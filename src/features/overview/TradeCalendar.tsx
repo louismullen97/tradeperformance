@@ -214,7 +214,7 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
                       </span>
                       {fc && (
                         <span className="day__forecast" aria-hidden="true">
-                          ◆<span className="day__forecast-text"> Forecast</span>
+                          <span className="day__forecast-text">Forecast</span>
                         </span>
                       )}
                       {d && (

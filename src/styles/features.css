@@ -3806,12 +3806,16 @@ button.highlight:hover {
   white-space: nowrap;
 }
 @media (max-width: 640px) {
+  /* No room for the word on phones: a dot marks the day instead. */
+  .day__forecast {
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    background: var(--accent);
+  }
   .day__forecast-text {
     display: none;
   }
-}
-.forecast__mark {
-  color: var(--accent);
 }
 .forecast {
   display: grid;

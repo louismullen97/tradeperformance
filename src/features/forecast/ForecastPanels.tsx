@@ -42,7 +42,7 @@ export function DayForecast({ access, date, trades, moments }: { access: Forecas
       <header className="panel__head">
         <div>
           <h2 className="section-title">
-            <span className="forecast__mark" aria-hidden="true">◆</span> Forecast
+            Forecast
           </h2>
           <p className="section-sub">{pairs.length ? `${pairs.length} pair${pairs.length === 1 ? '' : 's'} on watch` : 'Plan the pairs and setups you are waiting for.'}</p>
         </div>
@@ -109,7 +109,7 @@ export function PeriodForecast({ w, error }: { w: ForecastWeek | null; error?: s
       <header className="panel__head">
         <div>
           <h2 className="section-title">
-            <span className="forecast__mark" aria-hidden="true">◆</span> Forecast vs what you did
+            Forecast vs what you did
           </h2>
           <p className="section-sub">
             {w.forecast} pair{w.forecast === 1 ? '' : 's'} forecast over {w.days} day{w.days === 1 ? '' : 's'}

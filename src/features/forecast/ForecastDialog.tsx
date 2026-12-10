@@ -104,9 +104,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
       <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(active, e.clipboardData.files)}>
         <article className="moment-page__sheet forecast">
           <p className="moment-page__date">{fmtDate(date)}</p>
-          <h2 className="moment-page__title">
-            <span className="forecast__mark" aria-hidden="true">◆</span> Forecast
-          </h2>
+          <h2 className="moment-page__title">Forecast</h2>
           <p className="muted small">Start with the day as a whole, then one section per pair you're watching. Tag the setups you're waiting for, so your reviews can show what you took, missed and avoided.</p>
 
           {existing === undefined && open && <p className="muted small"><Spinner /> Checking for a forecast already saved…</p>}

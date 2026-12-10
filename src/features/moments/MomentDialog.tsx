@@ -203,7 +203,7 @@ export function MomentDialog({
         const on = pair === f.pair && setup === (f.setup ?? '');
         return (
           <button key={`${f.pair}|${f.setup}`} type="button" className={`tag-toggle tag-toggle--neutral ${on ? 'is-active' : ''}`} aria-pressed={on} title="From your forecast" onClick={() => (setPair(f.pair), setSetup(f.setup ?? ''))} disabled={sending}>
-            <span aria-hidden="true">◆</span> {f.pair}
+            {f.pair}
             {f.setup && ` · ${f.setup}`}
           </button>
         );
