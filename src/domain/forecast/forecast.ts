@@ -13,8 +13,22 @@ export interface ForecastPair {
   /** Setups you're looking for on this pair. Empty = any setup. */
   setups: string[];
   plan: string;
-  /** Screenshots on the Notion page under this pair (count only). */
+  /** Screenshots on the Notion page under this pair. */
   charts?: number;
+  images?: ForecastImage[];
+}
+
+/** A chart on a forecast page; Notion's link to it lasts an hour. */
+export interface ForecastImage {
+  url: string;
+  name?: string;
+}
+
+/** "[image] <url>\t<caption>" (or a bare "[image]") → the chart, or null for any other line. */
+function imageOf(line: string): ForecastImage | null {
+  if (!line.startsWith('[image]')) return null;
+  const [url, name] = line.slice(7).trim().split('\t');
+  return url ? { url, ...(name && { name }) } : { url: '' };
 }
 
 /** A day's forecast page in Notion. */
@@ -24,6 +38,8 @@ export interface Forecast {
   date: string;
   /** Absent when only the dates were loaded (the calendar). */
   pairs?: ForecastPair[];
+  /** Notes for the whole day, read with the pairs. */
+  day?: { notes: string; charts: number; images?: ForecastImage[] };
 }
 
 /** "EUR JPY", "eur/jpy", "EURJPY" → "EURJPY". */
@@ -49,22 +65,53 @@ export function parsePairHeader(line: string): { pair: string; bias: Bias | null
 export const SETUPS_PREFIX = 'Setups:';
 
 /** Text lines of a forecast page (headings and paragraphs, in order) → its pairs. Images count as "[image]". */
+/** Heading of the notes for the whole day on a Forecast page. */
+export const DAY_HEADING = 'The day';
+
 export function parseForecastLines(lines: string[]): ForecastPair[] {
   const out: ForecastPair[] = [];
+  let inDay = false;
   for (const raw of lines) {
     const line = raw.trim();
     const head = parsePairHeader(line);
     if (head) {
       out.push({ ...head, setups: [], plan: '', charts: 0 });
+      inDay = false;
       continue;
     }
-    const cur = out.at(-1);
+    // Notes for the whole day belong to no pair, until the next pair heading.
+    if (line.toLowerCase() === DAY_HEADING.toLowerCase()) inDay = true;
+    const cur = inDay ? undefined : out.at(-1);
     if (!cur || !line) continue;
-    if (line === '[image]') cur.charts = (cur.charts ?? 0) + 1;
+    const img = imageOf(line);
+    if (img) {
+      cur.charts = (cur.charts ?? 0) + 1;
+      if (img.url) cur.images = [...(cur.images ?? []), img];
+    }
     else if (line.toLowerCase().startsWith(SETUPS_PREFIX.toLowerCase())) cur.setups = line.slice(SETUPS_PREFIX.length).split(',').map((s) => s.trim()).filter(Boolean);
     else if (!/^(grade:?|higher risk|lower risk|my forecasts \(screenshots\)|table of contents)$/i.test(line)) cur.plan = cur.plan ? `${cur.plan}\n${line}` : line;
   }
   return out;
+}
+
+/** The notes under every "The day" heading, up to the next pair; undefined when there are none. */
+export function parseForecastDay(lines: string[]): Forecast['day'] {
+  const notes: string[] = [];
+  let charts = 0;
+  const images: ForecastImage[] = [];
+  let inDay = false;
+  let found = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (parsePairHeader(line)) inDay = false;
+    else if (line.toLowerCase() === DAY_HEADING.toLowerCase()) inDay = found = true;
+    else if (inDay && imageOf(line)) {
+      charts++;
+      if (imageOf(line)!.url) images.push(imageOf(line)!);
+    }
+    else if (inDay && line) notes.push(line);
+  }
+  return found ? { notes: notes.join('\n'), charts, ...(images.length && { images }) } : undefined;
 }
 
 export type PairOutcome = { kind: 'taken'; r: number } | { kind: 'missed'; r: number } | { kind: 'avoided' } | { kind: 'none' };

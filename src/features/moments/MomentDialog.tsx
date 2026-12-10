@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   appendUpdate,
   localIsoNow,
@@ -18,9 +18,11 @@ import type { UpdateTradeRequest } from '../../domain/trades/writeback';
 import { fmtDate, fmtR, Icon, signTone, Spinner } from '../../ui/primitives';
 import { journalLink } from '../../domain/journal/journalQuery';
 import type { StandardTrade } from '../../domain/trades/types';
-import { TagPicker } from '../../ui/TagPicker';
+import { TagChip } from '../../ui/TagChip';
 import { TradeImages } from '../journal/TradeImages';
 import { saveMoment, type MomentServices } from './saveMoment';
+import { PageWindow } from '../../ui/PageWindow';
+import { PhotoNotes } from '../../ui/PhotoNotes';
 
 export const EMOTIONS = ['Calm', 'Confident', 'Hesitant', 'Impatient', 'FOMO', 'Fearful', 'Revenge', 'News risk'];
 const TYPE_HINT: Record<MomentType, string> = {
@@ -58,11 +60,12 @@ export async function toShot(file: File, prefix = 'moment'): Promise<Shot> {
 }
 
 /**
- * Log a Moment, or open one to add to it as it develops. A centred pop-out over the page
- * (a bottom sheet on a phone); clicking the dimmed background or Esc closes it, keeping any draft.
+ * Log a Moment, or open one to add to it as it develops. It opens as a page window you can move
+ * and size (a sheet on a phone); closing it saves any changes first.
  */
 export function MomentDialog({
   open,
+  reveal,
   moment,
   onClose,
   onSaved,
@@ -75,6 +78,7 @@ export function MomentDialog({
   day,
 }: {
   open: boolean;
+  reveal?: number;
   /** Null for a new Moment. */
   moment: Moment | null;
   onClose: () => void;
@@ -92,7 +96,6 @@ export function MomentDialog({
   /** New Moment on a past day (YYYY-MM-DD); today when absent. */
   day?: string;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const [type, setType] = useState<MomentType>(moment?.type ?? 'Watching');
   const [pair, setPair] = useState(moment?.pair ?? '');
   const [setup, setSetup] = useState(moment?.setup ?? '');
@@ -111,15 +114,10 @@ export function MomentDialog({
   const [shots, setShots] = useState<Shot[]>([]);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
+  const initial = useRef({ type, pair, setup, emotions, thoughts, acting, profitable, outcome, tradeId }).current;
   const updates = parseUpdates(moment?.updates ?? null);
   // The Emotions column holds every feeling logged; the start is what no later update brought in.
   const startFeelings = (moment?.emotions ?? []).filter((e) => !updates.some((u) => u.emotions.includes(e)));
-
-  useEffect(() => {
-    const d = ref.current;
-    if (open && d && !d.open) d.showModal();
-    if (!open && d?.open) d.close();
-  }, [open]);
 
   const addFiles = async (files: Iterable<File>) => {
     try {
@@ -175,255 +173,194 @@ export function MomentDialog({
     }
   };
 
-  const close = () => !sending && onClose();
   const saveAndClose = (o?: Parameters<typeof save>[0]) => void save(o).then((m) => m && onClose());
   const time = moment ? momentTime(moment) : null;
 
-  const shotPicker = (
-    <div className="moment__shots">
-      {shots.map((s, i) => (
-        <span key={s.filename} className="moment__shot">
-          <img src={s.preview} alt={`New screenshot ${i + 1}`} />
-          <button type="button" className="icon-btn" aria-label={`Remove screenshot ${i + 1}`} onClick={() => setShots((all) => all.filter((x) => x !== s))}>
-            <Icon name="x" size={12} />
-          </button>
-        </span>
-      ))}
-      <label className="moment__add">
-        <Icon name="image" size={16} />
-        <span className="small">
-          Paste (Ctrl/⌘ V)
-          <br />
-          or choose
-        </span>
-        <input type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && void addFiles(e.target.files)} disabled={sending} />
-      </label>
-    </div>
-  );
-
   const typePicker = (
-    <div className="moment__types" role="radiogroup" aria-label="What is it?">
+    <span className="moment-page__group" role="radiogroup" aria-label="What is it?">
       {MOMENT_TYPES.map((t) => (
-        <button key={t} type="button" role="radio" aria-checked={type === t} className={`moment__type moment__type--${t.toLowerCase()} ${type === t ? 'is-active' : ''}`} onClick={() => setType(t)} disabled={sending}>
+        <button key={t} type="button" role="radio" aria-checked={type === t} title={TYPE_HINT[t]} className={`tag-toggle tag-toggle--neutral moment__type--${t.toLowerCase()} ${type === t ? 'is-active' : ''}`} onClick={() => setType(t)} disabled={sending}>
           <span className="moment__dot" aria-hidden="true" />
-          <span className="strong">{t}</span>
-          <span className="small muted">{TYPE_HINT[t]}</span>
+          {t}
         </button>
       ))}
-    </div>
+    </span>
   );
 
   const pairSetup = type !== 'Thought' && (
     <>
-    {planned.length > 0 && (
-      <div className="field">
-        <span className="label">From your forecast</span>
-        <div className="tag-picker">
-          {planned.map((f) => {
-            const on = pair === f.pair && setup === (f.setup ?? '');
-            return (
-              <button key={`${f.pair}|${f.setup}`} type="button" className={`tag-toggle tag-toggle--neutral ${on ? 'is-active' : ''}`} aria-pressed={on} onClick={() => (setPair(f.pair), setSetup(f.setup ?? ''))} disabled={sending}>
-                <span aria-hidden="true">◆</span> {f.pair}
-                {f.setup && ` · ${f.setup}`}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    )}
-    <div className="quick-log__grid">
-      <label className="field">
-        <span className="label">Pair (optional)</span>
-        <input className="quick-log__input" list="moment-pairs" value={pair} onChange={(e) => setPair(e.target.value)} disabled={sending} />
+      <label className="moment-page__input">
+        <span>Pair</span>
+        <input list="moment-pairs" value={pair} placeholder="None" onChange={(e) => setPair(e.target.value)} disabled={sending} />
         <datalist id="moment-pairs">{pairs.map((p) => <option key={p} value={p} />)}</datalist>
       </label>
-      <label className="field">
-        <span className="label">Setup (optional)</span>
-        <input className="quick-log__input" list="moment-setups" value={setup} onChange={(e) => setSetup(e.target.value)} disabled={sending} />
+      <label className="moment-page__input">
+        <span>Setup</span>
+        <input list="moment-setups" value={setup} placeholder="None" onChange={(e) => setSetup(e.target.value)} disabled={sending} />
         <datalist id="moment-setups">{setups.map((s) => <option key={s} value={s} />)}</datalist>
       </label>
-    </div>
+      {planned.map((f) => {
+        const on = pair === f.pair && setup === (f.setup ?? '');
+        return (
+          <button key={`${f.pair}|${f.setup}`} type="button" className={`tag-toggle tag-toggle--neutral ${on ? 'is-active' : ''}`} aria-pressed={on} title="From your forecast" onClick={() => (setPair(f.pair), setSetup(f.setup ?? ''))} disabled={sending}>
+            <span aria-hidden="true">◆</span> {f.pair}
+            {f.setup && ` · ${f.setup}`}
+          </button>
+        );
+      })}
     </>
   );
 
-  const reflect = (
-    <details className="quick-log__more" open={!!(acting || profitable)}>
-      <summary>
-        Reflect <span className="muted">(now or later)</span>
-      </summary>
-      <label className="field">
-        <span className="label">What would acting on it look like?</span>
-        <textarea className="quick-log__input" rows={2} value={acting} onChange={(e) => setActing(e.target.value)} disabled={sending} />
-      </label>
-      <label className="field">
-        <span className="label">How does the profitable version of you respond to this?</span>
-        <textarea className="quick-log__input" rows={2} value={profitable} onChange={(e) => setProfitable(e.target.value)} disabled={sending} />
-      </label>
-    </details>
-  );
+  // Red, Esc and the Save button all save first when something changed.
+  const dirty =
+    type !== initial.type || pair !== initial.pair || setup !== initial.setup || thoughts !== initial.thoughts || acting !== initial.acting || profitable !== initial.profitable ||
+    outcome !== initial.outcome || tradeId !== initial.tradeId || !same(emotions, initial.emotions) || !!note.trim() || shots.length > 0;
+  const closeWindow = () => {
+    if (sending) return;
+    if (dirty) saveAndClose();
+    else onClose();
+  };
+  const heading = moment ? momentLabel(moment) : day ? `New Moment · ${fmtDate(day)}` : 'New Moment';
 
   return (
-    <dialog
-      ref={ref}
-      className="dialog moment-dialog"
-      onClose={onClose}
-      onCancel={(e) => sending && e.preventDefault()}
-      // The dialog has no padding, so a click whose target is the dialog itself landed on the dimmed background.
-      onClick={(e) => e.target === ref.current && close()}
-      onPaste={(e) => void addFiles(e.clipboardData.files)}
-      aria-labelledby="moment-title"
+    <PageWindow
+      open={open}
+      reveal={reveal}
+      title={heading}
+      status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : dirty ? 'Edited' : moment ? 'Saved' : undefined}
+      onClose={closeWindow}
     >
-      <header className="dialog__head">
-        <div>
-          <h2 id="moment-title" className="section-title">
-            {moment && <span className={`moment__dot moment__type--${moment.type.toLowerCase()}`} aria-hidden="true" />} {moment ? momentLabel(moment) : day ? `New Moment · ${fmtDate(day)}` : 'New Moment'}
-          </h2>
-          <p className="section-sub">
-            {moment ? `${moment.type} · ${fmtDate(momentDay(moment))}${time ? ` at ${time}` : ''}` : 'Capture it now in a few seconds. The reflection questions can wait for your daily review.'}
-          </p>
+      <div className="moment-page" onPaste={(e) => void addFiles(e.clipboardData.files)}>
+        <div className="moment-page__tags">
+          {typePicker}
+          {pairSetup}
+          {moment && settleable(moment) && (
+            <span className="moment-page__group" role="radiogroup" aria-label="How did it play out?">
+              {MOMENT_OUTCOMES.map((o) => (
+                <button key={o} type="button" role="radio" aria-checked={outcome === o} className={`tag-toggle tag-toggle--neutral ${outcome === o ? 'is-active' : ''}`} onClick={() => setOutcome(outcome === o ? null : o)} disabled={sending}>
+                  {o}
+                </button>
+              ))}
+            </span>
+          )}
+          <TagChip label={moment ? 'How you feel now' : 'Feeling'} empty={moment ? '+ How you feel now' : '+ Feeling'} options={EMOTIONS} value={emotions} onChange={setEmotions} disabled={sending} />
         </div>
-        <button className="icon-btn" onClick={close} aria-label="Close" disabled={sending}>
-          <Icon name="x" size={14} />
-        </button>
-      </header>
 
-      <div className="dialog__body moment">
-        {!moment ? (
-          <>
-            {typePicker}
-            {pairSetup}
-            <div className="field">
-              <span className="label">Screenshots</span>
-              {shotPicker}
-            </div>
-            <TagPicker label="Key emotion or thought pattern" tone="neutral" options={EMOTIONS} value={emotions} onChange={setEmotions} />
-            <label className="field">
-              <span className="label">Thoughts and feelings</span>
-              <textarea className="quick-log__input" rows={3} value={thoughts} onChange={(e) => setThoughts(e.target.value)} disabled={sending} />
-            </label>
-            {reflect}
-          </>
-        ) : (
-          <>
-            {/* The Moment as it developed, oldest first, then a box to add what's changed. */}
-            <ol className="moment__thread">
-              <li>
-                <span className="moment__when num">{time ?? 'Start'}</span>
-                <span>
-                  {startFeelings.length > 0 && <span className="moment__feel">{startFeelings.join(', ')}</span>}
-                  {moment.thoughts ?? <span className="muted">Logged as {moment.type}.</span>}
-                </span>
-              </li>
-              {updates.map((u, i) => (
-                <li key={i}>
-                  <span className="moment__when num">{u.time}</span>
+        <article className="moment-page__sheet">
+          <p className="moment-page__date">
+            {moment ? `${fmtDate(momentDay(moment))}${time ? ` at ${time}` : ''}` : day ? fmtDate(day) : 'Now'}
+          </p>
+          <h2 className="moment-page__title">{heading}</h2>
+          <PhotoNotes
+            shots={shots}
+            onChange={setShots}
+            onFiles={(f) => void addFiles(f)}
+            disabled={sending}
+            saved={services.live && moment && <TradeImages trade={{ id: moment.id, source: moment.source, optional: {}, currency_pair: moment.pair ?? '', setup: momentLabel(moment) }} live inline />}
+          />
+          {!services.live && shots.length > 0 && <span className="small muted">Demo data: screenshots aren't kept.</span>}
+
+          <h3>Thoughts &amp; feelings</h3>
+          {moment ? (
+            <>
+              {/* The Moment as it developed, oldest first, then a line to add what's changed. */}
+              <ol className="moment__thread">
+                <li>
+                  <span className="moment__when num">{time ?? 'Start'}</span>
                   <span>
-                    {u.emotions.length > 0 && <span className="moment__feel">{u.emotions.join(', ')}</span>}
-                    {u.text}
+                    {startFeelings.length > 0 && <span className="moment__feel">{startFeelings.join(', ')}</span>}
+                    {moment.thoughts ?? <span className="muted">Logged as {moment.type}.</span>}
                   </span>
                 </li>
-              ))}
-            </ol>
-            {services.live && <TradeImages trade={{ id: moment.id, source: moment.source, optional: {}, currency_pair: moment.pair ?? '', setup: momentLabel(moment) }} live />}
+                {updates.map((u, i) => (
+                  <li key={i}>
+                    <span className="moment__when num">{u.time}</span>
+                    <span>
+                      {u.emotions.length > 0 && <span className="moment__feel">{u.emotions.join(', ')}</span>}
+                      {u.text}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              <textarea
+                className="moment-page__text"
+                rows={2}
+                aria-label="What's changed?"
+                placeholder={moment.type === 'Watching' ? "What's changed? e.g. Swept the low, waiting for the close" : "What's changed?"}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                disabled={sending}
+              />
+            </>
+          ) : (
+            <textarea className="moment-page__text" rows={3} aria-label="Thoughts and feelings" placeholder="What's going on?" value={thoughts} onChange={(e) => setThoughts(e.target.value)} disabled={sending} />
+          )}
 
-            <div className="moment__composer">
-              <label className="field">
-                <span className="label">What's changed?</span>
-                <textarea
-                  className="quick-log__input"
-                  rows={2}
-                  placeholder={moment.type === 'Watching' ? 'e.g. Swept the low, waiting for the close' : 'Add a note'}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  disabled={sending}
-                />
-              </label>
-              <TagPicker label="How you feel now" tone="neutral" options={EMOTIONS} value={emotions} onChange={setEmotions} />
-              {shotPicker}
-            </div>
 
-            {(moment.type === 'Took' || tradeId) && (
-              <div className="field moment__trade">
-                <span className="label">The trade it became</span>
-                {linked ? (
-                  <span className="moment__linked">
-                    <a className="link" href={journalLink({ dims: { currency_pair: linked.currency_pair, setup: linked.setup }, from: linked.trade_date, to: linked.trade_date })} onClick={onClose}>
-                      {linked.currency_pair} · {linked.setup} · {fmtDate(linked.trade_date)}
-                    </a>
-                    <span className={`num ${signTone(linked.result_r)}`}>{linked.optional.trade_status === 'open' ? 'Still open' : fmtR(linked.result_r)}</span>
-                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTradeId(null)} disabled={sending}>
-                      Unlink
-                    </button>
-                  </span>
-                ) : tradeId ? (
-                  <span className="small muted">Linked to a trade that isn't in Tradelens yet. Sync to see it.</span>
-                ) : sameDay.length ? (
-                  <span className="select">
-                    <select value="" onChange={(e) => setTradeId(e.target.value || null)} disabled={sending} aria-label="Link to a trade">
-                      <option value="">Link to a trade from {fmtDate(momentDay(moment))}…</option>
-                      {sameDay.map((t) => (
-                        <option key={t.id} value={t.source.recordId}>
-                          {t.currency_pair} · {t.setup} · {fmtR(t.result_r)}
-                        </option>
-                      ))}
-                    </select>
-                    <Icon name="chevronDown" size={12} className="select__chevron" />
-                  </span>
-                ) : (
-                  <span className="small muted">No trades logged on {fmtDate(momentDay(moment))} yet.</span>
-                )}
-              </div>
-            )}
+          <h3>What would acting on it look like?</h3>
+          <textarea className="moment-page__text" rows={2} aria-label="What would acting on it look like?" placeholder="Now or later" value={acting} onChange={(e) => setActing(e.target.value)} disabled={sending} />
+          <h3>How does the profitable version of you respond?</h3>
+          <textarea className="moment-page__text" rows={2} aria-label="How does the profitable version of you respond?" placeholder="Now or later" value={profitable} onChange={(e) => setProfitable(e.target.value)} disabled={sending} />
 
-            {settleable(moment) && (
-              <div className="field">
-                <span className="label">How did it play out? (or settle it in the weekly review)</span>
-                <div className="segmented" role="radiogroup" aria-label="How did it play out?">
-                  {MOMENT_OUTCOMES.map((o) => (
-                    <button key={o} type="button" role="radio" aria-checked={outcome === o} className={outcome === o ? 'is-active' : ''} onClick={() => setOutcome(outcome === o ? null : o)} disabled={sending}>
-                      {o}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+          {moment && (moment.type === 'Took' || tradeId) && (
+            <>
+              <h3>The trade it became</h3>
+              {linked ? (
+                <span className="moment__linked">
+                  <a className="link" href={journalLink({ dims: { currency_pair: linked.currency_pair, setup: linked.setup }, from: linked.trade_date, to: linked.trade_date })} onClick={onClose}>
+                    {linked.currency_pair} · {linked.setup} · {fmtDate(linked.trade_date)}
+                  </a>
+                  <span className={`num ${signTone(linked.result_r)}`}>{linked.optional.trade_status === 'open' ? 'Still open' : fmtR(linked.result_r)}</span>
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTradeId(null)} disabled={sending}>
+                    Unlink
+                  </button>
+                </span>
+              ) : tradeId ? (
+                <span className="small muted">Linked to a trade that isn't in Tradelens yet. Sync to see it.</span>
+              ) : sameDay.length ? (
+                <span className="select">
+                  <select value="" onChange={(e) => setTradeId(e.target.value || null)} disabled={sending} aria-label="Link to a trade">
+                    <option value="">Link to a trade from {fmtDate(momentDay(moment))}…</option>
+                    {sameDay.map((t) => (
+                      <option key={t.id} value={t.source.recordId}>
+                        {t.currency_pair} · {t.setup} · {fmtR(t.result_r)}
+                      </option>
+                    ))}
+                  </select>
+                  <Icon name="chevronDown" size={12} className="select__chevron" />
+                </span>
+              ) : (
+                <span className="small muted">No trades logged on {fmtDate(momentDay(moment))} yet.</span>
+              )}
+            </>
+          )}
 
+          {moment && (
             <details className="quick-log__more">
-              <summary>Edit details</summary>
-              {typePicker}
-              {pairSetup}
-              <label className="field">
-                <span className="label">First thoughts</span>
-                <textarea className="quick-log__input" rows={2} value={thoughts} onChange={(e) => setThoughts(e.target.value)} disabled={sending} />
-              </label>
+              <summary>Edit first thoughts</summary>
+              <textarea className="moment-page__text" rows={2} aria-label="First thoughts" value={thoughts} onChange={(e) => setThoughts(e.target.value)} disabled={sending} />
             </details>
-            {reflect}
-          </>
-        )}
+          )}
 
-        {!services.live && shots.length > 0 && <span className="small muted">Demo data: screenshots aren't kept.</span>}
-        {state.kind === 'error' && (
-          <p className="notice notice--error" role="alert">
-            <Icon name="alert" size={14} /> {state.message}
-          </p>
-        )}
+          {state.kind === 'error' && (
+            <p className="notice notice--error" role="alert">
+              <Icon name="alert" size={14} /> {state.message}
+            </p>
+          )}
+        </article>
 
-        <div className="dialog__actions">
+        <footer className="moment-page__foot">
           {moment?.type === 'Watching' && (
             <>
-              <button className="btn btn--ghost" onClick={() => saveAndClose({ type: 'Avoided', event: 'Let it go' })} disabled={sending}>
+              <button className="btn btn--ghost btn--sm" onClick={() => saveAndClose({ type: 'Avoided', event: 'Let it go' })} disabled={sending}>
                 Let it go
               </button>
-              <button
-                className="btn btn--ghost"
-                onClick={() => void save({ type: 'Took', event: 'Took it' }).then((m) => m && onTookIt(m))}
-                disabled={sending}
-              >
+              <button className="btn btn--ghost btn--sm" onClick={() => void save({ type: 'Took', event: 'Took it' }).then((m) => m && onTookIt(m))} disabled={sending}>
                 Took it
               </button>
             </>
           )}
-          <button className="btn btn--primary" onClick={() => saveAndClose()} disabled={sending}>
+          <button className="btn btn--primary btn--sm" onClick={() => saveAndClose()} disabled={sending}>
             {sending ? (
               <>
                 <Spinner /> Saving…
@@ -434,8 +371,8 @@ export function MomentDialog({
               'Save Moment'
             )}
           </button>
-        </div>
+        </footer>
       </div>
-    </dialog>
+    </PageWindow>
   );
 }

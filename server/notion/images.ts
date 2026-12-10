@@ -2,7 +2,7 @@ import { tradeImages, type TradeImage } from '../../src/domain/trades/images';
 import type { NotionClient } from './client';
 
 type FileRef = { type: 'file'; file: { url: string } } | { type: 'external'; external: { url: string } };
-const urlOf = (f: FileRef) => (f.type === 'file' ? f.file.url : f.external.url);
+export const urlOf = (f: FileRef) => (f.type === 'file' ? f.file.url : f.external.url);
 const text = (rich: { plain_text?: string; href?: string | null }[] = []) => rich.flatMap((r) => [r.href, ...(r.plain_text?.match(/https?:\/\/\S+/g) ?? [])]).filter((u): u is string => !!u);
 
 /**

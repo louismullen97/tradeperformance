@@ -11,8 +11,19 @@ const FRESH_MS = 45 * 60_000;
 /** Drop a page's cached list after adding screenshots to it. */
 export const forgetImages = (id: string) => cache.delete(id);
 
-/** The trade's screenshots as thumbnails; click one to see it full size. */
-export function TradeImages({ trade, live }: { trade: Pick<StandardTrade, 'id' | 'optional' | 'currency_pair' | 'setup'> & { source: Pick<StandardTrade['source'], 'kind' | 'recordId'> }; live: boolean }) {
+/**
+ * The trade's screenshots as thumbnails; click one to see it full size. `inline` shows them full width
+ * with their notes (captions) under them instead, for a page's Photos dropdown.
+ */
+export function TradeImages({
+  trade,
+  live,
+  inline,
+}: {
+  trade: Pick<StandardTrade, 'id' | 'optional' | 'currency_pair' | 'setup'> & { source: Pick<StandardTrade['source'], 'kind' | 'recordId'> };
+  live: boolean;
+  inline?: boolean;
+}) {
   const fromNotion = live && trade.source.kind === 'notion';
   const local = () => tradeImages((Array.isArray(trade.optional.screenshots) ? (trade.optional.screenshots as string[]) : []).map((url) => ({ url })));
   const [state, setState] = useState<{ kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; images: TradeImage[] }>(() => {
@@ -49,6 +60,15 @@ export function TradeImages({ trade, live }: { trade: Pick<StandardTrade, 'id' |
     );
   if (state.kind === 'error') return <p className="trade-images muted small">{state.message}</p>;
   if (state.images.length === 0) return null;
+  if (inline)
+    return state.images.map((img, i) => (
+      <figure key={img.url} className="photos__item">
+        <a href={img.link ?? img.url} target="_blank" rel="noreferrer" aria-label={`Open photo ${i + 1}`}>
+          <img src={img.url} alt={img.name ?? `Photo ${i + 1}`} loading="lazy" />
+        </a>
+        {img.name && <figcaption className="photos__caption">{img.name}</figcaption>}
+      </figure>
+    ));
   return (
     <div className="trade-images">
       <div className="eyebrow">Screenshots</div>

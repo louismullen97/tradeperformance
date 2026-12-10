@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forecastWeek, pairOutcome, parseForecastLines, parsePairHeader } from '../forecast/forecast';
+import { forecastWeek, pairOutcome, parseForecastDay, parseForecastLines, parsePairHeader } from '../forecast/forecast';
 import type { Moment } from '../moments/moments';
 import type { StandardTrade } from '../trades/types';
 
@@ -21,6 +21,23 @@ describe('forecast pages', () => {
       { pair: 'EURJPY', bias: 'Short', setups: ['2 Touch', 'V-Shape'], plan: 'IF price drops out → take the RRE.', charts: 2 },
       { pair: 'GBPCAD', bias: 'Neutral', setups: [], plan: 'Wait for the H1 break.', charts: 0 },
     ]);
+  });
+
+  it('reads the day notes back, from every day heading', () => {
+    const lines = ['The day', 'CPI at 13:30.', '[image]', 'Pair #1) EURJPY – Short', 'Wait.', 'The day', 'Two trades max.'];
+    expect(parseForecastDay(lines)).toEqual({ notes: 'CPI at 13:30.\nTwo trades max.', charts: 1 });
+    expect(parseForecastDay(['Pair #1) EURJPY – Short', 'Wait.'])).toBeUndefined();
+  });
+
+  it('keeps chart links and notes with their section', () => {
+    const lines = ['The day', '[image] https://n/a.png\tCPI spike', 'Pair #1) EURJPY – Short', '[image] https://n/b.png\t', 'Wait.'];
+    expect(parseForecastDay(lines)?.images).toEqual([{ url: 'https://n/a.png', name: 'CPI spike' }]);
+    expect(parseForecastLines(lines)[0]).toMatchObject({ charts: 1, images: [{ url: 'https://n/b.png' }], plan: 'Wait.' });
+  });
+
+  it("keeps the day's notes out of the pairs, even when added after one", () => {
+    const pairs = parseForecastLines(['Pair #1) EURJPY – Short', 'Wait for the H1 break.', 'The day', 'CPI at 13:30.', '[image]', 'Pair #2) GBPCAD – Long', 'Above 1.74.']);
+    expect(pairs.map((p) => [p.pair, p.plan, p.charts])).toEqual([['EURJPY', 'Wait for the H1 break.', 0], ['GBPCAD', 'Above 1.74.', 0]]);
   });
 });
 

@@ -1,7 +1,8 @@
-import { parseForecastLines, SETUPS_PREFIX, type Forecast, type ForecastPair } from '../../src/domain/forecast/forecast';
+import { DAY_HEADING, parseForecastDay, parseForecastLines, SETUPS_PREFIX, type Forecast, type ForecastPair } from '../../src/domain/forecast/forecast';
 import type { UpdateTradeRequest } from '../../src/domain/trades/writeback';
 import type { NotionPropertySchema } from '../../src/sources/notion/types';
 import type { NotionClient } from './client';
+import { urlOf } from './images';
 import { imageBlock } from './trade';
 
 type Image = NonNullable<UpdateTradeRequest['images']>[number];
@@ -9,6 +10,8 @@ export interface SaveForecastRequest {
   dataSourceId: string;
   date: string;
   pairs: (Omit<ForecastPair, 'charts'> & { images: Image[] })[];
+  /** Notes and charts for the whole day, written above the pairs. */
+  day?: { notes: string; images: Image[] };
 }
 type Page = { id: string; url: string; properties: Record<string, { type: string; date?: { start: string } | null }> };
 type Block = { id: string; type: string; has_children?: boolean } & Record<string, unknown>;
@@ -37,13 +40,16 @@ async function queryForecasts(client: NotionClient, dataSourceId: string, from: 
 
 const plain = (b: Block) => ((b[b.type] as { rich_text?: { plain_text: string }[] })?.rich_text ?? []).map((r) => r.plain_text).join('');
 
-/** A page's top-level blocks as lines (images as "[image]"), up to 300 blocks. */
+/** A page's top-level blocks as lines (images as "[image] <url>\t<caption>"), up to 300 blocks. */
 async function pageLines(client: NotionClient, pageId: string): Promise<string[]> {
   const lines: string[] = [];
   let cursor: string | undefined;
   for (let i = 0; i < 3; i++) {
     const res = await client.request<{ results: Block[]; has_more: boolean; next_cursor: string | null }>('GET', `/blocks/${pageId}/children`, undefined, { page_size: ['100'], ...(cursor ? { start_cursor: [cursor] } : {}) });
-    for (const b of res.results) lines.push(b.type === 'image' ? '[image]' : plain(b));
+    for (const b of res.results) {
+      const img = b.image as (Parameters<typeof urlOf>[0] & { caption?: { plain_text: string }[] }) | undefined;
+      lines.push(img ? `[image] ${urlOf(img)}\t${(img.caption ?? []).map((c) => c.plain_text).join('')}` : plain(b));
+    }
     if (!res.has_more || !res.next_cursor) break;
     cursor = res.next_cursor;
   }
@@ -55,7 +61,10 @@ export async function listForecasts(client: NotionClient, dataSourceId: string, 
   const { pages } = await queryForecasts(client, dataSourceId, from, to);
   if (!pairs) return pages;
   const out: Forecast[] = [];
-  for (const p of pages) out.push({ ...p, pairs: parseForecastLines(await pageLines(client, p.id)) });
+  for (const p of pages) {
+    const lines = await pageLines(client, p.id);
+    out.push({ ...p, pairs: parseForecastLines(lines), day: parseForecastDay(lines) });
+  }
   return out;
 }
 
@@ -78,6 +87,12 @@ export async function saveForecast(client: NotionClient, req: SaveForecastReques
   const existing = pages[0];
   const already = existing ? parseForecastLines(await pageLines(client, existing.id)).length : 0;
   const children: Record<string, unknown>[] = [];
+  if (req.day && (req.day.notes.trim() || req.day.images.length)) {
+    children.push({ type: 'heading_2', heading_2: { rich_text: text(DAY_HEADING) } });
+    for (const line of req.day.notes.split('\n').filter((l) => l.trim())) children.push({ type: 'paragraph', paragraph: { rich_text: text(line) } });
+    for (const img of req.day.images) children.push(await imageBlock(client, img));
+    children.push({ type: 'divider', divider: {} });
+  }
   for (const [i, p] of req.pairs.entries()) children.push(...(await pairBlocks(client, already + i + 1, p)));
   let page = existing;
   if (!page) {

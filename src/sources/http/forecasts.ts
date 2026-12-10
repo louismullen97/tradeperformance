@@ -3,12 +3,12 @@ import { centreTarget } from '../../domain/centre/settings';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { UpdateTradeRequest } from '../../domain/trades/writeback';
 
-export type NewPair = Omit<ForecastPair, 'charts'> & { images: NonNullable<UpdateTradeRequest['images']> };
+export type NewPair = Omit<ForecastPair, 'charts' | 'images'> & { images: NonNullable<UpdateTradeRequest['images']> };
 export interface ForecastStore {
   /** Forecasts dated from..to (YYYY-MM-DD); `pairs` also reads each page's pairs. */
   list(from: string, to: string, pairs?: boolean): Promise<Forecast[]>;
-  /** Adds pairs to the day's forecast (never rewrites what's there). */
-  save(date: string, pairs: NewPair[]): Promise<{ url?: string }>;
+  /** Adds pairs, and notes for the whole day, to the day's forecast (never rewrites what's there). */
+  save(date: string, pairs: NewPair[], day?: { notes: string; images: NewPair['images'] }): Promise<{ url?: string }>;
 }
 
 async function call<T>(url: string, body?: unknown): Promise<T> {
@@ -27,7 +27,7 @@ export function notionForecasts(base: string, connector: DataSourceConnector): F
       const id = await find();
       return id ? call<Forecast[]>(`${base}/forecasts?dataSourceId=${id}&from=${from}&to=${to}${pairs ? '&pairs=1' : ''}`) : [];
     },
-    async save(date, pairs) {
+    async save(date, pairs, day) {
       let id = await find();
       if (!id) {
         const near = centreTarget('trades') ?? (await connector.listDatasets())[0]?.id;
@@ -35,12 +35,12 @@ export function notionForecasts(base: string, connector: DataSourceConnector): F
         id = (await call<{ dataSourceId: string }>(`${base}/forecast-database`, { nearDataSourceId: near })).dataSourceId;
         found = Promise.resolve(id);
       }
-      return call<{ url: string }>(`${base}/forecasts`, { dataSourceId: id, date, pairs });
+      return call<{ url: string }>(`${base}/forecasts`, { dataSourceId: id, date, pairs, ...(day && { day }) });
     },
   };
 }
 
-/** Demo mode: forecasts kept in this browser (screenshots counted, not kept). */
+/** Demo mode: forecasts kept in this browser, charts included while there's room. */
 export function localForecasts(key = 'tradelens.forecasts.v1'): ForecastStore {
   const read = (): Forecast[] => {
     try {
@@ -53,14 +53,25 @@ export function localForecasts(key = 'tradelens.forecasts.v1'): ForecastStore {
     async list(from, to) {
       return read().filter((f) => f.date >= from && f.date <= to);
     },
-    async save(date, pairs) {
+    async save(date, pairs, note) {
       const all = read();
       const day = all.find((f) => f.date === date) ?? (all.push({ id: `local-${date}`, date, pairs: [] }), all.at(-1)!);
-      day.pairs!.push(...pairs.map(({ images, ...p }) => ({ ...p, charts: images.length })));
+      const pics = (images: NewPair['images']) => images.map((i) => ({ url: `data:${i.contentType};base64,${i.base64}`, ...(i.caption && { name: i.caption }) }));
+      day.pairs!.push(...pairs.map(({ images, ...p }) => ({ ...p, charts: images.length, images: pics(images) })));
+      if (note) day.day = { notes: [day.day?.notes, note.notes].filter(Boolean).join('\n'), charts: (day.day?.charts ?? 0) + note.images.length, images: [...(day.day?.images ?? []), ...pics(note.images)] };
       try {
         localStorage.setItem(key, JSON.stringify(all));
       } catch {
-        throw new Error("Couldn't save the forecast in this browser.");
+        // Browser storage is full (a few MB): keep every forecast, its charts as counts only.
+        for (const f of all) {
+          f.pairs?.forEach((p) => delete p.images);
+          if (f.day) delete f.day.images;
+        }
+        try {
+          localStorage.setItem(key, JSON.stringify(all));
+        } catch {
+          throw new Error("Couldn't save the forecast in this browser.");
+        }
       }
       return {};
     },
