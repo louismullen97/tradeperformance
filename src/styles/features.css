@@ -4340,7 +4340,8 @@ button.highlight:hover {
 .moment-page__input span {
   color: var(--text-2);
 }
-.moment-page__input input {
+.moment-page__input input,
+.moment-page__input select {
   width: 9ch;
   border: 0;
   background: transparent;
@@ -4418,4 +4419,7 @@ button.highlight:hover {
 }
 .moment-page__input input::-webkit-calendar-picker-indicator {
   display: none !important;
+}
+.moment-page__input select {
+  width: auto;
 }
