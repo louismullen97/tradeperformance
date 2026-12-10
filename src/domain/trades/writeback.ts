@@ -21,6 +21,8 @@ export interface UpdateTradeRequest {
   expectedLastEdited?: string;
   /** Screenshots (base64, no data: prefix) added to the page body as images, with an optional note as the caption. */
   images?: { filename: string; contentType: string; base64: string; caption?: string }[];
+  /** Free notes written into the page body, above the images (for journals without a Notes column). */
+  notes?: string;
 }
 
 export type SyncState = 'pending' | 'failed' | 'conflict';
@@ -143,12 +145,12 @@ export class TradeSync {
     dataset: { id: string; name: string },
     fields: Record<string, TradeFieldValue>,
     toNotion: (key: string, v: TradeFieldValue) => TradeFieldValue = (_k, v) => v,
-    images?: UpdateTradeRequest['images'],
+    body: Pick<UpdateTradeRequest, 'images' | 'notes'> = {},
   ): Promise<StandardTrade> {
     if (!this.send) throw new Error('Connect your Notion workspace to log trades.');
     const cols = await this.columnsOf(dataset.id);
     const values = Object.fromEntries(Object.entries(fields).filter(([k, v]) => cols[k] && v !== null && v !== '').map(([k, v]) => [cols[k], toNotion(k, v)]));
-    const page = await this.send({ dataSourceId: dataset.id, values, ...(images?.length && { images }) });
+    const page = await this.send({ dataSourceId: dataset.id, values, ...(body.images?.length && { images: body.images }), ...(body.notes?.trim() && { notes: body.notes }) });
     const { trade_date, currency_pair, setup, risk_percentage, profit_loss_percentage, ...rest } = fields;
     // Keep the local copy in Tradelens' own terms ("Missed" → missed, "Open" → open) until the next sync reads it back.
     const optional = Object.fromEntries(

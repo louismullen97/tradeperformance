@@ -251,6 +251,14 @@ export function MomentDialog({
             {moment ? `${fmtDate(momentDay(moment))}${time ? ` at ${time}` : ''}` : day ? fmtDate(day) : 'Now'}
           </p>
           <h2 className="moment-page__title">{heading}</h2>
+          <PhotoNotes
+            shots={shots}
+            onChange={setShots}
+            onFiles={(f) => void addFiles(f)}
+            disabled={sending}
+            saved={services.live && moment && <TradeImages trade={{ id: moment.id, source: moment.source, optional: {}, currency_pair: moment.pair ?? '', setup: momentLabel(moment) }} live inline />}
+          />
+          {!services.live && shots.length > 0 && <span className="small muted">Demo data: screenshots aren't kept.</span>}
 
           <h3>Thoughts &amp; feelings</h3>
           {moment ? (
@@ -288,14 +296,6 @@ export function MomentDialog({
             <textarea className="moment-page__text" rows={3} aria-label="Thoughts and feelings" placeholder="What's going on?" value={thoughts} onChange={(e) => setThoughts(e.target.value)} disabled={sending} />
           )}
 
-          <PhotoNotes
-            shots={shots}
-            onChange={setShots}
-            onFiles={(f) => void addFiles(f)}
-            disabled={sending}
-            saved={services.live && moment && <TradeImages trade={{ id: moment.id, source: moment.source, optional: {}, currency_pair: moment.pair ?? '', setup: momentLabel(moment) }} live inline />}
-          />
-          {!services.live && shots.length > 0 && <span className="small muted">Demo data: screenshots aren't kept.</span>}
 
           <h3>What would acting on it look like?</h3>
           <textarea className="moment-page__text" rows={2} aria-label="What would acting on it look like?" placeholder="Now or later" value={acting} onChange={(e) => setActing(e.target.value)} disabled={sending} />

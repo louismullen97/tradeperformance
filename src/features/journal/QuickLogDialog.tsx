@@ -63,6 +63,7 @@ export function QuickLogDialog({
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const [kind, setKind] = useState<'taken' | 'missed'>('taken');
   const [shots, setShots] = useState<Shot[]>([]);
+  const [notes, setNotes] = useState('');
   const missedTrade = kind === 'missed';
   // × or Escape keeps a half-filled trade for next time; Cancel and logging it start fresh.
   const keep = useRef(false);
@@ -73,6 +74,7 @@ export function QuickLogDialog({
         setValues({ ...remembered(), trade_date: today(), ...prefill });
         setKind('taken');
         setShots([]);
+        setNotes('');
       }
       keep.current = false;
       setState({ kind: 'idle' });
@@ -133,9 +135,11 @@ export function QuickLogDialog({
     if (status) extra.trade_status = status;
     if (props.review_status && closed) extra.review_status = 'Pending review';
     try {
-      const trade = await sync.log(ds, { ...values, ...extra }, (k, v) =>
+      // Notes go in the journal's Notes column when it has one (Tradelens shows them there), else in the page itself.
+      const inColumn = !!props.trade_notes && notes.trim().length <= 2000;
+      const trade = await sync.log(ds, { ...values, ...extra, ...(inColumn && notes.trim() && { trade_notes: notes.trim() }) }, (k, v) =>
         DEF.get(k)?.unit === 'percent' && props[k]?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v,
-        shots.map(({ preview: _p, ...img }) => img),
+        { images: shots.map(({ preview: _p, ...img }) => img), notes: inColumn ? undefined : notes },
       );
       remember(values);
       onLogged(trade);
@@ -248,7 +252,6 @@ export function QuickLogDialog({
           ) : (
             <>
               <div className="quick-log__grid">{shownBasic.map(input)}</div>
-              <PhotoNotes shots={shots} onChange={setShots} onFiles={(f) => void addFiles(f)} disabled={sending} />
               {shownMore.length > 0 && (
                 <details className="quick-log__more">
                   <summary>
@@ -257,6 +260,9 @@ export function QuickLogDialog({
                   <div className="quick-log__grid">{shownMore.map(input)}</div>
                 </details>
               )}
+              <h3>Notes</h3>
+              <textarea className="moment-page__text" rows={3} aria-label="Notes" placeholder="Write freely. Paste charts with Ctrl/⌘ V." maxLength={20000} value={notes} onChange={(e) => setNotes(e.target.value)} disabled={sending} />
+              <PhotoNotes shots={shots} onChange={setShots} onFiles={(f) => void addFiles(f)} disabled={sending} />
             </>
           )}
           {state.kind === 'error' && (

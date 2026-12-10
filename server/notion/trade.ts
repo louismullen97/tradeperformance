@@ -48,7 +48,7 @@ export async function updateTradePage(client: NotionClient, req: UpdateTradeRequ
   }
   if (!req.pageId) {
     const page = await client.request<{ id: string; url: string; last_edited_time: string }>('POST', '/pages', { parent: { type: 'data_source_id', data_source_id: ds.id }, properties });
-    await appendImages(client, page.id, req.images ?? []);
+    await appendBody(client, page.id, req);
     return { id: page.id, url: page.url, lastEditedTime: page.last_edited_time };
   }
   if (req.expectedLastEdited) {
@@ -58,14 +58,14 @@ export async function updateTradePage(client: NotionClient, req: UpdateTradeRequ
       throw new NotionApiError(409, 'conflict', 'This trade was changed in Notion after your last sync.');
   }
   const page = await client.request<{ id: string; url: string; last_edited_time: string }>('PATCH', `/pages/${req.pageId}`, { properties });
-  await appendImages(client, page.id, req.images ?? []);
+  await appendBody(client, page.id, req);
   return { id: page.id, url: page.url, lastEditedTime: page.last_edited_time };
 }
 
-/** Uploads screenshots to Notion and adds them to the end of the page body. */
-async function appendImages(client: NotionClient, pageId: string, images: NonNullable<UpdateTradeRequest['images']>) {
-  const children = [];
-  for (const img of images) children.push(await imageBlock(client, img));
+/** Adds free notes (as paragraphs of up to 2000 characters, Notion's limit) and uploaded screenshots to the end of the page body. */
+async function appendBody(client: NotionClient, pageId: string, req: Pick<UpdateTradeRequest, 'notes' | 'images'>) {
+  const children: unknown[] = (req.notes?.trim().match(/[\s\S]{1,2000}/g) ?? []).map((content) => ({ type: 'paragraph', paragraph: { rich_text: [{ type: 'text', text: { content } }] } }));
+  for (const img of req.images ?? []) children.push(await imageBlock(client, img));
   if (children.length) await client.request('PATCH', `/blocks/${pageId}/children`, { children });
 }
 
