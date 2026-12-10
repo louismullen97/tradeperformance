@@ -163,6 +163,8 @@ export function PageWindow({
 
   return (
     <>
+      {/* Phones only (CSS): dims the page behind; a tap hides the window to its tab, so nothing is lost. */}
+      {!hidden && <div className="page-window__scrim" style={{ zIndex: z * 2 - 1 }} onClick={() => setHidden(true)} aria-hidden="true" />}
       <section
         ref={ref}
         onPointerDownCapture={front}
@@ -170,7 +172,7 @@ export function PageWindow({
         hidden={hidden}
         role="dialog"
         aria-label={typeof title === 'string' ? title : 'Page'}
-        style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: z }}
+        style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: z * 2 }}
       >
         <header className="page-window__bar" onPointerDown={(e) => drag(e, '')} onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && maximise()}>
           <span className="page-window__lights">
