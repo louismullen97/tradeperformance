@@ -4061,75 +4061,26 @@ button.highlight:hover {
   }
 }
 
-/* Today card quick-add buttons (the header's + Moment is one of them). */
+/* Today card quick-add buttons: phones only (desktop has them in the top bar). */
 .today-quick {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border-top: var(--border-width) solid var(--divider);
-}
-.today-quick .btn {
-  justify-content: center;
-}
-.today-quick .btn:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-.timeline:has(.today-quick) .panel__head .btn {
   display: none;
 }
 @media (max-width: 640px) {
+  .today-quick {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    border-top: var(--border-width) solid var(--divider);
+  }
   .today-quick .btn {
+    justify-content: center;
     min-height: 44px;
   }
-}
-
-/* Dashboard rows: calendar beside Today, equity beside Accounts */
-.dash-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-  gap: var(--space-5);
-  align-items: start;
-}
-.dash-row > :only-child {
-  grid-column: 1 / -1;
-}
-.dash-row > .timeline {
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-}
-.dash-row .today-quick {
-  margin-top: auto;
-}
-/* Narrower calendar column: headline figure, then the other six in two rows of three. */
-.dash-row .calendar__summary {
-  display: grid;
-  grid-template-columns: auto repeat(3, auto);
-  justify-content: start;
-  align-items: start;
-  gap: var(--space-3) var(--space-6);
-}
-.dash-row .calendar__summary-main {
-  grid-row: span 2;
-  align-self: center;
-  margin-right: 0;
-  padding-right: var(--space-6);
-}
-.dash-row .goal-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (max-width: 1100px) {
-  .dash-row {
-    grid-template-columns: minmax(0, 1fr);
+  .today-quick .btn:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
-}
-@media (max-width: 640px) {
-  /* Phone: Today and its quick-add buttons come before the calendar. */
-  .dash-row > .timeline {
-    order: -1;
-  }
-  .dash-row .calendar__summary {
-    display: flex;
+  .timeline .panel__head .btn {
+    display: none;
   }
 }
