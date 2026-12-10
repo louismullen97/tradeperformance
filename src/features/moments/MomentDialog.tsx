@@ -64,6 +64,7 @@ export async function toShot(file: File, prefix = 'moment'): Promise<Shot> {
  */
 export function MomentDialog({
   open,
+  reveal,
   moment,
   onClose,
   onSaved,
@@ -76,6 +77,7 @@ export function MomentDialog({
   day,
 }: {
   open: boolean;
+  reveal?: number;
   /** Null for a new Moment. */
   moment: Moment | null;
   onClose: () => void;
@@ -244,6 +246,7 @@ export function MomentDialog({
   return (
     <PageWindow
       open={open}
+      reveal={reveal}
       title={heading}
       status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : dirty ? 'Edited' : moment ? 'Saved' : undefined}
       onClose={closeWindow}

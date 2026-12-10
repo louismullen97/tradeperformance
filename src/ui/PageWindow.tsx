@@ -59,6 +59,7 @@ export function PageWindow({
   status,
   onClose,
   tools,
+  reveal,
   children,
 }: {
   open: boolean;
@@ -68,6 +69,8 @@ export function PageWindow({
   onClose: () => void;
   /** Buttons on the right of the title bar. */
   tools?: ReactNode;
+  /** Changes each time the window's button is pressed again, to bring it back from hidden. */
+  reveal?: number;
   children: ReactNode;
 }) {
   const [rect, setRect] = useState<Rect>(() => fitRect(loadRect() ?? defaultRect(), innerWidth, innerHeight));
@@ -90,6 +93,12 @@ export function PageWindow({
     setHidden(false);
     setZ(++top);
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !reveal) return;
+    setHidden(false);
+    setZ(++top);
+  }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open || hidden) return;

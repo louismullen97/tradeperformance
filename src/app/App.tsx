@@ -169,7 +169,7 @@ export function App({
   };
 
   // One Moment pop-out for the whole app; a new one keeps its draft until it's saved.
-  const [moment, setMoment] = useState<{ open: boolean; current: Moment | null; day?: string }>({ open: false, current: null });
+  const [moment, setMoment] = useState<{ open: boolean; current: Moment | null; day?: string; shown?: number }>({ open: false, current: null });
   const [newMoments, setNewMoments] = useState(0);
   const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[]; planned: { pair: string; setup: string | null }[] }>({ pairs: [], setups: [], trades: [], planned: [] });
   const momentServices = { repo: moments, sync: tradeSync, live: !demo };
@@ -204,11 +204,11 @@ export function App({
   /** `day`: log a new Moment on a past day (from the daily review). */
   const openMoment = (current: Moment | null, day?: string) => {
     loadSuggestions(day);
-    setMoment({ open: true, current, day });
+    setMoment((m) => ({ open: true, current, day, shown: (m.shown ?? 0) + 1 }));
   };
-  const [forecastDay, setForecastDay] = useState<{ open: boolean; date: string }>({ open: false, date: '' });
+  const [forecastDay, setForecastDay] = useState<{ open: boolean; date: string; shown?: number }>({ open: false, date: '' });
   const [forecastVersion, setForecastVersion] = useState(0);
-  const forecasts: ForecastAccess = useMemo(() => ({ store: forecastStore, version: forecastVersion, open: (date) => (loadSuggestions(date), setForecastDay({ open: true, date })) }), [forecastStore, forecastVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const forecasts: ForecastAccess = useMemo(() => ({ store: forecastStore, version: forecastVersion, open: (date) => (loadSuggestions(date), setForecastDay((f) => ({ open: true, date, shown: (f.shown ?? 0) + 1 }))) }), [forecastStore, forecastVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // M opens a new Moment, unless you're typing or another window is open.
   useEffect(() => {
@@ -263,6 +263,7 @@ export function App({
         <ForecastDialog
           key={forecastDay.date}
           open={forecastDay.open}
+          reveal={forecastDay.shown}
           date={forecastDay.date}
           store={forecastStore}
           pairs={suggest.pairs}
@@ -274,6 +275,7 @@ export function App({
       <MomentDialog
         key={moment.current?.id ?? `new-${newMoments}-${moment.day ?? ''}`}
         open={moment.open}
+        reveal={moment.shown}
         moment={moment.current}
         day={moment.day}
         onClose={() => setMoment((m) => ({ ...m, open: false }))}

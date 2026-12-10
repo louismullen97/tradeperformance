@@ -31,8 +31,9 @@ const filled = (c: Card) => !!(c.pair.trim() || c.plan.trim() || c.shots.length 
  * screenshots. Opens as a page window; saving adds the pairs to the day's Forecast page in Notion
  * (pairs already there stay as they are), and closing saves first.
  */
-export function ForecastDialog({ open, date, store, pairs, setups, onClose, onSaved }: {
+export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClose, onSaved }: {
   open: boolean;
+  reveal?: number;
   date: string;
   store: ForecastStore;
   /** Pairs and setups from the journal, offered as suggestions. */
@@ -91,7 +92,7 @@ export function ForecastDialog({ open, date, store, pairs, setups, onClose, onSa
   };
 
   return (
-    <PageWindow open={open} title={`Forecast · ${fmtDate(date)}`} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : dirty ? 'Edited' : undefined} onClose={closeWindow}>
+    <PageWindow open={open} reveal={reveal} title={`Forecast · ${fmtDate(date)}`} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : dirty ? 'Edited' : undefined} onClose={closeWindow}>
       {/* A pasted chart goes to the pair you're working on. */}
       <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(active, e.clipboardData.files)}>
         <article className="moment-page__sheet forecast">
