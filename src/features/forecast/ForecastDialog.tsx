@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BIASES, type Bias, type Forecast } from '../../domain/forecast/forecast';
+import { BIASES, DAY_HEADING, type Bias, type Forecast } from '../../domain/forecast/forecast';
 import { plainError } from '../../domain/plainError';
 import type { ForecastStore } from '../../sources/http/forecasts';
 import { fmtDate, Icon, Spinner } from '../../ui/primitives';
@@ -110,10 +110,17 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
           <p className="muted small">Start with the day as a whole, then one section per pair you're watching. Tag the setups you're waiting for, so your reviews can show what you took, missed and avoided.</p>
 
           {existing === undefined && open && <p className="muted small"><Spinner /> Checking for a forecast already saved…</p>}
-          {existing?.pairs && existing.pairs.length > 0 && (
+          {existing && (existing.pairs?.length || existing.day) ? (
             <div className="forecast__existing">
               <span className="label">Already forecast</span>
-              {existing.pairs.map((p, i) => (
+              {existing.day && (
+                <details className="forecast__saved" open>
+                  <summary><span className="strong">{DAY_HEADING}</span></summary>
+                  {existing.day.notes ? <p className="forecast__plan">{existing.day.notes}</p> : <p className="muted small">No notes written.</p>}
+                  {!!existing.day.charts && <p className="muted small">{existing.day.charts} chart{existing.day.charts === 1 ? '' : 's'}</p>}
+                </details>
+              )}
+              {existing.pairs?.map((p, i) => (
                 <details key={i} className="forecast__saved">
                   <summary>
                     <span className="strong">{p.pair}</span>
@@ -130,7 +137,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
                 </a>
               )}
             </div>
-          )}
+          ) : null}
 
           <section className="forecast-page__pair" onFocus={() => setActive(-1)}>
             <h3>The day</h3>

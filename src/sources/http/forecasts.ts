@@ -53,10 +53,11 @@ export function localForecasts(key = 'tradelens.forecasts.v1'): ForecastStore {
     async list(from, to) {
       return read().filter((f) => f.date >= from && f.date <= to);
     },
-    async save(date, pairs) {
+    async save(date, pairs, note) {
       const all = read();
       const day = all.find((f) => f.date === date) ?? (all.push({ id: `local-${date}`, date, pairs: [] }), all.at(-1)!);
       day.pairs!.push(...pairs.map(({ images, ...p }) => ({ ...p, charts: images.length })));
+      if (note) day.day = { notes: [day.day?.notes, note.notes].filter(Boolean).join('\n'), charts: (day.day?.charts ?? 0) + note.images.length };
       try {
         localStorage.setItem(key, JSON.stringify(all));
       } catch {

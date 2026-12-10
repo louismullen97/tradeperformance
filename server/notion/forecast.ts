@@ -1,4 +1,4 @@
-import { DAY_HEADING, parseForecastLines, SETUPS_PREFIX, type Forecast, type ForecastPair } from '../../src/domain/forecast/forecast';
+import { DAY_HEADING, parseForecastDay, parseForecastLines, SETUPS_PREFIX, type Forecast, type ForecastPair } from '../../src/domain/forecast/forecast';
 import type { UpdateTradeRequest } from '../../src/domain/trades/writeback';
 import type { NotionPropertySchema } from '../../src/sources/notion/types';
 import type { NotionClient } from './client';
@@ -57,7 +57,10 @@ export async function listForecasts(client: NotionClient, dataSourceId: string, 
   const { pages } = await queryForecasts(client, dataSourceId, from, to);
   if (!pairs) return pages;
   const out: Forecast[] = [];
-  for (const p of pages) out.push({ ...p, pairs: parseForecastLines(await pageLines(client, p.id)) });
+  for (const p of pages) {
+    const lines = await pageLines(client, p.id);
+    out.push({ ...p, pairs: parseForecastLines(lines), day: parseForecastDay(lines) });
+  }
   return out;
 }
 

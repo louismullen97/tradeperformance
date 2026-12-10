@@ -24,6 +24,8 @@ export interface Forecast {
   date: string;
   /** Absent when only the dates were loaded (the calendar). */
   pairs?: ForecastPair[];
+  /** Notes for the whole day, read with the pairs. */
+  day?: { notes: string; charts: number };
 }
 
 /** "EUR JPY", "eur/jpy", "EURJPY" → "EURJPY". */
@@ -72,6 +74,22 @@ export function parseForecastLines(lines: string[]): ForecastPair[] {
     else if (!/^(grade:?|higher risk|lower risk|my forecasts \(screenshots\)|table of contents)$/i.test(line)) cur.plan = cur.plan ? `${cur.plan}\n${line}` : line;
   }
   return out;
+}
+
+/** The notes under every "The day" heading, up to the next pair; undefined when there are none. */
+export function parseForecastDay(lines: string[]): { notes: string; charts: number } | undefined {
+  const notes: string[] = [];
+  let charts = 0;
+  let inDay = false;
+  let found = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (parsePairHeader(line)) inDay = false;
+    else if (line.toLowerCase() === DAY_HEADING.toLowerCase()) inDay = found = true;
+    else if (inDay && line === '[image]') charts++;
+    else if (inDay && line) notes.push(line);
+  }
+  return found ? { notes: notes.join('\n'), charts } : undefined;
 }
 
 export type PairOutcome = { kind: 'taken'; r: number } | { kind: 'missed'; r: number } | { kind: 'avoided' } | { kind: 'none' };
