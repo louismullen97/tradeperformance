@@ -343,7 +343,7 @@ export function DailyReviewPage({
             <div className="daily-form__actions">
               {forecasts && nextDay >= todayIso() && (
                 <button className="btn btn--sm" onClick={() => forecasts.open(nextDay)}>
-                  <span className="forecast__mark" aria-hidden="true">◆</span> Forecast {nextDay === stepCalendarDay(date) ? 'tomorrow' : shortFmt.format(new Date(`${nextDay}T00:00:00Z`))}
+                  Forecast {nextDay === stepCalendarDay(date) ? 'tomorrow' : shortFmt.format(new Date(`${nextDay}T00:00:00Z`))}
                 </button>
               )}
               {sync.kind === 'saved' && (
