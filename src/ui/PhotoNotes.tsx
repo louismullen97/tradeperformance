@@ -23,15 +23,12 @@ export function PhotoNotes({
   max?: number;
 }) {
   const count = useRef(shots.length);
-  const lastNote = useRef<HTMLTextAreaElement>(null);
+  const lastPhoto = useRef<HTMLElement>(null);
 
-  // A new photo glides into view and its note takes the cursor, so you just keep typing.
+  // A new photo glides into view, unless you're typing: then the cursor and the view stay where you are.
   useEffect(() => {
-    if (shots.length > count.current)
-      requestAnimationFrame(() => {
-        lastNote.current?.closest('figure')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        lastNote.current?.focus({ preventScroll: true });
-      });
+    if (shots.length > count.current && !document.activeElement?.matches('textarea, input'))
+      requestAnimationFrame(() => lastPhoto.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
     count.current = shots.length;
   }, [shots.length]);
 
@@ -39,13 +36,12 @@ export function PhotoNotes({
     <div className="photos">
       {saved}
       {shots.map((s, i) => (
-        <figure key={s.filename} className="photos__item">
+        <figure key={s.filename} className="photos__item" ref={i === shots.length - 1 ? lastPhoto : undefined}>
           <img src={s.preview} alt={s.caption || `New photo ${i + 1}`} />
           <button type="button" className="icon-btn photos__remove" aria-label={`Remove photo ${i + 1}`} onClick={() => onChange(shots.filter((x) => x !== s))} disabled={disabled}>
             <Icon name="x" size={12} />
           </button>
           <textarea
-            ref={i === shots.length - 1 ? lastNote : undefined}
             className="moment-page__text photos__note"
             rows={1}
             aria-label={`Notes on photo ${i + 1}`}
