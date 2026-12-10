@@ -20,6 +20,7 @@
   --gray-900: #1c1c1e;
 
   /* ── Surfaces ─────────────────────────────────────────────────────── */
+  --topbar-bg: rgba(245, 245, 247, 0.85);
   --bg: #f5f5f7; /* page plane: light grey so white cards lift off it */
   --surface: var(--gray-0); /* cards, panels */
   --surface-raised: var(--gray-0); /* popovers, tooltips */
@@ -152,4 +153,69 @@
   --topbar-h: 52px;
   --content-max: 1280px;
   --content-pad: var(--space-7);
+}
+
+/* Dark mode (Settings): charcoal greys (page #313338, cards and sidebar #2b2d31, wells #1e1f22); green and red lifted a step to read on dark. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --topbar-bg: rgba(49, 51, 56, 0.9);
+  --gray-0: #2b2d31;
+  --gray-25: #2e3035;
+  --gray-50: #313338;
+  --gray-75: #35373c;
+  --gray-100: #383a40;
+  --gray-200: #3f4147;
+  --gray-300: #4e5058;
+  --gray-400: #6d6f78;
+  --gray-500: #949ba4;
+  --gray-600: #b5bac1;
+  --gray-700: #dbdee1;
+  --gray-800: #f2f3f5;
+  --gray-900: #ffffff;
+  --bg: #313338;
+  --surface: #2b2d31;
+  --surface-raised: #383a40;
+  --surface-subtle: #2e3035;
+  --surface-sunken: #1e1f22;
+  --surface-hover: rgba(255, 255, 255, 0.04);
+  --surface-pressed: rgba(255, 255, 255, 0.07);
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --divider: rgba(255, 255, 255, 0.05);
+  --text-1: #f2f3f5;
+  --text-2: #b5bac1;
+  --text-3: #949ba4;
+  --text-4: #6d6f78;
+  --text-inverse: #1e1f22;
+  --accent: #dbdee1;
+  --accent-hover: #f2f3f5;
+  --accent-text: #f2f3f5;
+  --accent-soft: rgba(255, 255, 255, 0.07);
+  --accent-soft-strong: rgba(255, 255, 255, 0.12);
+  --accent-ring: rgba(255, 255, 255, 0.28);
+  --gain: #1fb58e;
+  --gain-text: #3fcfa6;
+  --gain-soft: rgba(31, 181, 142, 0.12);
+  --gain-soft-strong: rgba(31, 181, 142, 0.2);
+  --loss: #e5585f;
+  --loss-text: #ff6b72;
+  --loss-soft: rgba(229, 88, 95, 0.12);
+  --loss-soft-strong: rgba(229, 88, 95, 0.2);
+  --warning: #f2b544;
+  --warning-soft: rgba(242, 166, 0, 0.16);
+  --info: #8aa8f0;
+  --info-soft: rgba(59, 95, 176, 0.25);
+  --chart-grid: rgba(255, 255, 255, 0.06);
+  --chart-axis: rgba(255, 255, 255, 0.14);
+  --side-text: #f2f3f5;
+  --side-text-2: #b5bac1;
+  --side-text-3: #949ba4;
+  --side-hover: rgba(255, 255, 255, 0.04);
+  --side-active: #3f4147;
+  --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --shadow-md: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 20px -6px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 32px -8px rgba(0, 0, 0, 0.7);
+  --side-bg: #2b2d31;
+  --side-border: transparent;
 }

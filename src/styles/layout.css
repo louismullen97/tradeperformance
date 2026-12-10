@@ -149,7 +149,7 @@
   gap: var(--space-3);
   height: var(--topbar-h);
   padding: 0 var(--content-pad);
-  background: rgba(245, 245, 247, 0.85);
+  background: var(--topbar-bg);
   backdrop-filter: saturate(1.6) blur(12px);
   border-bottom: var(--border-width) solid var(--divider);
 }

@@ -20,6 +20,18 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
     await repo.removeDataset(datasetId);
     reload();
   };
+  // Set before first paint by index.html; this keeps it in step.
+  const [theme, setTheme] = useState(() => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'));
+  const pickTheme = (t: 'light' | 'dark') => {
+    setTheme(t);
+    if (t === 'dark') document.documentElement.dataset.theme = 'dark';
+    else delete document.documentElement.dataset.theme;
+    try {
+      localStorage.setItem('tradelens.theme', t);
+    } catch {
+      // Private mode: it still applies until the page is closed.
+    }
+  };
   const signOut = async () => {
     await fetch('/api/logout', { method: 'POST' }).catch(() => {});
     location.reload();
@@ -29,7 +41,7 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
     <div className="page">
       <PageHeader
         title="Settings"
-        description="Your Notion connection, the databases Tradelens reads and the widgets you can embed in Notion."
+        description="Light or dark, your Notion connection, the databases Tradelens reads and the widgets you can embed in Notion."
         actions={
           live ? (
             <button className="btn btn--ghost" onClick={() => void signOut()}>
@@ -38,6 +50,19 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
           ) : undefined
         }
       />
+
+      <section className="panel">
+        <header className="panel__head">
+          <h2 className="section-title">Appearance</h2>
+          <div className="segmented" role="radiogroup" aria-label="Appearance">
+            {(['light', 'dark'] as const).map((t) => (
+              <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? 'is-active' : ''} onClick={() => pickTheme(t)}>
+                {t === 'light' ? 'Light' : 'Dark'}
+              </button>
+            ))}
+          </div>
+        </header>
+      </section>
 
       <TradingCentreCard services={services} onOpenWizard={() => (location.hash = '#/imports')} />
 
