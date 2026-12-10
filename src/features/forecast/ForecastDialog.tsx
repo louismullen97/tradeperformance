@@ -121,7 +121,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
                 </details>
               )}
               {existing.pairs?.map((p, i) => (
-                <details key={i} className="forecast__saved">
+                <details key={i} className="forecast__saved" open>
                   <summary>
                     <span className="strong">{p.pair}</span>
                     {p.bias && <span className={`forecast__bias forecast__bias--${p.bias.toLowerCase()}`}>{p.bias}</span>}
