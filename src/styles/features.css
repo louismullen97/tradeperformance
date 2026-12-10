@@ -4328,11 +4328,25 @@ button.highlight:hover {
   padding: var(--space-3) var(--space-5);
   border-bottom: var(--border-width) solid var(--divider);
 }
-.moment-page__tags .daily-field {
-  display: contents;
+.moment-page__feel {
+  position: relative;
 }
-.moment-page__tags .daily-field > .label {
-  display: none;
+.moment-page__feel > .tag-toggle {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.moment-page__pop {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 320px;
+  max-width: calc(100vw - 48px);
+  padding: var(--space-3);
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px -8px rgba(0, 0, 0, 0.2), 0 0 0 0.5px rgba(0, 0, 0, 0.1);
 }
 .moment-page__group {
   display: inline-flex;
