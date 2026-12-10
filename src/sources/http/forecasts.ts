@@ -40,7 +40,7 @@ export function notionForecasts(base: string, connector: DataSourceConnector): F
   };
 }
 
-/** Demo mode: forecasts kept in this browser (screenshots counted, not kept). */
+/** Demo mode: forecasts kept in this browser, charts included while there's room. */
 export function localForecasts(key = 'tradelens.forecasts.v1'): ForecastStore {
   const read = (): Forecast[] => {
     try {
@@ -56,12 +56,22 @@ export function localForecasts(key = 'tradelens.forecasts.v1'): ForecastStore {
     async save(date, pairs, note) {
       const all = read();
       const day = all.find((f) => f.date === date) ?? (all.push({ id: `local-${date}`, date, pairs: [] }), all.at(-1)!);
-      day.pairs!.push(...pairs.map(({ images, ...p }) => ({ ...p, charts: images.length })));
-      if (note) day.day = { notes: [day.day?.notes, note.notes].filter(Boolean).join('\n'), charts: (day.day?.charts ?? 0) + note.images.length };
+      const pics = (images: NewPair['images']) => images.map((i) => ({ url: `data:${i.contentType};base64,${i.base64}`, ...(i.caption && { name: i.caption }) }));
+      day.pairs!.push(...pairs.map(({ images, ...p }) => ({ ...p, charts: images.length, images: pics(images) })));
+      if (note) day.day = { notes: [day.day?.notes, note.notes].filter(Boolean).join('\n'), charts: (day.day?.charts ?? 0) + note.images.length, images: [...(day.day?.images ?? []), ...pics(note.images)] };
       try {
         localStorage.setItem(key, JSON.stringify(all));
       } catch {
-        throw new Error("Couldn't save the forecast in this browser.");
+        // Browser storage is full (a few MB): keep every forecast, its charts as counts only.
+        for (const f of all) {
+          f.pairs?.forEach((p) => delete p.images);
+          if (f.day) delete f.day.images;
+        }
+        try {
+          localStorage.setItem(key, JSON.stringify(all));
+        } catch {
+          throw new Error("Couldn't save the forecast in this browser.");
+        }
       }
       return {};
     },
