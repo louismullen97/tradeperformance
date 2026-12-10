@@ -235,7 +235,7 @@ export function App({
       action={
         <>
           <RuleStatus key={dataVersion} trades={trades} accounts={accounts} />
-          <button className="btn btn--ghost btn--sm" onClick={() => openMoment(null)} title="New Moment (M)" aria-keyshortcuts="M">
+          <button className="btn btn--sm" onClick={() => openMoment(null)} title="New Moment (M)" aria-keyshortcuts="M">
             + Moment
           </button>
           {!demo && hasTrades && (
