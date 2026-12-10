@@ -140,7 +140,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
           ) : null}
 
           <section className="forecast-page__pair" onFocus={() => setActive(-1)}>
-            <h3>The day</h3>
+            <h3>{existing?.day ? 'Add to the day' : DAY_HEADING}</h3>
             <textarea className="moment-page__text" rows={3} aria-label="Notes for the whole day" autoFocus placeholder="Write freely: news, sessions, the dollar, how you feel going in. Paste charts with Ctrl/⌘ V." maxLength={20000} value={day.notes} onChange={(e) => setDay((d) => ({ ...d, notes: e.target.value }))} disabled={sending} />
             <PhotoNotes shots={day.shots} onChange={(shots) => setDay((d) => ({ ...d, shots }))} onFiles={(f) => void addFiles(-1, f)} disabled={sending} />
           </section>
