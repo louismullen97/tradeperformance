@@ -5,8 +5,8 @@ import { Icon } from './primitives';
 let top = 60;
 
 /**
- * A page docked to the right of the app, so the dashboard stays in view while you write. Expand
- * widens it to the whole screen; × or Escape closes it. On phones it's a sheet from the bottom.
+ * A page centred over the dimmed app, one thing at a time. Expand fills the screen; ×, Escape or a
+ * click on the dimmed app closes it. On phones it's a sheet from the bottom.
  */
 export function PageWindow({
   open,
@@ -58,7 +58,7 @@ export function PageWindow({
 
   return (
     <>
-      {/* Phones only (CSS): dims the page behind; a tap closes, as × does. */}
+      {/* Dims the app behind; a click closes, as × does. */}
       <div className="page-window__scrim" style={{ zIndex: z * 2 - 1 }} onClick={onClose} aria-hidden="true" />
       <section ref={ref} className={`page-window ${big ? 'is-max' : ''}`} role="dialog" aria-label={typeof title === 'string' ? title : 'Page'} style={{ zIndex: z * 2 }}>
         <header className="page-window__bar">

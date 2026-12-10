@@ -106,7 +106,7 @@ const isValue = (v: unknown) => v === null || typeof v === 'string' || (typeof v
 const isImages = (a: unknown) =>
   Array.isArray(a) &&
   a.length <= 6 &&
-  a.every((i) => typeof i?.base64 === 'string' && /^image\/(png|jpeg|gif|webp)$/.test(i.contentType) && typeof i.filename === 'string' && /^[\w .-]{1,80}$/.test(i.filename));
+  a.every((i) => typeof i?.base64 === 'string' && /^image\/(png|jpeg|gif|webp)$/.test(i.contentType) && typeof i.filename === 'string' && /^[\w .-]{1,80}$/.test(i.filename) && (i.caption === undefined || (typeof i.caption === 'string' && i.caption.length <= 2000)));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function isForecastRequest(b: unknown): b is SaveForecastRequest {

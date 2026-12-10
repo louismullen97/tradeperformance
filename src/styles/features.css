@@ -4080,58 +4080,40 @@ button.highlight:hover {
   }
 }
 
-/* ── Page window: a page docked to the right of the app (PageWindow) ─────── */
-:root {
-  --panel-w: clamp(440px, 38vw, 600px);
-}
+/* ── Page window: a page centred over the dimmed app (PageWindow) ─────────── */
 .page-window {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  top: 50%;
+  left: 50%;
   z-index: 60;
-  width: var(--panel-w);
+  width: min(720px, calc(100vw - 48px));
+  height: min(860px, calc(100dvh - 48px));
   margin: 0;
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  border-left: var(--border-width) solid var(--divider);
-  box-shadow: -24px 0 48px -28px rgba(0, 0, 0, 0.3);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 26px 70px -12px rgba(0, 0, 0, 0.34), 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+  transform: translate(-50%, -50%);
   animation: page-window-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
-  transition: width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .page-window.is-max {
-  width: 100%;
+  width: calc(100vw - 16px);
+  height: calc(100dvh - 16px);
 }
 @keyframes page-window-in {
   from {
     opacity: 0;
-    transform: translateX(32px);
-  }
-}
-/* Wide screens: the dashboard moves over instead of hiding under the panel, and its wide rows
-   fold the way they do on a smaller screen so numbers aren't cut off. */
-@media (min-width: 1100px) {
-  body:has(.page-window) .main {
-    padding-right: var(--panel-w);
-  }
-  body:has(.page-window) .metrics--5,
-  body:has(.page-window) .metrics--6 {
-    --cols: 3;
-  }
-  body:has(.page-window) .metrics--fit {
-    --cols: min(var(--n), 3);
-  }
-  body:has(.page-window) .metrics--6 .metric:nth-child(n + 4),
-  body:has(.page-window) .metrics--5 .metric:nth-child(n + 4) {
-    border-top: var(--border-width) solid var(--divider);
-  }
-  body:has(.page-window) .dash-row {
-    grid-template-columns: minmax(0, 1fr);
+    transform: translate(-50%, -48%) scale(0.98);
   }
 }
 .page-window__scrim {
-  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.32);
+  animation: page-window-scrim-in 0.2s ease-out;
 }
 .page-window__bar {
   flex: none;
@@ -4175,23 +4157,19 @@ button.highlight:hover {
   overflow: hidden;
 }
 @media (max-width: 640px) {
-  .page-window__scrim {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.35);
-    animation: page-window-scrim-in 0.2s ease-out;
-  }
   .page-window {
-    top: 24px;
+    top: auto;
+    left: 0;
+    bottom: 0;
     width: 100%;
-    border-left: 0;
+    height: calc(100dvh - 24px);
     border-radius: 16px 16px 0 0;
-    box-shadow: 0 -12px 40px -12px rgba(0, 0, 0, 0.3);
+    transform: none;
     animation-name: page-window-up;
   }
   .page-window.is-max {
-    top: 0;
+    width: 100%;
+    height: 100dvh;
     border-radius: 0;
   }
   .page-window__status {
@@ -4213,6 +4191,121 @@ button.highlight:hover {
   .page-window {
     animation: none;
     transition: none;
+  }
+}
+
+/* Photos dropdown on a page: photos full width, a note under each, opening smoothly. */
+.photos {
+  margin: var(--space-4) 0;
+  interpolate-size: allow-keywords;
+}
+.photos > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-full);
+  background: var(--surface-subtle);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.photos > summary::-webkit-details-marker {
+  display: none;
+}
+.photos > summary:hover {
+  color: var(--text-1);
+}
+.photos__count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--text-1);
+  color: var(--surface);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.photos__chevron {
+  transition: transform 0.25s ease;
+}
+.photos[open] .photos__chevron {
+  transform: rotate(180deg);
+}
+.photos::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition: block-size 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), content-visibility 0.35s allow-discrete;
+}
+.photos[open]::details-content {
+  block-size: auto;
+}
+.photos__list {
+  display: grid;
+  gap: var(--space-5);
+  padding-top: var(--space-4);
+}
+.photos__item {
+  position: relative;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  animation: photo-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes photo-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.photos__item img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  box-shadow: 0 0 0 0.5px var(--divider);
+}
+.photos__remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.photos__caption {
+  font-size: var(--text-base);
+  color: var(--text-1);
+  white-space: pre-wrap;
+}
+.photos__add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 72px;
+  border: 1.5px dashed var(--divider-strong, rgba(0, 0, 0, 0.14));
+  border-radius: 10px;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.photos__add:hover {
+  color: var(--text-1);
+}
+.page-window__body * {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  .photos::details-content,
+  .photos__item,
+  .photos__chevron {
+    transition: none;
+    animation: none;
   }
 }
 

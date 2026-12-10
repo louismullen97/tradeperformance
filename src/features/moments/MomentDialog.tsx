@@ -22,6 +22,7 @@ import { TagChip } from '../../ui/TagChip';
 import { TradeImages } from '../journal/TradeImages';
 import { saveMoment, type MomentServices } from './saveMoment';
 import { PageWindow } from '../../ui/PageWindow';
+import { PhotoNotes } from '../../ui/PhotoNotes';
 
 export const EMOTIONS = ['Calm', 'Confident', 'Hesitant', 'Impatient', 'FOMO', 'Fearful', 'Revenge', 'News risk'];
 const TYPE_HINT: Record<MomentType, string> = {
@@ -111,6 +112,7 @@ export function MomentDialog({
   // Candidates: trades that day, the Moment's pair first.
   const sameDay = moment ? trades.filter((t) => t.trade_date === momentDay(moment)).sort((a, b) => Number(b.currency_pair === moment.pair) - Number(a.currency_pair === moment.pair)) : [];
   const [shots, setShots] = useState<Shot[]>([]);
+  const [savedShots, setSavedShots] = useState(0);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
   const initial = useRef({ type, pair, setup, emotions, thoughts, acting, profitable, outcome, tradeId }).current;
@@ -174,28 +176,6 @@ export function MomentDialog({
 
   const saveAndClose = (o?: Parameters<typeof save>[0]) => void save(o).then((m) => m && onClose());
   const time = moment ? momentTime(moment) : null;
-
-  const shotPicker = (
-    <div className="moment__shots">
-      {shots.map((s, i) => (
-        <span key={s.filename} className="moment__shot">
-          <img src={s.preview} alt={`New screenshot ${i + 1}`} />
-          <button type="button" className="icon-btn" aria-label={`Remove screenshot ${i + 1}`} onClick={() => setShots((all) => all.filter((x) => x !== s))}>
-            <Icon name="x" size={12} />
-          </button>
-        </span>
-      ))}
-      <label className="moment__add">
-        <Icon name="image" size={16} />
-        <span className="small">
-          Paste (Ctrl/⌘ V)
-          <br />
-          or choose
-        </span>
-        <input type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && void addFiles(e.target.files)} disabled={sending} />
-      </label>
-    </div>
-  );
 
   const typePicker = (
     <span className="moment-page__group" role="radiogroup" aria-label="What is it?">
@@ -309,8 +289,14 @@ export function MomentDialog({
             <textarea className="moment-page__text" rows={3} aria-label="Thoughts and feelings" placeholder="What's going on?" value={thoughts} onChange={(e) => setThoughts(e.target.value)} disabled={sending} />
           )}
 
-          {services.live && moment && <TradeImages trade={{ id: moment.id, source: moment.source, optional: {}, currency_pair: moment.pair ?? '', setup: momentLabel(moment) }} live />}
-          {shotPicker}
+          <PhotoNotes
+            shots={shots}
+            onChange={setShots}
+            onFiles={(f) => void addFiles(f)}
+            savedCount={savedShots}
+            disabled={sending}
+            saved={services.live && moment && <TradeImages trade={{ id: moment.id, source: moment.source, optional: {}, currency_pair: moment.pair ?? '', setup: momentLabel(moment) }} live inline onCount={setSavedShots} />}
+          />
           {!services.live && shots.length > 0 && <span className="small muted">Demo data: screenshots aren't kept.</span>}
 
           <h3>What would acting on it look like?</h3>

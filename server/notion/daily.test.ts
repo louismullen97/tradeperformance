@@ -144,9 +144,13 @@ describe('screenshots on a new page', () => {
       return new Response(JSON.stringify(json));
     }) as unknown as typeof fetch;
     const client = new NotionClient({ token: 's', fetchImpl: impl, minIntervalMs: 0, sleep: async () => {} });
-    await updateTradePage(client, { dataSourceId: 'ds-1', values: { t: 'Avoided · USDJPY' }, images: [{ filename: 'a.png', contentType: 'image/png', base64: btoa('png-bytes') }] });
-    expect(calls).toEqual(['GET /data_sources/ds-1', 'POST /pages', 'POST /file_uploads', 'POST /file_uploads/up1/send', 'PATCH /blocks/pg/children']);
-    expect(children).toEqual([{ type: 'image', image: { type: 'file_upload', file_upload: { id: 'up1' } } }]);
+    await updateTradePage(client, { dataSourceId: 'ds-1', values: { t: 'Avoided · USDJPY' }, images: [{ filename: 'a.png', contentType: 'image/png', base64: btoa('png-bytes') }, { filename: 'b.png', contentType: 'image/png', base64: btoa('png-bytes'), caption: ' Swept the low ' }] });
+    expect(calls).toEqual(['GET /data_sources/ds-1', 'POST /pages', 'POST /file_uploads', 'POST /file_uploads/up1/send', 'POST /file_uploads', 'POST /file_uploads/up1/send', 'PATCH /blocks/pg/children']);
+    // A note under a photo becomes its caption; no note, no caption.
+    expect(children).toEqual([
+      { type: 'image', image: { type: 'file_upload', file_upload: { id: 'up1' } } },
+      { type: 'image', image: { type: 'file_upload', file_upload: { id: 'up1' }, caption: [{ type: 'text', text: { content: 'Swept the low' } }] } },
+    ]);
   });
 });
 

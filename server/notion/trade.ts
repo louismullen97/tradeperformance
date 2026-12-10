@@ -75,7 +75,8 @@ export async function imageBlock(client: NotionClient, img: NonNullable<UpdateTr
   if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) throw new Error(`${img.filename} is empty or over 5 MB.`);
   const created = await client.request<{ id: string }>('POST', '/file_uploads', { mode: 'single_part', filename: img.filename, content_type: img.contentType });
   await client.sendFile(created.id, new Blob([bytes], { type: img.contentType }), img.filename);
-  return { type: 'image', image: { type: 'file_upload', file_upload: { id: created.id } } };
+  const caption = img.caption?.trim() ? [{ type: 'text', text: { content: img.caption.trim() } }] : undefined;
+  return { type: 'image', image: { type: 'file_upload', file_upload: { id: created.id }, ...(caption && { caption }) } };
 }
 
 /**

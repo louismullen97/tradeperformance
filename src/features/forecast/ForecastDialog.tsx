@@ -4,6 +4,7 @@ import { plainError } from '../../domain/plainError';
 import type { ForecastStore } from '../../sources/http/forecasts';
 import { fmtDate, Icon, Spinner } from '../../ui/primitives';
 import { PageWindow } from '../../ui/PageWindow';
+import { PhotoNotes } from '../../ui/PhotoNotes';
 import { TagChip } from '../../ui/TagChip';
 import { toShot, type Shot } from '../moments/MomentDialog';
 
@@ -147,25 +148,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
                 )}
               </div>
               <textarea className="moment-page__text" rows={3} aria-label={`Plan for ${c.pair || `pair ${i + 1}`}`} placeholder="Plan: levels, what you need to see, where you're out" value={c.plan} onChange={(e) => edit(i, { plan: e.target.value })} />
-              <div className="moment__shots">
-                {c.shots.map((s, k) => (
-                  <span key={s.filename} className="moment__shot">
-                    <img src={s.preview} alt={`Chart ${k + 1}`} />
-                    <button type="button" className="icon-btn" aria-label={`Remove chart ${k + 1}`} onClick={() => edit(i, { shots: c.shots.filter((x) => x !== s) })}>
-                      <Icon name="x" size={12} />
-                    </button>
-                  </span>
-                ))}
-                <label className="moment__add">
-                  <Icon name="image" size={16} />
-                  <span className="small">
-                    Paste (Ctrl/⌘ V)
-                    <br />
-                    or choose
-                  </span>
-                  <input type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && void addFiles(i, e.target.files)} />
-                </label>
-              </div>
+              <PhotoNotes shots={c.shots} onChange={(shots) => edit(i, { shots })} onFiles={(f) => void addFiles(i, f)} disabled={sending} />
             </fieldset>
           ))}
           <datalist id="forecast-pairs">{pairs.map((p) => <option key={p} value={p} />)}</datalist>
