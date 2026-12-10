@@ -9,7 +9,7 @@ import { TradeAssessment } from '../review/RatingReview';
 import { useTradeEditing } from '../review/useTradeEditing';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeSync } from '../../domain/trades/writeback';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
 import { tagGroup, tagGroups, tagsOf, toneOf } from '../../domain/tags/tags';
 import type { TradeRepository } from '../../domain/trades/repository';
@@ -17,15 +17,12 @@ import { openOnly, takenOnly } from '../../domain/trades/status';
 import { CloseTradeDialog } from './CloseTradeDialog';
 import { amountOf, outcomeOf, summarise, type Outcome } from '../../domain/trades/summary';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
-import { FilterSelect } from '../../ui/FilterSelect';
 import { PageHeader } from '../../ui/PageHeader';
 import { Badge, fmtAmount, fmtDate, fmtPct, fmtR, fmtRisk, Icon, signTone, Stat } from '../../ui/primitives';
 
 type SortKey = 'trade_date' | 'result_r' | 'profit_loss_percentage' | 'risk_percentage';
 type Filters = JournalQuery;
 const NO_FILTERS: Filters = { dims: {} };
-/** Dimensions with their own dropdown; any other dimension in a link shows as a removable chip. */
-const SELECT_DIMS = ['currency_pair', 'setup', 'management_style', 'account'];
 const STATE_BADGE: Record<ReviewState, string> = { pending: 'badge--warning', ready: 'badge--info', reviewed: 'badge--positive' };
 const REVIEW_LABEL: Record<ReviewState, string> = { pending: 'Pending', ready: 'Ready', reviewed: 'Reviewed' };
 const TAG_SEP = '\u0001';
@@ -118,6 +115,20 @@ export function JournalPage({
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'trade_date', dir: -1 });
   const [expanded, setExpanded] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const filterRef = useRef<HTMLDivElement>(null);
+  // Close the filter panel on Escape or a click outside it.
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const onDown = (e: MouseEvent) => !filterRef.current?.contains(e.target as Node) && setFiltersOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setFiltersOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [filtersOpen]);
 
   const [openTrades, setOpenTrades] = useState<StandardTrade[]>([]);
   const [closing, setClosing] = useState<StandardTrade | null>(null);
@@ -138,21 +149,29 @@ export function JournalPage({
       pairs: uniq(all.map((t) => t.currency_pair)),
       setups: uniq(all.map((t) => t.setup)),
       managements: uniq(all.map((t) => optionalText(t, 'management_style'))),
+      directions: uniq(all.flatMap(getDimension('direction').values)),
       accounts: uniq(all.flatMap(accountsOf)),
       datasets: [...new Map(all.map((t) => [t.source.datasetId, t.source])).values()],
       tags: tagGroups(all).flatMap((g) => [...new Set(all.flatMap(g.values))].sort((a, b) => a.localeCompare(b)).map((tag) => ({ key: `${g.key}${TAG_SEP}${tag}`, label: `${g.label}: ${tag}` }))),
     };
   }, [trades]);
 
+  const groups = useMemo(() => tagGroups(trades ?? []), [trades]);
   const visible = useMemo(() => {
     const f = filters;
+    const q = query.trim().toLowerCase();
     return applyFilter(trades ?? [], { dims: f.dims, from: f.from, to: f.to }, DIMENSIONS)
       .filter(
         (t) =>
           (!f.review || reviewState(t) === f.review) &&
           (!f.outcome || outcomeOf(t) === f.outcome) &&
           (!f.dataset || t.source.datasetId === f.dataset) &&
-          (!f.tag || tagGroup(f.tag.split(TAG_SEP)[0]).values(t).includes(f.tag.split(TAG_SEP)[1])),
+          (!f.tag || tagGroup(f.tag.split(TAG_SEP)[0]).values(t).includes(f.tag.split(TAG_SEP)[1])) &&
+          (!q ||
+            [t.currency_pair, t.setup, optionalText(t, 'management_style'), optionalText(t, 'trading_session'), ...accountsOf(t), ...groups.flatMap((g) => g.values(t))]
+              .join(' ')
+              .toLowerCase()
+              .includes(q)),
       )
       .sort((a, b) => {
         const av = a[sort.key];
@@ -160,12 +179,55 @@ export function JournalPage({
         const cmp = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av).localeCompare(String(bv));
         return cmp * sort.dir || a.id.localeCompare(b.id);
       });
-  }, [trades, filters, sort]);
+  }, [trades, filters, sort, query, groups]);
 
   const s = useMemo(() => summarise(visible), [visible]);
   const filtered = Object.values(filters.dims).some(Boolean) || Object.entries(filters).some(([k, v]) => k !== 'dims' && v);
   const activeFilters = Object.values(filters.dims).filter(Boolean).length + (['review', 'outcome', 'tag', 'dataset'] as const).filter((k) => filters[k]).length + Number(!!(filters.from || filters.to));
-  const chipDims = Object.entries(filters.dims).filter(([k, v]) => v && !SELECT_DIMS.includes(k));
+  const pairs = (xs: string[], labels?: Record<string, string>): [string, string][] => xs.map((x) => [x, labels?.[x] ?? x]);
+  const dimField = (key: string, label: string, xs: string[]) => ({ label, value: filters.dims[key] ?? '', options: pairs(xs), set: (v: string) => setDim(key, v) });
+  const filterGroups = [
+    {
+      title: 'Trade',
+      fields: [
+        dimField('currency_pair', 'Pair', options.pairs),
+        ...(options.directions.length ? [dimField('direction', 'Side', options.directions)] : []),
+        { label: 'Outcome', value: filters.outcome ?? '', options: pairs(['win', 'loss', 'breakeven'], OUTCOME_LABEL), set: (v: string) => setFilters({ ...filters, outcome: (v || undefined) as Filters['outcome'] }) },
+      ],
+    },
+    {
+      title: 'Strategy',
+      fields: [dimField('setup', 'Setup', options.setups), ...(options.managements.length ? [dimField('management_style', 'Management', options.managements)] : [])],
+    },
+    {
+      title: 'Organisation',
+      fields: [
+        ...(options.accounts.length ? [dimField('account', 'Account', options.accounts)] : []),
+        ...(options.tags.length ? [{ label: 'Tags', value: filters.tag ?? '', options: options.tags.map((o): [string, string] => [o.key, o.label]), set: (v: string) => setFilters({ ...filters, tag: v || undefined }) }] : []),
+        ...(options.datasets.length > 1
+          ? [{ label: 'Journal', value: filters.dataset ?? '', options: options.datasets.map((d): [string, string] => [d.datasetId, d.datasetName]), set: (v: string) => setFilters({ ...filters, dataset: v || undefined }) }]
+          : []),
+      ],
+    },
+    {
+      title: 'Review',
+      fields: [{ label: 'Status', value: filters.review ?? '', options: pairs(['pending', 'ready', 'reviewed'], REVIEW_LABEL), set: (v: string) => setFilters({ ...filters, review: (v || undefined) as Filters['review'] }) }],
+    },
+  ].filter((g) => g.fields.length);
+  const chips = [
+    ...Object.entries(filters.dims)
+      .filter(([, v]) => v)
+      .map(([k, v]) => ({ key: k, label: getDimension(k).label === 'Direction' ? 'Side' : getDimension(k).label, value: v, clear: () => setDim(k, '') })),
+    ...(filters.outcome ? [{ key: 'outcome', label: 'Outcome', value: OUTCOME_LABEL[filters.outcome], clear: () => setFilters({ ...filters, outcome: undefined }) }] : []),
+    ...(filters.tag ? [{ key: 'tag', label: 'Tag', value: filters.tag.split(TAG_SEP)[1], clear: () => setFilters({ ...filters, tag: undefined }) }] : []),
+    ...(filters.review ? [{ key: 'review', label: 'Review', value: REVIEW_LABEL[filters.review], clear: () => setFilters({ ...filters, review: undefined }) }] : []),
+    ...(filters.dataset
+      ? [{ key: 'dataset', label: 'Journal', value: options.datasets.find((d) => d.datasetId === filters.dataset)?.datasetName ?? filters.dataset, clear: () => setFilters({ ...filters, dataset: undefined }) }]
+      : []),
+    ...(filters.from || filters.to
+      ? [{ key: 'dates', label: 'Dates', value: `${filters.from ? fmtDate(filters.from) : 'Start'} – ${filters.to ? fmtDate(filters.to) : 'today'}`, clear: () => setFilters({ ...filters, from: undefined, to: undefined }) }]
+      : []),
+  ];
 
   const header = (key: SortKey, label: string) => (
     <th className="num">
@@ -272,70 +334,49 @@ export function JournalPage({
       </div>
 
       <section className="panel">
-        <header className="panel__head panel__head--wrap">
-          <button className="btn btn--sm btn--ghost journal-filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
-            Filters{activeFilters ? ` (${activeFilters})` : ''} <Icon name="chevronDown" size={12} className={filtersOpen ? 'flip' : ''} />
-          </button>
-          <div className={`filters journal-filters ${filtersOpen ? 'is-open' : ''}`}>
-            <FilterSelect label="Pair" value={filters.dims.currency_pair ?? ''} options={options.pairs} onChange={(v) => setDim('currency_pair', v)} />
-            <FilterSelect label="Setup" value={filters.dims.setup ?? ''} options={options.setups} onChange={(v) => setDim('setup', v)} />
-            {options.managements.length > 0 && (
-              <FilterSelect
-                label="Management"
-                value={filters.dims.management_style ?? ''}
-                options={options.managements}
-                onChange={(v) => setDim('management_style', v)}
-              />
-            )}
-            {options.accounts.length > 0 && (
-              <FilterSelect label="Account" value={filters.dims.account ?? ''} options={options.accounts} onChange={(v) => setDim('account', v)} />
-            )}
-            {options.tags.length > 0 && (
-              <FilterSelect
-                label="Tag"
-                value={filters.tag ?? ''}
-                options={options.tags.map((o) => o.key)}
-                labels={Object.fromEntries(options.tags.map((o) => [o.key, o.label]))}
-                onChange={(tag) => setFilters({ ...filters, tag })}
-              />
-            )}
-            <FilterSelect
-              label="Outcome"
-              value={filters.outcome ?? ''}
-              options={['win', 'loss', 'breakeven']}
-              labels={OUTCOME_LABEL}
-              onChange={(outcome) => setFilters({ ...filters, outcome: (outcome || undefined) as Filters['outcome'] })}
-            />
-            <FilterSelect
-              label="Review"
-              value={filters.review ?? ''}
-              options={['pending', 'ready', 'reviewed']}
-              labels={REVIEW_LABEL}
-              onChange={(review) => setFilters({ ...filters, review: (review || undefined) as Filters['review'] })}
-            />
-            {chipDims.map(([k, v]) => (
-              <button key={k} className="btn btn--xs btn--ghost filter-chip" onClick={() => setDim(k, '')} aria-label={`Remove ${getDimension(k).label} filter`}>
-                {getDimension(k).label}: {v} <Icon name="x" size={12} />
-              </button>
-            ))}
-            {(filters.from || filters.to) && (
-              <button className="btn btn--xs btn--ghost filter-chip" onClick={() => setFilters({ ...filters, from: undefined, to: undefined })} aria-label="Remove date filter">
-                {filters.from ? fmtDate(filters.from) : 'Start'} – {filters.to ? fmtDate(filters.to) : 'today'} <Icon name="x" size={12} />
-              </button>
-            )}
-            {options.datasets.length > 1 && (
-              <FilterSelect
-                label="Journal"
-                value={filters.dataset ?? ''}
-                options={options.datasets.map((d) => d.datasetId)}
-                labels={Object.fromEntries(options.datasets.map((d) => [d.datasetId, d.datasetName]))}
-                onChange={(dataset) => setFilters({ ...filters, dataset })}
-              />
-            )}
-            {filtered && (
-              <button className="btn btn--xs btn--ghost" onClick={() => setFilters(NO_FILTERS)}>
-                <Icon name="x" size={12} /> Clear
-              </button>
+        <header className="panel__head panel__head--wrap journal-tools">
+          <label className="journal-search">
+            <Icon name="search" size={14} />
+            <input type="search" placeholder="Search pair, setup or tag" aria-label="Search trades" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <div className="journal-filter" ref={filterRef}>
+            <button className={`btn btn--sm ${filtersOpen ? 'is-active' : ''}`} aria-expanded={filtersOpen} aria-controls="journal-filter-panel" onClick={() => setFiltersOpen((o) => !o)}>
+              <Icon name="filter" size={14} /> Filters
+              {activeFilters > 0 && <span className="journal-filter__count">{activeFilters}</span>}
+            </button>
+            {filtersOpen && (
+              <div className="journal-filter__panel" id="journal-filter-panel" role="dialog" aria-label="Filters">
+                {filterGroups.map((g) => (
+                  <div key={g.title} className="journal-filter__group">
+                    <h3 className="eyebrow">{g.title}</h3>
+                    {g.fields.map((f) => (
+                      <div key={f.label} className="journal-filter__field">
+                        <span>{f.label}</span>
+                        <div className="journal-filter__opts">
+                          {f.options.map(([v, l]) => (
+                            <button key={v} type="button" aria-pressed={f.value === v} onClick={() => f.set(f.value === v ? '' : v)}>
+                              {l}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+                <footer className="journal-filter__foot">
+                  <span className="num">
+                    {visible.length} {visible.length === 1 ? 'trade matches' : 'trades match'}
+                  </span>
+                  {filtered && (
+                    <button className="btn btn--sm btn--ghost" onClick={() => setFilters(NO_FILTERS)}>
+                      Clear all
+                    </button>
+                  )}
+                  <button className="btn btn--sm btn--primary" onClick={() => setFiltersOpen(false)}>
+                    Done
+                  </button>
+                </footer>
+              </div>
             )}
           </div>
           <span className="panel__aside muted">
@@ -350,6 +391,18 @@ export function JournalPage({
             )}
           </span>
         </header>
+        {chips.length > 0 && (
+          <div className="journal-chips">
+            {chips.map((c) => (
+              <button key={c.key} className="journal-chip" onClick={c.clear} aria-label={`Remove ${c.label} filter`}>
+                <span>{c.label}</span> {c.value} <Icon name="x" size={12} />
+              </button>
+            ))}
+            <button className="btn btn--xs btn--ghost" onClick={() => setFilters(NO_FILTERS)}>
+              Clear all
+            </button>
+          </div>
+        )}
 
         <div className="table-wrap">
           <table className="preview-table journal-table">
