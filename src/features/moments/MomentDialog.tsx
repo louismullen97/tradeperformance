@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   appendUpdate,
   localIsoNow,
@@ -18,7 +18,7 @@ import type { UpdateTradeRequest } from '../../domain/trades/writeback';
 import { fmtDate, fmtR, Icon, signTone, Spinner } from '../../ui/primitives';
 import { journalLink } from '../../domain/journal/journalQuery';
 import type { StandardTrade } from '../../domain/trades/types';
-import { TagPicker } from '../../ui/TagPicker';
+import { TagChip } from '../../ui/TagChip';
 import { TradeImages } from '../journal/TradeImages';
 import { saveMoment, type MomentServices } from './saveMoment';
 import { PageWindow } from '../../ui/PageWindow';
@@ -111,15 +111,6 @@ export function MomentDialog({
   const [shots, setShots] = useState<Shot[]>([]);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
-  const [feelOpen, setFeelOpen] = useState(false);
-  const feelRef = useRef<HTMLSpanElement>(null);
-  // Close the feelings list on a click outside it.
-  useEffect(() => {
-    if (!feelOpen) return;
-    const onDown = (e: MouseEvent) => !feelRef.current?.contains(e.target as Node) && setFeelOpen(false);
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [feelOpen]);
   const initial = useRef({ type, pair, setup, emotions, thoughts, acting, profitable, outcome, tradeId }).current;
   const updates = parseUpdates(moment?.updates ?? null);
   // The Emotions column holds every feeling logged; the start is what no later update brought in.
@@ -270,16 +261,7 @@ export function MomentDialog({
               ))}
             </span>
           )}
-          <span className="moment-page__feel" ref={feelRef}>
-            <button type="button" className={`tag-toggle tag-toggle--neutral ${emotions.length ? 'is-active' : ''}`} aria-expanded={feelOpen} onClick={() => setFeelOpen((o) => !o)} disabled={sending}>
-              {emotions.length ? emotions.join(', ') : moment ? '+ How you feel now' : '+ Feeling'}
-            </button>
-            {feelOpen && (
-              <div className="moment-page__pop" role="dialog" aria-label="Feelings">
-                <TagPicker label={moment ? 'How you feel now' : 'Feeling'} tone="neutral" options={EMOTIONS} value={emotions} onChange={setEmotions} />
-              </div>
-            )}
-          </span>
+          <TagChip label={moment ? 'How you feel now' : 'Feeling'} empty={moment ? '+ How you feel now' : '+ Feeling'} options={EMOTIONS} value={emotions} onChange={setEmotions} disabled={sending} />
         </div>
 
         <article className="moment-page__sheet">

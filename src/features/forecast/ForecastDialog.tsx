@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BIASES, type Bias, type Forecast } from '../../domain/forecast/forecast';
 import { plainError } from '../../domain/plainError';
 import type { ForecastStore } from '../../sources/http/forecasts';
 import { fmtDate, Icon, Spinner } from '../../ui/primitives';
-import { TagPicker } from '../../ui/TagPicker';
+import { PageWindow } from '../../ui/PageWindow';
+import { TagChip } from '../../ui/TagChip';
 import { toShot, type Shot } from '../moments/MomentDialog';
 
 interface Card {
@@ -27,7 +28,8 @@ const filled = (c: Card) => !!(c.pair.trim() || c.plan.trim() || c.shots.length 
 
 /**
  * The day's forecast, one card per pair: bias, the setups you're looking for, your plan and chart
- * screenshots. Saving adds the pairs to the day's Forecast page in Notion; pairs already there stay as they are.
+ * screenshots. Opens as a page window; saving adds the pairs to the day's Forecast page in Notion
+ * (pairs already there stay as they are), and closing saves first.
  */
 export function ForecastDialog({ open, date, store, pairs, setups, onClose, onSaved }: {
   open: boolean;
@@ -39,18 +41,12 @@ export function ForecastDialog({ open, date, store, pairs, setups, onClose, onSa
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const [existing, setExisting] = useState<Forecast | null | undefined>(undefined);
   const [cards, setCards] = useState<Card[]>(() => [blank()]);
   const [active, setActive] = useState(0);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
 
-  useEffect(() => {
-    const d = ref.current;
-    if (open && d && !d.open) d.showModal();
-    if (!open && d?.open) d.close();
-  }, [open]);
   useEffect(() => {
     if (!open) return;
     store.list(date, date, true).then((l) => setExisting(l[0] ?? null), () => setExisting(null));
@@ -86,113 +82,104 @@ export function ForecastDialog({ open, date, store, pairs, setups, onClose, onSa
       setState({ kind: 'error', message: plainError(e, "Couldn't save the forecast.") });
     }
   };
-  const close = () => !sending && onClose();
+  // Red and Esc save first when there's something to save.
+  const dirty = cards.some(filled);
+  const closeWindow = () => {
+    if (sending) return;
+    if (dirty) void save();
+    else onClose();
+  };
 
   return (
-    <dialog
-      ref={ref}
-      className="dialog moment-dialog forecast-dialog"
-      onClose={onClose}
-      onCancel={(e) => sending && e.preventDefault()}
-      onClick={(e) => e.target === ref.current && close()}
-      // A pasted chart goes to the pair you're working on.
-      onPaste={(e) => e.clipboardData.files.length && void addFiles(active, e.clipboardData.files)}
-      aria-labelledby="forecast-title"
-    >
-      <header className="dialog__head">
-        <div>
-          <h2 id="forecast-title" className="section-title">
-            <span className="forecast__mark" aria-hidden="true">◆</span> Forecast · {fmtDate(date)}
+    <PageWindow open={open} title={`Forecast · ${fmtDate(date)}`} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : dirty ? 'Edited' : undefined} onClose={closeWindow}>
+      {/* A pasted chart goes to the pair you're working on. */}
+      <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(active, e.clipboardData.files)}>
+        <article className="moment-page__sheet forecast">
+          <p className="moment-page__date">{fmtDate(date)}</p>
+          <h2 className="moment-page__title">
+            <span className="forecast__mark" aria-hidden="true">◆</span> Forecast
           </h2>
-          <p className="section-sub">One card per pair you're watching. Tag the setups you're waiting for, so your reviews can show what you took, missed and avoided.</p>
-        </div>
-        <button className="icon-btn" onClick={close} aria-label="Close" disabled={sending}>
-          <Icon name="x" size={14} />
-        </button>
-      </header>
+          <p className="muted small">One section per pair you're watching. Tag the setups you're waiting for, so your reviews can show what you took, missed and avoided.</p>
 
-      <div className="dialog__body forecast">
-        {existing === undefined && open && <p className="muted small"><Spinner /> Checking for a forecast already saved…</p>}
-        {existing?.pairs && existing.pairs.length > 0 && (
-          <div className="forecast__existing">
-            <span className="label">Already forecast</span>
-            {existing.pairs.map((p, i) => (
-              <details key={i} className="forecast__saved">
-                <summary>
-                  <span className="strong">{p.pair}</span>
-                  {p.bias && <span className={`forecast__bias forecast__bias--${p.bias.toLowerCase()}`}>{p.bias}</span>}
-                  {p.setups.length > 0 && <span className="muted small">{p.setups.join(', ')}</span>}
-                </summary>
-                {p.plan ? <p className="forecast__plan">{p.plan}</p> : <p className="muted small">No plan written.</p>}
-                {!!p.charts && <p className="muted small">{p.charts} chart{p.charts === 1 ? '' : 's'}</p>}
-              </details>
-            ))}
-            {existing.url && (
-              <a className="link small" href={existing.url} target="_blank" rel="noreferrer">
-                Open in Notion <Icon name="arrowRight" size={12} />
-              </a>
-            )}
-          </div>
-        )}
-
-        {cards.map((c, i) => (
-          <fieldset key={c.key} className="forecast__card" onFocus={() => setActive(i)} disabled={sending}>
-            <div className="forecast__card-head">
-              <label className="field forecast__pair">
-                <span className="label">Pair</span>
-                <input className="quick-log__input" list="forecast-pairs" placeholder="EURUSD" value={c.pair} onChange={(e) => edit(i, { pair: e.target.value.toUpperCase() })} autoFocus={i === 0} />
-              </label>
-              <div className="segmented" role="radiogroup" aria-label={`Bias for ${c.pair || `pair ${i + 1}`}`}>
-                {BIASES.map((b) => (
-                  <button key={b} type="button" role="radio" aria-checked={c.bias === b} className={c.bias === b ? 'is-active' : ''} onClick={() => edit(i, { bias: c.bias === b ? null : b })}>
-                    {b}
-                  </button>
-                ))}
-              </div>
-              {cards.length > 1 && (
-                <button type="button" className="icon-btn" aria-label={`Remove ${c.pair || `pair ${i + 1}`}`} onClick={() => setCards((cs) => cs.filter((x) => x !== c))}>
-                  <Icon name="x" size={14} />
-                </button>
+          {existing === undefined && open && <p className="muted small"><Spinner /> Checking for a forecast already saved…</p>}
+          {existing?.pairs && existing.pairs.length > 0 && (
+            <div className="forecast__existing">
+              <span className="label">Already forecast</span>
+              {existing.pairs.map((p, i) => (
+                <details key={i} className="forecast__saved">
+                  <summary>
+                    <span className="strong">{p.pair}</span>
+                    {p.bias && <span className={`forecast__bias forecast__bias--${p.bias.toLowerCase()}`}>{p.bias}</span>}
+                    {p.setups.length > 0 && <span className="muted small">{p.setups.join(', ')}</span>}
+                  </summary>
+                  {p.plan ? <p className="forecast__plan">{p.plan}</p> : <p className="muted small">No plan written.</p>}
+                  {!!p.charts && <p className="muted small">{p.charts} chart{p.charts === 1 ? '' : 's'}</p>}
+                </details>
+              ))}
+              {existing.url && (
+                <a className="link small" href={existing.url} target="_blank" rel="noreferrer">
+                  Open in Notion <Icon name="arrowRight" size={12} />
+                </a>
               )}
             </div>
-            <TagPicker label="Setups you're looking for" tone="neutral" options={setups} value={c.setups} onChange={(v) => edit(i, { setups: v })} />
-            <label className="field">
-              <span className="label">Plan</span>
-              <textarea className="quick-log__input" rows={3} placeholder="Levels, what you need to see, where you're out" value={c.plan} onChange={(e) => edit(i, { plan: e.target.value })} />
-            </label>
-            <div className="moment__shots">
-              {c.shots.map((s, k) => (
-                <span key={s.filename} className="moment__shot">
-                  <img src={s.preview} alt={`Chart ${k + 1}`} />
-                  <button type="button" className="icon-btn" aria-label={`Remove chart ${k + 1}`} onClick={() => edit(i, { shots: c.shots.filter((x) => x !== s) })}>
-                    <Icon name="x" size={12} />
-                  </button>
-                </span>
-              ))}
-              <label className="moment__add">
-                <Icon name="image" size={16} />
-                <span className="small">
-                  Paste (Ctrl/⌘ V)
-                  <br />
-                  or choose
-                </span>
-                <input type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && void addFiles(i, e.target.files)} />
-              </label>
-            </div>
-          </fieldset>
-        ))}
-        <datalist id="forecast-pairs">{pairs.map((p) => <option key={p} value={p} />)}</datalist>
-        <button type="button" className="btn btn--ghost btn--sm forecast__more" onClick={() => (setCards((cs) => [...cs, blank()]), setActive(cards.length))} disabled={sending}>
-          + Add pair
-        </button>
+          )}
 
-        {state.kind === 'error' && (
-          <p className="notice notice--error" role="alert">
-            <Icon name="alert" size={14} /> {state.message}
-          </p>
-        )}
-        <div className="dialog__actions">
-          <button className="btn btn--primary" onClick={() => void save()} disabled={sending}>
+          {cards.map((c, i) => (
+            <fieldset key={c.key} className="forecast-page__pair" onFocus={() => setActive(i)} disabled={sending}>
+              <div className="forecast-page__tags">
+                <label className="moment-page__input">
+                  <span>Pair</span>
+                  <input list="forecast-pairs" placeholder="EURUSD" value={c.pair} onChange={(e) => edit(i, { pair: e.target.value.toUpperCase() })} autoFocus={i === 0} />
+                </label>
+                <span className="moment-page__group" role="radiogroup" aria-label={`Bias for ${c.pair || `pair ${i + 1}`}`}>
+                  {BIASES.map((b) => (
+                    <button key={b} type="button" role="radio" aria-checked={c.bias === b} className={`tag-toggle tag-toggle--neutral ${c.bias === b ? 'is-active' : ''}`} onClick={() => edit(i, { bias: c.bias === b ? null : b })}>
+                      {b}
+                    </button>
+                  ))}
+                </span>
+                <TagChip label="Setups you're looking for" empty="+ Setups" options={setups} value={c.setups} onChange={(v) => edit(i, { setups: v })} />
+                {cards.length > 1 && (
+                  <button type="button" className="icon-btn forecast-page__remove" aria-label={`Remove ${c.pair || `pair ${i + 1}`}`} onClick={() => setCards((cs) => cs.filter((x) => x !== c))}>
+                    <Icon name="x" size={14} />
+                  </button>
+                )}
+              </div>
+              <textarea className="moment-page__text" rows={3} aria-label={`Plan for ${c.pair || `pair ${i + 1}`}`} placeholder="Plan: levels, what you need to see, where you're out" value={c.plan} onChange={(e) => edit(i, { plan: e.target.value })} />
+              <div className="moment__shots">
+                {c.shots.map((s, k) => (
+                  <span key={s.filename} className="moment__shot">
+                    <img src={s.preview} alt={`Chart ${k + 1}`} />
+                    <button type="button" className="icon-btn" aria-label={`Remove chart ${k + 1}`} onClick={() => edit(i, { shots: c.shots.filter((x) => x !== s) })}>
+                      <Icon name="x" size={12} />
+                    </button>
+                  </span>
+                ))}
+                <label className="moment__add">
+                  <Icon name="image" size={16} />
+                  <span className="small">
+                    Paste (Ctrl/⌘ V)
+                    <br />
+                    or choose
+                  </span>
+                  <input type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && void addFiles(i, e.target.files)} />
+                </label>
+              </div>
+            </fieldset>
+          ))}
+          <datalist id="forecast-pairs">{pairs.map((p) => <option key={p} value={p} />)}</datalist>
+          <button type="button" className="btn btn--ghost btn--sm forecast__more" onClick={() => (setCards((cs) => [...cs, blank()]), setActive(cards.length))} disabled={sending}>
+            + Add pair
+          </button>
+
+          {state.kind === 'error' && (
+            <p className="notice notice--error" role="alert">
+              <Icon name="alert" size={14} /> {state.message}
+            </p>
+          )}
+        </article>
+        <footer className="moment-page__foot">
+          <button className="btn btn--primary btn--sm" onClick={() => void save()} disabled={sending}>
             {sending ? (
               <>
                 <Spinner /> Saving…
@@ -201,8 +188,8 @@ export function ForecastDialog({ open, date, store, pairs, setups, onClose, onSa
               'Save forecast'
             )}
           </button>
-        </div>
+        </footer>
       </div>
-    </dialog>
+    </PageWindow>
   );
 }

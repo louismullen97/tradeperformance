@@ -3329,25 +3329,6 @@ button.highlight:hover {
 }
 
 /* ── Moments ──────────────────────────────────────────────────────────── */
-/* A centred pop-out on a laptop; a full-height sheet on a phone. */
-.moment-dialog {
-  width: min(760px, calc(100vw - 48px));
-  max-height: calc(100vh - 64px);
-  overflow: auto;
-}
-.moment-dialog[open] {
-  animation: moment-in 0.18s ease-out;
-}
-@keyframes moment-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
-  }
-}
-.moment-dialog::backdrop {
-  background: rgba(16, 16, 20, 0.45);
-  backdrop-filter: blur(2px);
-}
 .moment__type--took {
   --moment: var(--gain);
 }
@@ -3441,16 +3422,6 @@ button.highlight:hover {
   white-space: nowrap;
 }
 @media (max-width: 640px) {
-  .moment-dialog {
-    width: 100vw;
-    max-width: 100vw;
-    max-height: 92vh;
-    margin: auto 0 0;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  }
-  .moment__types {
-    grid-template-columns: repeat(2, 1fr);
-  }
   .timeline__item > .small.muted {
     display: none;
   }
@@ -3844,28 +3815,28 @@ button.highlight:hover {
 }
 .forecast {
   display: grid;
+  align-content: start;
   gap: var(--space-4);
 }
-.forecast__card {
+.forecast > .moment-page__title {
+  margin: 0;
+}
+.forecast-page__pair {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
   margin: 0;
-  padding: var(--space-4);
+  padding: var(--space-4) 0 0;
   border: 0;
-  border-radius: var(--radius-md);
-  box-shadow: inset 0 0 0 1px var(--divider);
+  border-top: var(--border-width) solid var(--divider);
 }
-.forecast__card-head {
+.forecast-page__tags {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
+  align-items: center;
+  gap: 6px var(--space-2);
 }
-.forecast__pair {
-  flex: 1 1 140px;
-}
-.forecast__card-head .icon-btn {
+.forecast-page__remove {
   margin-left: auto;
 }
 .forecast__more {
@@ -4328,15 +4299,15 @@ button.highlight:hover {
   padding: var(--space-3) var(--space-5);
   border-bottom: var(--border-width) solid var(--divider);
 }
-.moment-page__feel {
+.tag-chip {
   position: relative;
 }
-.moment-page__feel > .tag-toggle {
+.tag-chip > .tag-toggle {
   max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.moment-page__pop {
+.tag-chip__pop {
   position: absolute;
   z-index: 5;
   top: calc(100% + 6px);
