@@ -1,9 +1,24 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
 type Rect = { x: number; y: number; w: number; h: number };
 const KEY = 'tradelens.window.v1';
 const MIN = { w: 380, h: 320 };
 const DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const;
+/** Stacking order shared by every open window: the last one opened or clicked is on top. */
+let top = 60;
+
+/** One bar at the bottom holding the tabs of hidden windows, side by side. */
+const dock = () => {
+  let d = document.getElementById('page-window-dock');
+  if (!d) {
+    d = document.createElement('div');
+    d.id = 'page-window-dock';
+    d.className = 'page-window__dock';
+    document.body.append(d);
+  }
+  return d;
+};
 
 const loadRect = (): Rect | null => {
   try {
@@ -59,12 +74,31 @@ export function PageWindow({
   const [prev, setPrev] = useState<Rect | null>(null);
   const [hidden, setHidden] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [z, setZ] = useState(top);
   const rectRef = useRef(rect);
   rectRef.current = rect;
+  const ref = useRef<HTMLElement>(null);
+  const front = () => z !== top && setZ(++top);
+
+  // Open on top, stepped down and right from any windows already open so none hides another.
+  useEffect(() => {
+    if (!open) return;
+    const others = document.querySelectorAll('.page-window').length - 1; // minus this one
+    const r = loadRect() ?? defaultRect();
+    setRect(fitRect({ ...r, x: r.x - 28 * others, y: r.y + 28 * others }, innerWidth, innerHeight));
+    setPrev(null);
+    setHidden(false);
+    setZ(++top);
+  }, [open]);
 
   useEffect(() => {
     if (!open || hidden) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // Escape closes only the front window.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const shown = [...document.querySelectorAll<HTMLElement>('.page-window:not([hidden])')];
+      if (shown.sort((a, b) => +a.style.zIndex - +b.style.zIndex).pop() === ref.current) onClose();
+    };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open, hidden, onClose]);
@@ -121,11 +155,13 @@ export function PageWindow({
   return (
     <>
       <section
+        ref={ref}
+        onPointerDownCapture={front}
         className={`page-window ${prev ? 'is-max' : ''} ${moving ? 'is-moving' : ''}`}
         hidden={hidden}
         role="dialog"
         aria-label={typeof title === 'string' ? title : 'Page'}
-        style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
+        style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: z }}
       >
         <header className="page-window__bar" onPointerDown={(e) => drag(e, '')} onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && maximise()}>
           <span className="page-window__lights">
@@ -148,11 +184,13 @@ export function PageWindow({
           <span key={d} className={`page-window__grip page-window__grip--${d}`} onPointerDown={(e) => drag(e, d)} aria-hidden="true" />
         ))}
       </section>
-      {hidden && (
-        <button type="button" className="page-window__tab" onClick={() => setHidden(false)}>
-          {title}
-        </button>
-      )}
+      {hidden &&
+        createPortal(
+          <button type="button" className="page-window__tab" onClick={() => (setHidden(false), setZ(++top))}>
+            {title}
+          </button>,
+          dock(),
+        )}
     </>
   );
 }

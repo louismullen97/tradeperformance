@@ -4091,6 +4091,9 @@ button.highlight:hover {
   box-shadow: 0 26px 70px -12px rgba(0, 0, 0, 0.34), 0 0 0 0.5px rgba(0, 0, 0, 0.2);
   animation: page-window-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+.page-window[hidden] {
+  display: none;
+}
 .page-window.is-max {
   transition: left 0.22s, top 0.22s, width 0.22s, height 0.22s;
 }
@@ -4237,13 +4240,21 @@ button.highlight:hover {
   right: -3px;
   cursor: nwse-resize;
 }
-.page-window__tab {
+.page-window__dock {
   position: fixed;
-  z-index: 60;
-  left: 50%;
+  z-index: 999;
+  left: 16px;
+  right: 16px;
   bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
-  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.page-window__tab {
+  pointer-events: auto;
+  max-width: 260px;
   height: 38px;
   padding: 0 16px;
   border: 0;
