@@ -1,9 +1,12 @@
+import { tagsOf as tradeTags } from '../tags/tags';
 import { isBacktest, isTaken } from '../trades/status';
 import { summarise } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
 import { MIN_TAG_SAMPLE } from './analytics';
 
-const tagsOf = (t: StandardTrade, key = 'psychology_tags'): string[] => {
+/** Psychology before and after the trade (Behaviour now counts as post-trade psychology). */
+const tagsOf = (t: StandardTrade, key?: string): string[] => {
+  if (!key) return [...new Set([...tradeTags(t).prePsychology, ...tradeTags(t).postPsychology])];
   const v = t.optional[key];
   return Array.isArray(v) ? v : typeof v === 'string' && v ? v.split(/\s*,\s*/) : [];
 };
@@ -29,7 +32,7 @@ export interface PsychologyRow {
  * Wins, losses and missed trades per psychology tag. Missed trades are counted
  * separately so "Fear of losing" shows up where it matters — on trades not taken.
  */
-export function psychologyBreakdown(trades: StandardTrade[], key = 'psychology_tags'): PsychologyRow[] {
+export function psychologyBreakdown(trades: StandardTrade[], key?: string): PsychologyRow[] {
   const tags = new Set(trades.flatMap((t) => tagsOf(t, key)));
   const rows: PsychologyRow[] = [];
   for (const tag of tags) {

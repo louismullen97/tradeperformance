@@ -36,7 +36,7 @@ describe('Review Centre', () => {
   });
   it('measures discipline and whether good execution lines up with green days', () => {
     const disc = discipline(rows, '2026-11-22');
-    expect(disc).toMatchObject({ logged: 3, days: 6, avgPerformance: 7, performanceOnGreen: 8.5, performanceOnRed: 4, winsCount: 2, mistakesCount: 1 });
+    expect(disc).toMatchObject({ logged: 3, days: 6, avgPerformance: 7, performanceOnGreen: 8.5, performanceOnRed: 4, winsCount: 4, mistakesCount: 3 }) // 2 + 1 from the Daily ASR, plus each trade's positive and negative tags;
     expect(disc.cleanRate).toBeCloseTo(2 / 3);
   });
   it('splits good trades from trades with mistakes', () => {
@@ -44,7 +44,7 @@ describe('Review Centre', () => {
   });
   it('finds repeatable tags with the R attached', () => {
     const tags = repeatableTags(trades, rows, 2);
-    expect(tags.find((x) => x.tag === 'Patient')).toMatchObject({ kind: 'Behaviour', tone: 'positive', count: 2, netR: 5 });
+    expect(tags.find((x) => x.tag === 'Patient')).toMatchObject({ kind: 'Post-trade psychology', tone: 'positive', count: 2, netR: 5 });
     expect(tags.find((x) => x.tag === 'Followed my plan')).toMatchObject({ kind: 'Day · win', count: 2, netR: 5 });
   });
   it('builds week panels for a month', () => {

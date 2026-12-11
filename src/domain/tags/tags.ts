@@ -4,27 +4,28 @@ import { isMissed } from '../trades/status';
 import type { StandardTrade } from '../trades/types';
 
 /**
- * One place that knows how a trade's tags are organised:
+ * One place that knows how a trade's tags are organised, before and after the trade:
  *
- *   Behaviour  – what you did (good habits and mistakes). Has a tone.
- *   Technical  – chart and structure context.
- *   Psychology – how you felt.
- *   Other      – the generic "Tags" column.
- *   Custom     – any other multi-select column in the journal, by its name.
+ *   Positive technicals – chart reasons that support the trade (pre) / what you did well technically (post).
+ *   Negative technicals – chart reasons against it (pre) / technical mistakes (post).
+ *   Psychology          – how you felt (pre) / how you behaved and felt during it (post). Has a tone.
+ *   Other / Custom      – the generic "Tags" column and any other multi-select column.
  *
- * Older journals with Positive/Negative tag columns are folded in: known
- * behaviours count as behaviour; other negative tags are treated as mistakes
- * (behaviour); other positive tags as technical context. Missed
- * reasons that describe behaviour (Hesitation, Fear after a loss) count too, so
- * one flag shows its cost across taken and missed trades.
+ * Journals without the six new columns are read from their older ones: Technical and
+ * Technical review split into positive and negative by tone; Psychology stays pre-trade;
+ * Behaviour and Psychology review become post-trade psychology; old Positive/Negative tags
+ * fold in too. Missed reasons that describe behaviour (Hesitation, Fear after a loss) count
+ * as post-trade psychology, so one flag shows its cost across taken and missed trades.
  */
 
 export type TagTone = 'good' | 'bad' | 'neutral';
 
-export const BEHAVIOUR = {
-  good: ['Followed plan', 'Patient', 'Managed well', 'Calm'],
-  bad: ['Hesitation', 'FOMO entry', 'Revenge trading', 'Impulsive', 'Moved stop', 'Early exit'],
-} as const;
+/** The six tag columns, as field keys. */
+export const PRE_TAG_FIELDS = ['pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags'] as const;
+export const POST_TAG_FIELDS = ['post_positive_tags', 'post_negative_tags', 'post_psychology_tags'] as const;
+export const TAG_FIELDS = [...PRE_TAG_FIELDS, ...POST_TAG_FIELDS] as const;
+/** The columns they replace. */
+export const OLD_TAG_FIELDS = ['technical_tags', 'psychology_tags', 'behaviour_tags', 'technical_review_tags', 'psychology_review_tags', 'positive_tags', 'negative_tags'] as const;
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -51,15 +52,28 @@ export function canonicalBehaviour(value: string): string | null {
   return BEHAVIOUR_ALIASES[norm(value)] ?? null;
 }
 
-/** Unrecognised values seen in an old Negative tags column — they are mistakes. */
-const LEGACY_BAD = new Set<string>();
+const set = (xs: string[]) => new Set(xs.map(norm));
+const PSYCH_GOOD = set(['Felt calm', 'Calm', 'Patient', 'Confident', 'Focused', 'Followed plan', 'Managed well', 'Stayed disciplined', 'Accepted the outcome']);
+const PSYCH_BAD = set([
+  'Fear of losing', 'FOMO', 'FOMO entry', 'Hesitant', 'Hesitation', 'Frustrated', 'Overconfident', 'Distracted', 'Revenge trading', 'Impulsive', 'Moved stop',
+  'Early exit', 'Overthought it', 'Let emotion drive', 'Premature Entry', 'Manual Close (Poor)', 'Emotion', 'Fear after a loss',
+]);
+const TECH_BAD = set(['Closed outside of structure', 'weak 2nd base', 'Early entry', 'Poor SL placement', 'Against HTF trend', 'Poor entry location']);
+/** Words that make an unlisted tag a negative. */
+const BAD_WORDS = /\b(poor|weak|against|early|late|bad|missed|outside|chas\w*|premature|wrong|counter\w*|fear\w*|fomo|hesita\w*|frustrat\w*|distract\w*|revenge|impuls\w*|moved|emotion\w*|anxious|greed\w*|tilt\w*|rush\w*|over\w*|no|not)\b/i;
+const GOOD_WORDS = /\b(calm\w*|patien\w*|confiden\w*|disciplin\w*|followed|accept\w*|focus\w*|good|strong|clean|clear)\b/i;
 
-export function behaviourTone(tag: string): TagTone {
-  if (LEGACY_BAD.has(tag)) return 'bad';
-  const c = canonicalBehaviour(tag) ?? tag;
-  if ((BEHAVIOUR.good as readonly string[]).includes(c)) return 'good';
-  if ((BEHAVIOUR.bad as readonly string[]).includes(c)) return 'bad';
-  return 'neutral';
+/** Tone of a psychology tag: good habits and states, mistakes, or neither. */
+export function psychologyTone(tag: string): TagTone {
+  const k = norm(tag);
+  if (PSYCH_GOOD.has(k)) return 'good';
+  if (PSYCH_BAD.has(k)) return 'bad';
+  return BAD_WORDS.test(tag) ? 'bad' : GOOD_WORDS.test(tag) ? 'good' : 'neutral';
+}
+
+/** Whether a technical tag from an older single Technical column reads as a positive or a negative. */
+export function technicalTone(tag: string): 'good' | 'bad' {
+  return TECH_BAD.has(norm(tag)) || BAD_WORDS.test(tag) ? 'bad' : 'good';
 }
 
 const list = (t: StandardTrade, key: string): string[] => {
@@ -71,17 +85,29 @@ const list = (t: StandardTrade, key: string): string[] => {
 const uniq = (xs: string[]) => [...new Set(xs)];
 
 export interface TradeTags {
-  behaviour: string[];
-  technical: string[];
-  psychology: string[];
-  technicalReview: string[];
-  psychologyReview: string[];
+  prePositive: string[];
+  preNegative: string[];
+  prePsychology: string[];
+  postPositive: string[];
+  postNegative: string[];
+  postPsychology: string[];
   other: string[];
   /** Custom multi-select columns, keyed by column name. */
   custom: Record<string, string[]>;
-  /** Values from the old Positive/Negative columns (for tone). */
-  legacyGood: string[];
-  legacyBad: string[];
+}
+
+/** True when the trade's journal has the six new tag columns (mapped columns are always present, even empty). */
+export const hasNewTags = (t: StandardTrade) => TAG_FIELDS.some((k) => k in t.optional);
+
+/** The six groups worked out from a journal's older columns: what a migration writes. */
+export function fromOldTags(t: StandardTrade): Omit<TradeTags, 'other' | 'custom'> {
+  const out = { prePositive: [] as string[], preNegative: [] as string[], prePsychology: list(t, 'psychology_tags'), postPositive: [] as string[], postNegative: [] as string[], postPsychology: [] as string[] };
+  for (const v of list(t, 'technical_tags')) (technicalTone(v) === 'good' ? out.prePositive : out.preNegative).push(v);
+  for (const v of list(t, 'technical_review_tags')) (technicalTone(v) === 'good' ? out.postPositive : out.postNegative).push(v);
+  for (const v of [...list(t, 'behaviour_tags'), ...list(t, 'psychology_review_tags')]) out.postPsychology.push(canonicalBehaviour(v) ?? v);
+  for (const v of list(t, 'positive_tags')) (canonicalBehaviour(v) ? out.postPsychology : out.prePositive).push(canonicalBehaviour(v) ?? v);
+  for (const v of list(t, 'negative_tags')) (canonicalBehaviour(v) ? out.postPsychology : out.postNegative).push(canonicalBehaviour(v) ?? v);
+  return out;
 }
 
 const cache = new WeakMap<StandardTrade, TradeTags>();
@@ -89,61 +115,42 @@ const cache = new WeakMap<StandardTrade, TradeTags>();
 export function tagsOf(t: StandardTrade): TradeTags {
   const hit = cache.get(t);
   if (hit) return hit;
-  const behaviour: string[] = [];
-  const technical: string[] = [];
-  for (const v of list(t, 'behaviour_tags')) behaviour.push(canonicalBehaviour(v) ?? v);
-  technical.push(...list(t, 'technical_tags'));
-  const legacyGood = list(t, 'positive_tags');
-  const legacyBad = list(t, 'negative_tags');
-  for (const v of legacyGood) {
-    const c = canonicalBehaviour(v);
-    if (c) behaviour.push(c);
-    else technical.push(v);
-  }
-  for (const v of legacyBad) {
-    const c = canonicalBehaviour(v);
-    if (c) behaviour.push(c);
-    else {
-      LEGACY_BAD.add(v);
-      behaviour.push(v);
-    }
-  }
-  if (isMissed(t)) {
-    for (const reason of list(t, 'missed_reason')) {
-      const c = canonicalBehaviour(reason);
-      if (c) behaviour.push(c);
-    }
-  }
+  const g = hasNewTags(t)
+    ? {
+        prePositive: list(t, 'pre_positive_tags'), preNegative: list(t, 'pre_negative_tags'), prePsychology: list(t, 'pre_psychology_tags'),
+        postPositive: list(t, 'post_positive_tags'), postNegative: list(t, 'post_negative_tags'), postPsychology: list(t, 'post_psychology_tags'),
+      }
+    : fromOldTags(t);
+  if (isMissed(t)) for (const reason of list(t, 'missed_reason')) if (canonicalBehaviour(reason)) g.postPsychology = [...g.postPsychology, canonicalBehaviour(reason)!];
   const custom: Record<string, string[]> = {};
   for (const key of Object.keys(t.optional)) {
     if (key.startsWith(CUSTOM_TAG_PREFIX)) custom[key.slice(CUSTOM_TAG_PREFIX.length)] = list(t, key);
   }
   const out: TradeTags = {
-    behaviour: uniq(behaviour),
-    technical: uniq(technical),
-    psychology: uniq(list(t, 'psychology_tags')),
-    technicalReview: uniq(list(t, 'technical_review_tags')),
-    psychologyReview: uniq(list(t, 'psychology_review_tags')),
+    prePositive: uniq(g.prePositive), preNegative: uniq(g.preNegative), prePsychology: uniq(g.prePsychology),
+    postPositive: uniq(g.postPositive), postNegative: uniq(g.postNegative), postPsychology: uniq(g.postPsychology),
     other: uniq(list(t, 'tags')),
     custom,
-    legacyGood,
-    legacyBad,
   };
   cache.set(t, out);
   return out;
 }
 
-/** Good habits on a trade: positive behaviour (plus old "positive" tags that are behaviours). */
+const psych = (x: TradeTags) => uniq([...x.prePsychology, ...x.postPsychology]);
+
+/** Positives on a trade: positive technicals before and after, plus good psychology. */
 export function goodTagsOf(t: StandardTrade): string[] {
-  return tagsOf(t).behaviour.filter((b) => behaviourTone(b) === 'good');
+  const x = tagsOf(t);
+  return uniq([...x.prePositive, ...x.postPositive, ...psych(x).filter((p) => psychologyTone(p) === 'good')]);
 }
 
-/** Mistakes on a trade: negative behaviour, plus anything from an old Negative tags column. */
+/** Negatives on a trade: negative technicals before and after, plus mistakes in psychology. */
 export function badTagsOf(t: StandardTrade): string[] {
-  return tagsOf(t).behaviour.filter((b) => behaviourTone(b) === 'bad');
+  const x = tagsOf(t);
+  return uniq([...x.preNegative, ...x.postNegative, ...psych(x).filter((p) => psychologyTone(p) === 'bad')]);
 }
 
-export type TagGroupKind = 'behaviour' | 'technical' | 'psychology' | 'other' | 'custom' | 'rating';
+export type TagGroupKind = 'positive' | 'negative' | 'psychology' | 'other' | 'custom' | 'rating';
 
 export interface TagGroup extends Dimension {
   kind: TagGroupKind;
@@ -158,17 +165,27 @@ const RATING: TagGroup = {
 };
 
 const FIXED: TagGroup[] = [
-  { key: 'behaviour', label: 'Behaviour', kind: 'behaviour', values: (t) => tagsOf(t).behaviour },
-  { key: 'technical', label: 'Technical', kind: 'technical', values: (t) => tagsOf(t).technical },
-  { key: 'psychology', label: 'Psychology', kind: 'psychology', values: (t) => tagsOf(t).psychology },
-  { key: 'technical_review', label: 'Technical review', kind: 'technical', values: (t) => tagsOf(t).technicalReview },
-  { key: 'psychology_review', label: 'Psychology review', kind: 'psychology', values: (t) => tagsOf(t).psychologyReview },
+  { key: 'pre_positive', label: 'Pre-trade positive technicals', kind: 'positive', values: (t) => tagsOf(t).prePositive },
+  { key: 'pre_negative', label: 'Pre-trade negative technicals', kind: 'negative', values: (t) => tagsOf(t).preNegative },
+  { key: 'pre_psychology', label: 'Pre-trade psychology', kind: 'psychology', values: (t) => tagsOf(t).prePsychology },
+  { key: 'post_positive', label: 'Post-trade positive technicals', kind: 'positive', values: (t) => tagsOf(t).postPositive },
+  { key: 'post_negative', label: 'Post-trade negative technicals', kind: 'negative', values: (t) => tagsOf(t).postNegative },
+  { key: 'post_psychology', label: 'Post-trade psychology', kind: 'psychology', values: (t) => tagsOf(t).postPsychology },
   { key: 'other_tags', label: 'Other tags', kind: 'other', values: (t) => tagsOf(t).other },
 ];
 
+/** Group keys saved before the restructure (focus areas, links) → the groups that now hold those tags. */
+const OLD_GROUPS: Record<string, string[]> = {
+  behaviour: ['post_psychology'],
+  technical: ['pre_positive', 'pre_negative'],
+  psychology: ['pre_psychology'],
+  technical_review: ['post_positive', 'post_negative'],
+  psychology_review: ['post_psychology'],
+};
+
 /**
- * Every tag group with data in these trades, in a stable order: behaviour,
- * technical, psychology, other, then custom columns (alphabetical), then
+ * Every tag group with data in these trades, in a stable order: pre-trade,
+ * post-trade, other, then custom columns (alphabetical), then
  * optionally the trade rating.
  */
 export function tagGroups(trades: StandardTrade[], opts: { rating?: boolean } = {}): TagGroup[] {
@@ -189,13 +206,15 @@ export function tagGroup(key: string): TagGroup {
   if (key === RATING.key) return RATING;
   const fixed = FIXED.find((g) => g.key === key);
   if (fixed) return fixed;
+  const old = OLD_GROUPS[key]?.map((k) => FIXED.find((g) => g.key === k)!);
+  if (old) return { ...old[0], key, values: (t) => uniq(old.flatMap((g) => g.values(t))) };
   const name = key.replace(/^custom:/, '');
   return { key, label: name, kind: 'custom', values: (t) => tagsOf(t).custom[name] ?? [] };
 }
 
 /** Tone of a tag within its group, for colouring chips. */
 export function toneOf(group: TagGroupKind, tag: string): TagTone {
-  return group === 'behaviour' ? behaviourTone(tag) : 'neutral';
+  return group === 'positive' ? 'good' : group === 'negative' ? 'bad' : group === 'psychology' ? psychologyTone(tag) : 'neutral';
 }
 
 export interface TagSummarySection {
@@ -206,9 +225,8 @@ export interface TagSummarySection {
 }
 
 /**
- * The tag picture for a review period: good habits, mistakes (taken and missed
- * trades, so a flag shows its full cost), technical context, psychology and any
- * custom columns. Sections with no tags are omitted.
+ * The tag picture for a review period: positives, negatives (taken and missed
+ * trades, so a flag shows its full cost), other psychology and any custom columns. Sections with no tags are omitted.
  */
 export function tagSummary(taken: StandardTrade[], missed: StandardTrade[], limit = 5): TagSummarySection[] {
   const count = (trades: StandardTrade[], get: (t: StandardTrade) => string[]): [string, number][] => {
@@ -220,8 +238,7 @@ export function tagSummary(taken: StandardTrade[], missed: StandardTrade[], limi
   const sections: TagSummarySection[] = [
     { title: 'What went well', tone: 'good', items: count(taken, goodTagsOf) },
     { title: 'What to work on', tone: 'bad', items: count(both, badTagsOf) },
-    { title: 'Technical', tone: 'neutral', items: count(taken, (t) => tagsOf(t).technical) },
-    { title: 'Psychology', tone: 'neutral', items: count(both, (t) => tagsOf(t).psychology) },
+    { title: 'Psychology', tone: 'neutral', items: count(both, (t) => psych(tagsOf(t)).filter((p) => psychologyTone(p) === 'neutral')) },
     ...tagGroups(taken)
       .filter((g) => g.kind === 'custom' || g.kind === 'other')
       .map((g): TagSummarySection => ({ title: g.label, tone: 'neutral', items: count(taken, g.values) })),

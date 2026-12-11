@@ -1,7 +1,7 @@
 import { performance, type PerformanceStats } from '../analytics/analytics';
 import { edgeAnalysis, type Segment } from '../analytics/edge';
 import { periodRange, shiftPeriod, type PeriodRange } from '../analytics/review';
-import { badTagsOf, behaviourTone, goodTagsOf, tagGroups } from '../tags/tags';
+import { badTagsOf, goodTagsOf, tagGroups, toneOf } from '../tags/tags';
 import { dailyFlow, type FlowEntry } from '../flow/flow';
 import { summarise, type TradeSummary } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
@@ -63,6 +63,7 @@ export interface Discipline {
   /** Average performance score on green vs red days. */
   performanceOnGreen: number | null;
   performanceOnRed: number | null;
+  /** Positive vs negative tags: the Daily ASR's wins and mistakes plus each trade's positive and negative tags. */
   winsCount: number;
   mistakesCount: number;
 }
@@ -82,8 +83,8 @@ export function discipline(rows: DayRow[], today = iso(new Date())): Discipline 
     avgFlow: avg(mean(flows)),
     performanceOnGreen: avg(on((r) => r.stats.netR > 0)),
     performanceOnRed: avg(on((r) => r.stats.netR < 0)),
-    winsCount: logged.reduce((a, r) => a + r.review!.wins.length, 0),
-    mistakesCount: logged.reduce((a, r) => a + r.review!.mistakes.length, 0),
+    winsCount: logged.reduce((a, r) => a + r.review!.wins.length, 0) + elapsed.reduce((a, r) => a + r.trades.reduce((b, t) => b + goodTagsOf(t).length, 0), 0),
+    mistakesCount: logged.reduce((a, r) => a + r.review!.mistakes.length, 0) + elapsed.reduce((a, r) => a + r.trades.reduce((b, t) => b + badTagsOf(t).length, 0), 0),
   };
 }
 
@@ -222,8 +223,8 @@ export function repeatableTags(trades: StandardTrade[], rows: DayRow[], minCount
     for (const row of rows) if (row.review) for (const tag of new Set(get(row.review))) m.set(tag, [...(m.get(tag) ?? []), row.stats.netR]);
     return m;
   };
-  const toneOfBehaviour = (tag: string): RepeatableTag['tone'] => ({ good: 'positive', bad: 'negative', neutral: 'neutral' } as const)[behaviourTone(tag)];
-  for (const g of tagGroups(trades)) add(g.label, g.kind === 'behaviour' ? toneOfBehaviour : 'neutral', byTrade(g.values), g.key);
+  const TONE = { good: 'positive', bad: 'negative', neutral: 'neutral' } as const;
+  for (const g of tagGroups(trades)) add(g.label, (tag) => TONE[toneOf(g.kind, tag)], byTrade(g.values), g.key);
   add('Day · win', 'positive', byDay((r) => r.wins));
   add('Day · mistake', 'negative', byDay((r) => r.mistakes));
   add('Day · emotion', 'neutral', byDay((r) => r.emotions));

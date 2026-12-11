@@ -1,10 +1,11 @@
+import { TAG_FIELDS } from '../../domain/tags/tags';
 import { useEffect, useState } from 'react';
 import { statusChange } from '../../domain/review/tradeReview';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import type { SyncState, TradeSync } from '../../domain/trades/writeback';
 
-const CARD_FIELDS = ['technical_tags', 'psychology_tags', 'behaviour_tags', 'technical_review_tags', 'psychology_review_tags'];
+const CARD_FIELDS = [...TAG_FIELDS, 'technical_tags', 'psychology_tags', 'behaviour_tags', 'technical_review_tags', 'psychology_review_tags'];
 
 export interface TradeEditing {
   /** Known tags per field key (journal options plus tags already used). */

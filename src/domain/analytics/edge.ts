@@ -2,7 +2,7 @@ import { summarise, type TradeSummary } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
 import { MIN_TAG_SAMPLE } from './analytics';
 import { DIMENSIONS, type Dimension } from './dimensions';
-import { behaviourTone, tagGroups } from '../tags/tags';
+import { toneOf, tagGroups, tagGroup } from '../tags/tags';
 
 // ── Tag groups (things recorded per trade in the journal) ────────────────
 
@@ -127,13 +127,13 @@ export function edgeAnalysis(trades: StandardTrade[], opts: { minSample?: number
     .slice(0, limit);
 
   const profile: EdgeReport['profile'] = [];
-  for (const key of ['strategy', 'setup', 'timeframe', 'trading_session', 'management_style', 'behaviour', 'technical', 'psychology', 'execution_rating']) {
+  for (const key of ['strategy', 'setup', 'timeframe', 'trading_session', 'management_style', 'pre_positive', 'pre_psychology', 'post_positive', 'post_psychology', 'execution_rating']) {
     const d = dims.find((x) => x.key === key);
     if (!d) continue;
     // A single strategy says nothing about where the edge is.
     if (key === 'strategy' && new Set(trades.flatMap(d.values)).size < 2) continue;
     // A mistake can't be part of the A+ trade, even if it happened to pay.
-    const candidates = (singles.get(d.label) ?? []).filter((s) => (s.stats.avgR ?? 0) > 0 && (key !== 'behaviour' || behaviourTone(s.factors[0].value) !== 'bad'));
+    const candidates = (singles.get(d.label) ?? []).filter((s) => (s.stats.avgR ?? 0) > 0 && toneOf(tagGroup(key).kind, s.factors[0].value) !== 'bad');
     const best = candidates.sort((a, b) => b.score - a.score)[0];
     if (best) profile.push({ dimension: d.label, segment: best });
   }

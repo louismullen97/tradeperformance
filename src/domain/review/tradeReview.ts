@@ -17,8 +17,8 @@ export const REVIEW_STATUS: Record<ReviewState, string> = {
 };
 
 /** Fields filled in before the trade, and after it. */
-export const PRE_TRADE = ['technical_tags', 'psychology_tags'] as const;
-export const POST_TRADE_TAGS = ['behaviour_tags', 'technical_review_tags', 'psychology_review_tags'] as const;
+export const PRE_TRADE = ['pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags'] as const;
+export const POST_TRADE_TAGS = ['post_positive_tags', 'post_negative_tags', 'post_psychology_tags', 'behaviour_tags', 'technical_review_tags', 'psychology_review_tags'] as const;
 
 const filled = (v: TradeFieldValue | undefined) => (Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined && v !== '');
 

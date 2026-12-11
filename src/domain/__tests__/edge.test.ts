@@ -35,7 +35,7 @@ describe('edge', () => {
   });
   it('builds an A+ trade profile', () => {
     expect(r.profile.find((p) => p.dimension === 'Setup')?.segment.factors[0].value).toBe('3 Touch');
-    expect(r.profile.find((p) => p.dimension === 'Psychology')?.segment.factors[0].value).toBe('Felt calm');
+    expect(r.profile.find((p) => p.dimension === 'Pre-trade psychology')?.segment.factors[0].value).toBe('Felt calm');
   });
 });
 

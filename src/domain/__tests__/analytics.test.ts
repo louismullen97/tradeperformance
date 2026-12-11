@@ -79,8 +79,8 @@ describe('tag difference', () => {
   const rows = tagDifference(trades, availableTagSources(trades));
   it('compares how often tags appear on winners vs losers', () => {
     const impulsive = rows.find((r) => r.tag === 'Impulsive')!;
-    expect(impulsive.source).toBe('Behaviour');
-    expect(rows.find((r) => r.tag === 'HTF trend')!.source).toBe('Technical');
+    expect(impulsive.source).toBe('Post-trade psychology');
+    expect(rows.find((r) => r.tag === 'HTF trend')!.source).toBe('Pre-trade positive technicals');
     expect(impulsive).toMatchObject({ trades: 2, inWins: 0, inLosses: 1, difference: -1, winRateWith: 0, lowSample: true });
     const htf = rows.find((r) => r.tag === 'HTF trend')!;
     expect(htf.inWins).toBeCloseTo(2 / 3, 3);

@@ -13,7 +13,7 @@ import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeSync } from '../../domain/trades/writeback';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
-import { tagGroup, tagGroups, tagsOf, toneOf } from '../../domain/tags/tags';
+import { TAG_FIELDS, tagGroup, tagGroups, tagsOf, toneOf } from '../../domain/tags/tags';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { openOnly, takenOnly } from '../../domain/trades/status';
 import { CloseTradeDialog } from './CloseTradeDialog';
@@ -258,7 +258,7 @@ export function JournalPage({
     (f) =>
       !f.required &&
       ![
-        'trade_notes', 'trading_plan', 'strategy', 'entry_price', 'exit_price', 'profit_loss_amount', 'management_style', 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
+        'trade_notes', 'trading_plan', 'strategy', 'entry_price', 'exit_price', 'profit_loss_amount', 'management_style', ...TAG_FIELDS, 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
         'technical_review_tags', 'psychology_review_tags', 'review_rating', 'lesson', 'review_status', 'trade_status', 'missed_reason',
       ].includes(f.key),
   );

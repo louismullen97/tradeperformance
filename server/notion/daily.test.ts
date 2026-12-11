@@ -78,7 +78,7 @@ describe('review rating', () => {
     expect(g).toMatchObject({ compared: 4, rated: 5, avgOriginal: 3.5, avgReview: 2.8, lowSample: true });
     expect(g.overrated.map((t) => t.id)).toEqual(['a', 'b']);
     expect(g.underrated.map((t) => t.id)).toEqual(['d']);
-    expect(g.overratedTags[0]).toEqual({ group: 'Behaviour', tag: 'FOMO entry', count: 2 });
+    expect(g.overratedTags[0]).toEqual({ group: 'Post-trade psychology', tag: 'FOMO entry', count: 2 });
   });
   const fakeNotion = (lastEdited = '2026-12-01T10:00:00.000Z') => {
     const calls: { method: string; path: string; body: unknown }[] = [];

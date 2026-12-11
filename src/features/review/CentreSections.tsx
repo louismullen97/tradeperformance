@@ -88,7 +88,7 @@ export function DisciplinePanel({ d, q }: { d: Discipline; q: TradeQuality }) {
       </header>
       <div className="metrics metrics--inset">
         <Stat label="Daily ASRs logged" value={`${d.logged}/${d.days}`} foot={d.days - d.logged > 0 ? `${d.days - d.logged} day${d.days - d.logged === 1 ? '' : 's'} missing` : 'Every day logged'} />
-        <Stat label="Wins to mistakes" value={winsToMistakes(d.winsCount, d.mistakesCount)} foot={`${d.winsCount} wins · ${d.mistakesCount} mistakes tagged`} />
+        <Stat label="Wins to mistakes" value={winsToMistakes(d.winsCount, d.mistakesCount)} foot={`${d.winsCount} positive · ${d.mistakesCount} negative tags`} />
         <Stat label="Avg performance" value={score(d.avgPerformance)} unit="/10" foot={`Green days ${score(d.performanceOnGreen)} · red ${score(d.performanceOnRed)}`} />
         <Stat label="Good trades" value={fmtR(q.good.netR)} tone={q.good.netR > 0 ? 'positive' : q.good.netR < 0 ? 'negative' : undefined} foot={`${q.good.count} trade${q.good.count === 1 ? '' : 's'} with only good behaviour`} />
         <Stat label="Trades with mistakes" value={fmtR(q.mistakes.netR)} tone={q.mistakes.netR < 0 ? 'negative' : q.mistakes.netR > 0 ? 'positive' : undefined} foot={`${q.mistakes.count} trade${q.mistakes.count === 1 ? '' : 's'} with a mistake tagged`} />
