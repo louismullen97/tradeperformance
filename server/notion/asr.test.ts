@@ -168,3 +168,33 @@ describe('buildAsr with Moments', () => {
     expect(text).not.toContain('by emotion');
   });
 });
+
+import { tradeToggle } from '../../src/domain/review/asr';
+
+describe('weekly report trade dropdowns', () => {
+  const trade = t('2026-11-24', 2, '3 Touch', {
+    execution_rating: 4, review_rating: 3, pre_positive_tags: ['Inline with HTF Trend'], pre_negative_tags: [], pre_psychology_tags: ['FOMO'],
+    post_positive_tags: [], post_negative_tags: ['Early entry'], post_psychology_tags: ['Followed plan'], observations: 'Respected the 4H level twice',
+  });
+  const words = (b: unknown) => JSON.stringify(b).match(/"text":"[^"]*"/g)!.map((x) => x.slice(8, -1)).join('');
+  it('shows the trade line with ratings, then before vs after and the notes', () => {
+    const block = tradeToggle(trade);
+    expect(block.type).toBe('toggle');
+    const text = words(block);
+    expect(text).toContain('4★ → 3★');
+    expect(text).toContain('Before the trade  ★★★★☆Positive: Inline with HTF TrendPsychology: FOMO');
+    expect(text).toContain('After the trade  ★★★☆☆Negative: Early entryPsychology: Followed plan');
+    expect(text).toContain('Observations: Respected the 4H level twice');
+  });
+  it('becomes a Notion toggle with its children nested', () => {
+    const [b] = toNotionBlocks([tradeToggle(trade)], {}) as { type: string; toggle: { children: { type: string }[] } }[];
+    expect(b.type).toBe('toggle');
+    expect(b.toggle.children.map((c) => c.type)).toEqual(['paragraph', 'bulleted_list_item', 'bulleted_list_item', 'paragraph', 'bulleted_list_item', 'bulleted_list_item', 'paragraph']);
+  });
+  it('lists a week of trades and missed trades as dropdowns', () => {
+    const week = periodRange('week', '2026-11-24');
+    const doc = buildAsr({ period: 'week', range: week, taken: [trade], prevTaken: [], missed: [t('2026-11-25', 1.5, 'V-Shape', { trade_status: 'missed', missed_reason: 'Hesitation' })] });
+    expect(doc.blocks.filter((b) => b.type === 'toggle')).toHaveLength(2);
+    expect(words(doc.blocks.filter((b) => b.type === 'toggle')[1])).toContain('Missed because: Hesitation');
+  });
+});

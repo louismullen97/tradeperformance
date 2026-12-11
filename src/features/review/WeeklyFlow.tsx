@@ -35,7 +35,7 @@ export function WeekChecklist({ steps, published, onPublish }: { steps: WeekStep
         ))}
       </ol>
       <button className={`btn btn--sm ${ready && !published ? 'btn--primary' : 'btn--ghost'}`} onClick={onPublish}>
-        <Icon name={published ? 'check' : 'send'} size={14} /> {published ? 'Published · publish again' : 'Publish weekly review'}
+        <Icon name={published ? 'check' : 'send'} size={14} /> {published ? 'Report generated · again' : 'Generate report'}
       </button>
     </nav>
   );

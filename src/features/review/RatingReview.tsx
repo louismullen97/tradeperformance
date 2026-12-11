@@ -1,3 +1,9 @@
+import { useState } from 'react';
+import { plainError } from '../../domain/plainError';
+import { sendTradeEdit } from '../../sources/http/reviewPublisher';
+import { forgetImages, TradeImages } from '../journal/TradeImages';
+import { toShot, type Shot } from '../moments/MomentDialog';
+import { PhotoNotes } from '../../ui/PhotoNotes';
 import { originalRating, ratingGaps, reviewRating } from '../../domain/review/rating';
 import { REVIEW_STATUS, reviewProgress, reviewState, type ReviewState } from '../../domain/review/tradeReview';
 import { hasNewTags, psychologyTone, type TagTone } from '../../domain/tags/tags';
@@ -40,6 +46,17 @@ const STATE_BADGE: Record<ReviewState, string> = { pending: 'badge--warning', re
 const SYNC_LABEL: Record<SyncState, string> = { pending: 'Saving…', failed: 'Not saved to Notion', conflict: 'Changed in Notion' };
 const listOf = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 
+/** A free-text column on the trade, saved when you leave the box. */
+export function NoteField({ t, k, label, placeholder, onEdit }: { t: StandardTrade; k: string; label: string; placeholder: string; onEdit: TradeEditing['onEdit'] }) {
+  const value = typeof t.optional[k] === 'string' ? (t.optional[k] as string) : '';
+  return (
+    <label className="daily-field">
+      <span className="label">{label}</span>
+      <textarea className={`textarea ${value ? 'is-logged' : ''}`} rows={2} placeholder={placeholder} defaultValue={value} onBlur={(e) => e.target.value !== value && onEdit(t, { [k]: e.target.value || null })} />
+    </label>
+  );
+}
+
 /** The post-trade assessment of one trade: pre- and post-trade tags, review rating and lesson. */
 export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverwrite }: { t: StandardTrade } & Omit<TradeEditing, 'onRetry'>) {
   const has = (k: string) => !fields || fields.has(k);
@@ -81,6 +98,7 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
             />
           </label>
         )}
+        {has('observations') && <NoteField t={t} k="observations" label="Observations" placeholder="Anything else you noticed on this trade" onEdit={onEdit} />}
         {syncState(t) === 'conflict' && (
           <p className="notice notice--error" role="alert">
             This trade was changed in Notion after your last sync. Sync to load the Notion version, or{' '}
@@ -225,5 +243,75 @@ export function RatingGapsPanel({ trades }: { trades: StandardTrade[] }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** One missed trade as a dropdown: why you missed it, notes and photos, saved to its journal page. */
+function MissedCard({ t, live, edit }: { t: StandardTrade; live: boolean; edit: TradeEditing }) {
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [state, setState] = useState<{ sending?: boolean; error?: string; saved?: number }>({});
+  const reason = typeof t.optional.missed_reason === 'string' ? t.optional.missed_reason : null;
+  const savePhotos = async () => {
+    setState({ sending: true });
+    try {
+      await sendTradeEdit('/api/notion', { dataSourceId: t.source.datasetId, pageId: t.source.recordId, values: {}, images: shots.map(({ preview: _p, ...img }) => img) });
+      forgetImages(t.id);
+      setShots([]);
+      setState({ saved: Date.now() });
+    } catch (e) {
+      setState({ error: plainError(e, "Couldn't save the photos.") });
+    }
+  };
+  return (
+    <details className="trade-card">
+      <summary className="trade-card__head">
+        <span className="rate-row__main">
+          <span className="strong">
+            {t.currency_pair} <span className="muted">· {t.setup}</span>
+          </span>
+          <span className="muted small">
+            {fmtDate(t.trade_date)}
+            {reason && ` · ${reason}`}
+          </span>
+        </span>
+        <span className={`num ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</span>
+        <Icon name="chevronDown" size={14} className="trade-card__chev" />
+      </summary>
+      <div className="trade-card__body trade-card__body--single">
+        {(!edit.fields || edit.fields.has('observations')) && <NoteField t={t} k="observations" label="Notes" placeholder="Why you missed it, and what you'd do next time" onEdit={edit.onEdit} />}
+        {live && t.source.kind === 'notion' ? (
+          <>
+            <PhotoNotes
+              key={state.saved}
+              shots={shots}
+              onChange={setShots}
+              onFiles={(f) => void Promise.all([...f].filter((x) => x.type.startsWith('image/')).map((x) => toShot(x, 'missed'))).then((s) => setShots((cur) => [...cur, ...s].slice(0, 6)))}
+              disabled={state.sending}
+              saved={<TradeImages key={state.saved} trade={t} live inline />}
+            />
+            {shots.length > 0 && (
+              <button className="btn btn--primary btn--sm trade-card__done" onClick={() => void savePhotos()} disabled={state.sending}>
+                {state.sending ? 'Saving…' : `Save ${shots.length} photo${shots.length === 1 ? '' : 's'}`}
+              </button>
+            )}
+          </>
+        ) : (
+          <TradeImages trade={t} live={false} inline />
+        )}
+        {state.error && <p className="notice notice--error" role="alert">{state.error}</p>}
+      </div>
+    </details>
+  );
+}
+
+export function MissedTradeCards({ trades, live, ...edit }: { trades: StandardTrade[]; live: boolean } & TradeEditing) {
+  return (
+    <ul className="trade-cards">
+      {trades.map((t) => (
+        <li key={t.id}>
+          <MissedCard t={t} live={live} edit={edit} />
+        </li>
+      ))}
+    </ul>
   );
 }

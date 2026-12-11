@@ -1,8 +1,8 @@
 import { decisionSummary, emotionHeadline, emotionInsights, EMOTION_VERDICT, oldYouLine, type Moment } from '../moments/moments';
 import { breakdown, performance, type PerformanceStats } from '../analytics/analytics';
 import { getDimension } from '../analytics/dimensions';
-import { tagSummary } from '../tags/tags';
-import { ratingGaps } from './rating';
+import { psychologyTone, tagSummary, tagsOf } from '../tags/tags';
+import { originalRating, ratingGaps, reviewRating } from './rating';
 import type { PeriodRange, ReviewPeriod } from '../analytics/review';
 import { dailyFlow, flowByDayOutcome, flowTagImpact, type FlowEntry } from '../flow/flow';
 import type { StandardTrade } from '../trades/types';
@@ -34,7 +34,9 @@ export type AsrBlock =
   /** `image` refers to AsrImage.key; skipped when that image wasn't supplied. */
   | { type: 'image'; image: string; caption: string }
   | { type: 'divider' }
-  | { type: 'todo'; text: string; checked?: boolean };
+  | { type: 'todo'; text: string; checked?: boolean }
+  /** A dropdown: `rich` is always shown, `children` when opened. */
+  | { type: 'toggle'; rich: Rich; children: AsrBlock[] };
 
 export interface AsrProperties {
   period: 'Weekly' | 'Monthly' | 'Quarterly';
@@ -125,6 +127,36 @@ function tradeLine(t: StandardTrade): Rich {
     span(` · ${detail} · `),
     span(r(t.result_r), { bold: true, color: tone(t.result_r) }),
   ];
+}
+
+const stars = (n: number | null) => (n === null ? '' : '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n)));
+const text = (t: StandardTrade, k: string) => (typeof t.optional[k] === 'string' && (t.optional[k] as string).trim() ? (t.optional[k] as string).trim() : null);
+
+/** One trade as a dropdown: the line you see, then its tags, ratings and notes before and after the trade. */
+export function tradeToggle(t: StandardTrade): AsrBlock {
+  const x = tagsOf(t);
+  const orig = originalRating(t);
+  const rev = reviewRating(t);
+  const tagLine = (label: string, tags: string[], color?: (tag: string) => RichSpan['color']): Rich[] =>
+    tags.length ? [[span(`${label}: `, { color: 'gray' }), ...tags.flatMap((tag, i) => [...(i ? [span(', ')] : []), span(tag, { color: color?.(tag) })])]] : [];
+  const psych = (tag: string) => ({ good: 'green', bad: 'red', neutral: undefined } as const)[psychologyTone(tag)];
+  const side = (title: string, rating: number | null, items: Rich[]): AsrBlock[] =>
+    items.length || rating !== null ? [{ type: 'paragraph', rich: [span(title, { bold: true }), ...(rating !== null ? [span(`  ${stars(rating)}`)] : [])] }, ...(items.length ? [{ type: 'bullets' as const, items }] : [])] : [];
+  const missedReason = text(t, 'missed_reason');
+  const notes: AsrBlock[] = (
+    [
+      ['Missed because', missedReason],
+      ['Lesson', text(t, 'lesson')],
+      ['Observations', text(t, 'observations')],
+    ] as const
+  ).flatMap(([label, v]) => (v ? [{ type: 'paragraph' as const, rich: [span(`${label}: `, { bold: true }), span(v)] }] : []));
+  const summary = [...tradeLine(t), ...(orig !== null || rev !== null ? [span(`  ${orig ?? '–'}★ → ${rev ?? '–'}★`, { color: 'gray' })] : [])];
+  const children = [
+    ...side('Before the trade', orig, [...tagLine('Positive', x.prePositive, () => 'green'), ...tagLine('Negative', x.preNegative, () => 'red'), ...tagLine('Psychology', x.prePsychology, psych)]),
+    ...side('After the trade', rev, [...tagLine('Positive', x.postPositive, () => 'green'), ...tagLine('Negative', x.postNegative, () => 'red'), ...tagLine('Psychology', x.postPsychology, psych)]),
+    ...notes,
+  ];
+  return { type: 'toggle', rich: summary, children: children.length ? children : [{ type: 'paragraph', rich: [span('Not assessed yet.', { color: 'gray' })] }] };
 }
 
 function scoreRow(label: string, now: string, prev: string, delta?: { value: number | null; unit: string; dp?: number; invert?: boolean }): Rich[] {
@@ -465,6 +497,12 @@ export function buildAsr(input: AsrInput): AsrDocument {
   }
 
   // Missed
+  // Every trade of the week as a dropdown, before vs after.
+  if (period === 'week' && taken.length) {
+    blocks.push({ type: 'heading', level: 2, text: 'Trades' });
+    blocks.push(...[...taken].sort((a, b) => a.trade_date.localeCompare(b.trade_date)).map(tradeToggle));
+  }
+
   if (missed.length) {
     const left = missed.filter((t) => t.result_r > 0).reduce((a, t) => a + t.result_r, 0);
     blocks.push({ type: 'heading', level: 2, text: 'Missed trades' });
@@ -472,7 +510,8 @@ export function buildAsr(input: AsrInput): AsrDocument {
       type: 'paragraph',
       rich: [span(`${missed.length} missed trade${missed.length === 1 ? '' : 's'} — `), span(r(left), { bold: true, color: left > 0 ? 'green' : undefined }), span(' left on the table from would-be winners.')],
     });
-    blocks.push({
+    if (period === 'week') blocks.push(...[...missed].sort((a, b) => a.trade_date.localeCompare(b.trade_date)).map(tradeToggle));
+    else blocks.push({
       type: 'bullets',
       items: missed.slice(0, 10).map((t) => {
         const line = tradeLine(t);

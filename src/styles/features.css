@@ -4514,3 +4514,5 @@ button.tp-more:hover {
 .moment-page__delete { margin-right: auto; }
 .moment-page__delete, .journal__delete { color: var(--loss, #c0392b); }
 .trade-card__done { justify-self: start; margin-top: var(--space-2); }
+.trade-card__body--single { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.review-generate { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; padding: var(--space-5); }

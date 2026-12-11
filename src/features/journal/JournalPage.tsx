@@ -259,7 +259,7 @@ export function JournalPage({
       !f.required &&
       ![
         'trade_notes', 'trading_plan', 'strategy', 'entry_price', 'exit_price', 'profit_loss_amount', 'management_style', ...TAG_FIELDS, 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
-        'technical_review_tags', 'psychology_review_tags', 'review_rating', 'lesson', 'review_status', 'trade_status', 'missed_reason',
+        'technical_review_tags', 'psychology_review_tags', 'review_rating', 'lesson', 'observations', 'review_status', 'trade_status', 'missed_reason',
       ].includes(f.key),
   );
   const hasAmount = trades.some((t) => amountOf(t) !== null);

@@ -26,7 +26,7 @@ import { DailyReviewPage } from './DailyReviewPage';
 import { WeekEquity } from './WeekEquity';
 import { DaySummaries, DisciplinePanel, GapsPanel, MonthByMonth, PatternsPanel, PlanPanel, RepeatableTagsPanel, ScoreTrend, SubPanels, type FocusCandidate } from './CentreSections';
 import { FocusAreas } from './FocusAreas';
-import { RatingGapsPanel, TradeReviewCards } from './RatingReview';
+import { MissedTradeCards, RatingGapsPanel, TradeReviewCards } from './RatingReview';
 import { useTradeEditing } from './useTradeEditing';
 import { plainError } from '../../domain/plainError';
 import { ReflectionPanel, WeekChecklist, type WeekStep } from './WeeklyFlow';
@@ -508,16 +508,9 @@ function PeriodReview({
               {missed.length === 1 ? '' : 's'} — <span className="num-gain">{fmtR(missedR)}</span> left on the table from would-be winners. Taking them all would
               have made {fmtR(potentialNet)} instead of {fmtR(perf.netR)}.
             </p>
-            <ul className="chips">
-              {missed.map((t) => (
-                <li key={t.id} className="chip">
-                  {t.currency_pair} · {fmtR(t.result_r)}
-                  {typeof t.optional.missed_reason === 'string' && <span className="muted"> · {t.optional.missed_reason}</span>}
-                </li>
-              ))}
-            </ul>
           </div>
         )}
+        {missed.length > 0 && <MissedTradeCards trades={[...missed].sort((a, b) => a.trade_date.localeCompare(b.trade_date))} live={publishing.live} {...editing} />}
       </section>
     ),
     plan: (
@@ -658,6 +651,17 @@ function PeriodReview({
               )}
             </Fragment>
           ))}
+          {period === 'week' && (
+            <section className="panel review-generate">
+              <div>
+                <h2 className="section-title">Weekly report</h2>
+                <p className="section-sub">Every trade and missed trade as a dropdown with its before vs after, plus your stats, objectives and reflection, as one page in Notion.</p>
+              </div>
+              <button className="btn btn--primary" onClick={() => setAsrOpen(true)}>
+                <Icon name="send" size={14} /> {published ? 'Generate again' : 'Generate report'}
+              </button>
+            </section>
+          )}
         </>
       )}
 
