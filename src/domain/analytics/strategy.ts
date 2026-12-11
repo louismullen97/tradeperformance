@@ -120,9 +120,12 @@ export function planTagRefs(trades: StandardTrade[], names: string[]): TagRef[] 
 /** A trade is on plan when it carries at least 2 of the plan's tags (all of them if the plan has fewer). */
 export const onPlan = (t: StandardTrade, refs: TagRef[]) => refs.filter((r) => tagGroup(r.groupKey).values(t).includes(r.tag)).length >= Math.min(2, refs.length);
 
-/** What a new plan starts with: the best-paying tags, those seen on 10+ trades first (a small journal has few). */
+/** A plan is built from Technical tags only: the conditions you can see on the chart before entering. */
+export const planOptions = (trades: StandardTrade[]) => tagResults(trades).filter((r) => r.groupKey === 'technical');
+
+/** What a new plan starts with: the best-paying technical tags, those seen on 10+ trades first (a small journal has few). */
 export const suggestedTags = (trades: StandardTrade[], n = 3) =>
-  tagResults(trades)
+  planOptions(trades)
     .filter((r) => (r.stats.avgR ?? 0) > 0)
     .sort((a, b) => Number(a.lowSample) - Number(b.lowSample))
     .slice(0, n);
