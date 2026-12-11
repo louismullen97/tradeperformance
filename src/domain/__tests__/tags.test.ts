@@ -6,7 +6,7 @@ import { createSuggestedConfig } from '../mapping/config';
 import { reconcileMapping } from '../mapping/reconcile';
 import type { SourceProperty, SourceRecord } from '../source/types';
 import { schemaFingerprint } from '../source/types';
-import { badTagsOf, canonicalBehaviour, goodTagsOf, tagGroups, tagsOf } from '../tags/tags';
+import { badTagsOf, canonicalBehaviour, goodTagsOf, tagGroup, tagGroups, tagsOf } from '../tags/tags';
 import type { StandardTrade } from '../trades/types';
 import { validateRecords } from '../validation/validate';
 
@@ -48,10 +48,10 @@ describe('journal tag columns', () => {
     const report = validateRecords(records, props, config, TRADE_FIELDS);
     expect(report.extraTagColumns).toEqual([{ propertyId: 'conf', name: 'Entry checklist' }]);
     const trades = buildImportBatch(report, {}, dataset, config, TRADE_FIELDS).trades;
-    expect(tagsOf(trades[0])).toMatchObject({ behaviour: ['Followed plan'], technical: ['Inline with HTF Trend'], custom: { 'Entry checklist': ['Retest confirmed'] } });
-    // Spelling is normalised, and a behavioural missed reason counts as behaviour.
-    expect(tagsOf(trades[1]).behaviour).toEqual(['Revenge trading', 'Hesitation']);
-    expect(tagGroups(trades).map((g) => g.label)).toEqual(['Behaviour', 'Technical', 'Entry checklist']);
+    expect(tagsOf(trades[0])).toMatchObject({ postPsychology: ['Followed plan'], prePositive: ['Inline with HTF Trend'], custom: { 'Entry checklist': ['Retest confirmed'] } });
+    // Spelling is normalised, and a behavioural missed reason counts as post-trade psychology.
+    expect(tagsOf(trades[1]).postPsychology).toEqual(['Revenge trading', 'Hesitation']);
+    expect(tagGroups(trades).map((g) => g.label)).toEqual(['Pre-trade positive technicals', 'Post-trade psychology', 'Entry checklist']);
   });
 
   it('keeps working after old Positive/Negative columns are deleted', () => {
@@ -70,11 +70,28 @@ const t = (setup: string, r: number, optional: Record<string, unknown>): Standar
 });
 
 describe('tag organisation', () => {
-  it('sorts older Positive/Negative tags: negatives are mistakes, other positives are technical', () => {
+  it('sorts older Positive/Negative tags: behaviours are psychology, the rest technicals', () => {
     const trade = t('3 Touch', -1, { positive_tags: ['Inline with HTF Trend'], negative_tags: ['revenge-trading', 'sl-placement'] });
-    expect(tagsOf(trade)).toMatchObject({ behaviour: ['Revenge trading', 'sl-placement'], technical: ['Inline with HTF Trend'] });
-    expect(badTagsOf(trade)).toEqual(['Revenge trading', 'sl-placement']);
-    expect(goodTagsOf(trade)).toEqual([]);
+    expect(tagsOf(trade)).toMatchObject({ postPsychology: ['Revenge trading'], postNegative: ['sl-placement'], prePositive: ['Inline with HTF Trend'] });
+    expect(badTagsOf(trade)).toEqual(['sl-placement', 'Revenge trading']);
+    expect(goodTagsOf(trade)).toEqual(['Inline with HTF Trend']);
+  });
+  it('splits older Technical columns by tone and folds Behaviour into post-trade psychology', () => {
+    const trade = t('3 Touch', 1, {
+      technical_tags: ['Inline with HTF Trend', 'Closed outside of structure', 'weak 2nd base'], psychology_tags: ['Felt calm', 'FOMO'],
+      technical_review_tags: ['Good entry', 'Poor SL placement'], behaviour_tags: ['Followed plan', 'moved-stop'], psychology_review_tags: ['Let emotion drive'],
+    });
+    expect(tagsOf(trade)).toMatchObject({
+      prePositive: ['Inline with HTF Trend'], preNegative: ['Closed outside of structure', 'weak 2nd base'], prePsychology: ['Felt calm', 'FOMO'],
+      postPositive: ['Good entry'], postNegative: ['Poor SL placement'], postPsychology: ['Followed plan', 'Moved stop', 'Let emotion drive'],
+    });
+    // Wins to mistakes counts positives against negatives, psychology by its tone.
+    expect([goodTagsOf(trade).length, badTagsOf(trade).length]).toEqual([4, 6]);
+  });
+  it('reads only the new columns once a journal has them', () => {
+    const trade = t('3 Touch', 1, { pre_positive_tags: ['Two clear tops'], pre_negative_tags: null, technical_tags: ['Inline with HTF Trend'] });
+    expect(tagsOf(trade)).toMatchObject({ prePositive: ['Two clear tops'], preNegative: [] });
+    expect(tagGroup('technical').values(trade)).toEqual(['Two clear tops']);
   });
   it('recognises common spellings', () => {
     expect(['FOMO', 'early-exit', 'Felt calm', 'Max trades reached', 'Breakout'].map(canonicalBehaviour)).toEqual(['FOMO entry', 'Early exit', 'Calm', 'Followed plan', null]);
@@ -87,8 +104,8 @@ describe('tag organisation', () => {
     ];
     const [row] = tagsBySetup(trades);
     expect(row.setup).toBe('3 Touch');
-    expect(row.best[0]).toMatchObject({ tag: 'Inline with HTF Trend', group: 'Technical', lowSample: false });
-    expect(row.worst[0]).toMatchObject({ tag: 'Early exit', group: 'Behaviour', lowSample: true });
+    expect(row.best[0]).toMatchObject({ tag: 'Inline with HTF Trend', group: 'Pre-trade positive technicals', lowSample: false });
+    expect(row.worst[0]).toMatchObject({ tag: 'Early exit', group: 'Post-trade psychology', lowSample: true });
   });
 });
 
@@ -110,12 +127,23 @@ describe('insights', () => {
     const flowInsight = losses.find((i) => i.factor === 'Flow')!;
     expect(flowInsight).toMatchObject({ value: 'Low', hits: 4, of: 4, share: 1, baseline: 0.4, lowSample: true });
     expect(insightSentence(flowInsight, 'loss')).toBe('4 of your 4 losses (100%) came on low-flow days (under 5) — only 40% of all your trades did.');
-    expect(losses.some((i) => i.factor === 'Behaviour' && i.value === 'Revenge trading')).toBe(true);
+    expect(losses.some((i) => i.factor === 'Post-trade psychology' && i.value === 'Revenge trading')).toBe(true);
   });
   it('finds what winning trades have in common', () => {
     expect(commonFactors(trades, 'win', { flow: entries }).find((i) => i.factor === 'Flow')).toMatchObject({ value: 'High', hits: 6, share: 1, baseline: 0.6 });
   });
   it('stays quiet without enough trades', () => {
     expect(commonFactors(trades.slice(0, 3), 'loss', { flow: entries })).toEqual([]);
+  });
+});
+
+describe('pre/post tag columns', () => {
+  it('maps the six new columns next to the old ones', () => {
+    const names = ['Pre-trade positive technicals', 'Pre-trade negative technicals', 'Pre-trade psychology', 'Post-trade positive technicals', 'Post-trade negative technicals', 'Post-trade psychology'];
+    const all = [...props, P('tr', 'Technical review', 'multi_select'), P('pr', 'Psychology review', 'multi_select'), ...names.map((n, i) => P(`n${i}`, n, 'multi_select'))];
+    const config = createSuggestedConfig(dataset, { datasetId: 'ds', properties: all, fingerprint: schemaFingerprint(all) }, TRADE_FIELDS);
+    const name = (k: string) => all.find((p) => p.id === config.entries[k]?.propertyId)?.name ?? null;
+    expect(['pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'post_positive_tags', 'post_negative_tags', 'post_psychology_tags'].map(name)).toEqual(names);
+    expect(['technical_tags', 'psychology_tags', 'behaviour_tags', 'technical_review_tags', 'psychology_review_tags'].map(name)).toEqual(['Technical', 'Psychology', 'Behaviour', 'Technical review', 'Psychology review']);
   });
 });

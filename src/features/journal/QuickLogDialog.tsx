@@ -12,7 +12,9 @@ import { TagPicker } from '../../ui/TagPicker';
 import { centreTarget } from '../../domain/centre/settings';
 
 /** Everything you log at the time of the trade, in one list. Post-trade fields are filled in later, in the weekly review. */
-const FIELDS = ['trade_date', 'currency_pair', 'direction', 'setup', 'account', 'risk_percentage', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style', 'execution_rating', 'technical_tags', 'psychology_tags'];
+const FIELDS = ['trade_date', 'currency_pair', 'direction', 'setup', 'account', 'risk_percentage', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style', 'execution_rating', 'pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags'];
+/** Older tag columns, hidden once the journal has the pre-trade ones. */
+const OLD_PRE = ['technical_tags', 'psychology_tags'];
 /** Values most traders repeat trade to trade, pre-filled from the last trade logged here. */
 const REMEMBER = ['account', 'risk_percentage', 'trading_session', 'timeframe', 'management_style', 'entry_type'];
 const MEMORY_KEY = 'tradelens.quicklog.v1';
@@ -114,7 +116,7 @@ export function QuickLogDialog({
   // A taken trade with no P/L yet is logged as open (when the journal has an Open status) and closed later from the Journal.
   const plOptional = kind === 'taken' && !!openOption;
   const closed = kind === 'taken' && !(plOptional && (values.profit_loss_percentage === undefined || values.profit_loss_percentage === null));
-  const shown = FIELDS.filter((k) => props?.[k] && (k !== 'missed_reason' || missedTrade));
+  const shown = FIELDS.filter((k) => props?.[k] && (k !== 'missed_reason' || missedTrade) && !(OLD_PRE.includes(k) && props.pre_positive_tags));
   const set = (k: string, v: TradeFieldValue) => setValues((prev) => ({ ...prev, [k]: v }));
   const missing = [...REQUIRED].filter((k) => props?.[k] && !(plOptional && k === 'profit_loss_percentage') && (values[k] === undefined || values[k] === null || values[k] === ''));
   const sending = state.kind === 'sending';

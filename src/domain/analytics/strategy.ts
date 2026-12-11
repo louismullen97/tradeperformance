@@ -121,7 +121,7 @@ export function planTagRefs(trades: StandardTrade[], names: string[]): TagRef[] 
 export const onPlan = (t: StandardTrade, refs: TagRef[]) => refs.filter((r) => tagGroup(r.groupKey).values(t).includes(r.tag)).length >= Math.min(2, refs.length);
 
 /** A plan is built from Technical tags only: the conditions you can see on the chart before entering. */
-export const planOptions = (trades: StandardTrade[]) => tagResults(trades).filter((r) => r.groupKey === 'technical');
+export const planOptions = (trades: StandardTrade[]) => tagResults(trades).filter((r) => r.groupKey === 'pre_positive');
 
 /** What a new plan starts with: the best-paying technical tags, those seen on 10+ trades first (a small journal has few). */
 export const suggestedTags = (trades: StandardTrade[], n = 3) =>

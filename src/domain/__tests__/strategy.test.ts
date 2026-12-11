@@ -63,14 +63,15 @@ describe('strategy', () => {
     const trades = strategyTrades(all, { setup: setupKey('3 Touch'), statuses: ['taken', 'backtest'], year: null });
     const withMood = [...trades, ...Array.from({ length: 3 }, () => t('2026-06-01', 1, '3 Touch', { psychology_tags: ['Calm'] }))];
     const rows = tagResults(withMood);
-    expect(rows.slice(0, 2).map((r) => r.tag)).toEqual(['Followed plan', 'Inline with HTF Trend']);
-    expect(rows[1]).toMatchObject({ groupKey: 'technical', lowSample: false });
-    expect(rows[1].stats.count).toBe(12);
+    expect(rows[0]).toMatchObject({ tag: 'Inline with HTF Trend', groupKey: 'pre_positive', lowSample: false });
+    expect(rows[0].stats.count).toBe(12);
     expect(rows.at(-1)!.stats.avgR).toBe(-1);
-    expect(rows.some((r) => r.groupKey === 'psychology')).toBe(false);
+    // Psychology (and Behaviour, which is psychology now) says nothing about the setup.
+    expect(rows.some((r) => ['pre_psychology', 'post_psychology'].includes(r.groupKey))).toBe(false);
+    // A focus area saved under the old Technical group still finds its trades.
     const chosen = [{ groupKey: 'technical', tag: 'Closed outside of structure' }];
     expect(trades.filter((x) => hasTags(x, chosen))).toHaveLength(8);
-    expect(tagResults(trades.filter((x) => hasTags(x, chosen))).map((r) => r.tag)).toEqual(expect.arrayContaining(['FOMO entry']));
+    expect(tagResults(trades.filter((x) => hasTags(x, chosen))).map((r) => r.tag)).toEqual(expect.arrayContaining(['Closed outside of structure']));
   });
 
 });
@@ -80,8 +81,9 @@ describe('trading plan', () => {
   it('suggests tags with 10+ trades that pay, and resolves saved names to their group', () => {
     expect(suggestedTags(touch).map((r) => r.tag)).toEqual(['Inline with HTF Trend']);
     const refs = planTagRefs(touch, ['Inline with HTF Trend', 'Followed plan', 'Gone']);
-    expect(refs.map((r) => r.groupKey)).toEqual(['technical', 'behaviour']);
-    expect(touch.filter((x) => onPlan(x, refs))).toHaveLength(6);
+    // Plans hold technicals; a psychology tag saved before the restructure is left out.
+    expect(refs.map((r) => r.groupKey)).toEqual(['pre_positive']);
+    expect(touch.filter((x) => onPlan(x, refs))).toHaveLength(12);
     expect(onPlan(touch[0], refs.slice(0, 1))).toBe(true);
   });
   it('reads a ticked Trading plan checkbox as Yes', () => {

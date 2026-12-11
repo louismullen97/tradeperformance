@@ -1,6 +1,6 @@
 import { originalRating, ratingGaps, reviewRating } from '../../domain/review/rating';
 import { REVIEW_STATUS, reviewProgress, reviewState, type ReviewState } from '../../domain/review/tradeReview';
-import { behaviourTone } from '../../domain/tags/tags';
+import { hasNewTags, psychologyTone, type TagTone } from '../../domain/tags/tags';
 import type { SyncState } from '../../domain/trades/writeback';
 import type { TradeEditing } from './useTradeEditing';
 import { TagPicker } from '../../ui/TagPicker';
@@ -9,38 +9,54 @@ import { fmtDate, fmtR, Icon, signTone } from '../../ui/primitives';
 
 type Tone = 'gain' | 'loss' | 'neutral';
 
+type Picker = { key: string; label: string; tone: (tag: string) => Tone };
+const TONE: Record<TagTone, Tone> = { good: 'gain', bad: 'loss', neutral: 'neutral' };
+const pos = () => 'gain' as const;
+const neg = () => 'loss' as const;
+const psy = (tag: string) => TONE[psychologyTone(tag)];
 /** The tag fields a trade card edits, before and after the trade. */
-const PRE: { key: string; label: string }[] = [
-  { key: 'technical_tags', label: 'Technical (why you entered)' },
-  { key: 'psychology_tags', label: 'Psychology (going in)' },
+const PRE: Picker[] = [
+  { key: 'pre_positive_tags', label: 'Positive technicals', tone: pos },
+  { key: 'pre_negative_tags', label: 'Negative technicals', tone: neg },
+  { key: 'pre_psychology_tags', label: 'Psychology', tone: psy },
 ];
-const POST: { key: string; label: string }[] = [
-  { key: 'behaviour_tags', label: 'Behaviour' },
-  { key: 'technical_review_tags', label: 'Technical review' },
-  { key: 'psychology_review_tags', label: 'Psychology review' },
+const POST: Picker[] = [
+  { key: 'post_positive_tags', label: 'Positive technicals', tone: pos },
+  { key: 'post_negative_tags', label: 'Negative technicals', tone: neg },
+  { key: 'post_psychology_tags', label: 'Psychology', tone: psy },
+];
+/** Journals not yet moved to the six columns keep their older ones. */
+const OLD_PRE: Picker[] = [
+  { key: 'technical_tags', label: 'Technical (why you entered)', tone: () => 'neutral' },
+  { key: 'psychology_tags', label: 'Psychology (going in)', tone: psy },
+];
+const OLD_POST: Picker[] = [
+  { key: 'behaviour_tags', label: 'Behaviour', tone: psy },
+  { key: 'technical_review_tags', label: 'Technical review', tone: () => 'neutral' },
+  { key: 'psychology_review_tags', label: 'Psychology review', tone: psy },
 ];
 
 const STATE_BADGE: Record<ReviewState, string> = { pending: 'badge--warning', ready: 'badge--info', reviewed: 'badge--positive' };
 const SYNC_LABEL: Record<SyncState, string> = { pending: 'Saving…', failed: 'Not saved to Notion', conflict: 'Changed in Notion' };
 const listOf = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
-const behaviourToneOf = (tag: string): Tone => (behaviourTone(tag) === 'good' ? 'gain' : behaviourTone(tag) === 'bad' ? 'loss' : 'neutral');
 
 /** The post-trade assessment of one trade: pre- and post-trade tags, review rating and lesson. */
 export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverwrite }: { t: StandardTrade } & Omit<TradeEditing, 'onRetry'>) {
   const has = (k: string) => !fields || fields.has(k);
   const orig = originalRating(t);
   const rev = reviewRating(t);
-  const picker = (f: { key: string; label: string }, toneOf?: (tag: string) => Tone) =>
-    has(f.key) && <TagPicker key={f.key} label={f.label} tone="neutral" toneOf={toneOf} options={options[f.key] ?? []} value={listOf(t.optional[f.key])} onChange={(v) => onEdit(t, { [f.key]: v })} />;
+  const fresh = hasNewTags(t) || !!fields?.has('pre_positive_tags');
+  const picker = (f: Picker) =>
+    has(f.key) && <TagPicker key={f.key} label={f.label} tone="neutral" toneOf={f.tone} options={options[f.key] ?? []} value={listOf(t.optional[f.key])} onChange={(v) => onEdit(t, { [f.key]: v })} />;
   return (
     <div className="trade-card__body">
       <div>
         <h3 className="label trade-card__group">Before the trade</h3>
-        {PRE.map((f) => picker(f))}
+        {(fresh ? PRE : OLD_PRE).map(picker)}
       </div>
       <div>
         <h3 className="label trade-card__group">After the trade</h3>
-        {POST.map((f) => picker(f, f.key === 'behaviour_tags' ? behaviourToneOf : undefined))}
+        {(fresh ? POST : OLD_POST).map(picker)}
         {has('review_rating') && (
           <div className="daily-field">
             <span className="label">Review rating {orig !== null && <span className="muted">(at the time: {orig}/5)</span>}</span>

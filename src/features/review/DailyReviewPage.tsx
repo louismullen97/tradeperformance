@@ -394,7 +394,7 @@ export function DailyReviewPage({
                         {t.currency_pair} <span className="muted">· {t.setup}</span>
                       </span>
                       <span className="list__sub">
-                        {isMissed(t) ? 'Missed' : [t.optional.trading_session, ...tagsOf(t).behaviour, ...tagsOf(t).technical].filter(Boolean).join(' · ') || 'Taken'}
+                        {isMissed(t) ? 'Missed' : [t.optional.trading_session, ...tagsOf(t).prePositive, ...tagsOf(t).preNegative].filter(Boolean).join(' · ') || 'Taken'}
                       </span>
                     </div>
                     <span className={`num ${isMissed(t) ? 'muted' : signTone(t.result_r)}`}>{fmtR(t.result_r)}</span>

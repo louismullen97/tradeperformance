@@ -18,7 +18,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const utc = (s: string) => new Date(`${s}T00:00:00Z`);
 const round = (n: number, dp = 2) => Math.round(n * 10 ** dp) / 10 ** dp;
 
-const TAG_KEYS = ['behaviour', 'technical', 'psychology', 'other_tags', 'execution_rating'];
+const TAG_KEYS = ['pre_positive', 'pre_negative', 'pre_psychology', 'post_positive', 'post_negative', 'post_psychology', 'behaviour', 'technical', 'psychology', 'technical_review', 'psychology_review', 'other_tags', 'execution_rating'];
 function dimension(key: string): Dimension | null {
   if (TAG_KEYS.includes(key) || key.startsWith('custom:')) return tagGroup(key);
   return DIMENSIONS.find((d) => d.key === key) ?? null;
