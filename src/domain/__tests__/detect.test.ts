@@ -50,8 +50,8 @@ describe('Trading Centre detection', () => {
   });
 });
 
-import { applyPlaybook, type PlaybookEntry } from '../centre/playbook';
-import { createPlanTarget } from '../import/targets';
+import { applyPlaybook, LocalStoragePlaybookRepository, type PlaybookEntry } from '../centre/playbook';
+import { createPlanTarget, createPlaybookTarget } from '../import/targets';
 import { LocalStoragePlanRepository } from '../review/daily';
 import { createSuggestedConfig } from '../mapping/config';
 import { validateRecords } from '../validation/validate';
@@ -93,6 +93,19 @@ describe('Playbook strategies', () => {
   it('fills strategy from the playbook by setup name, keeping any the journal recorded', () => {
     const out = applyPlaybook([trade('3 Touch'), trade('FVG', 'ICT'), trade('Unknown')], [entry('3 touch', 'Falcon'), entry('FVG', 'Falcon')]);
     expect(out.map((t) => getDimension('strategy').values(t))).toEqual([['Falcon'], ['ICT'], []]);
+  });
+});
+
+describe('Playbook sync', () => {
+  it('keeps trading plan rows that have no strategy', async () => {
+    const props = db('Playbook', [['Setup', 'title'], ['Strategy', 'select'], ['Plan tags', 'multi_select']]);
+    const repo = new LocalStoragePlaybookRepository(memory());
+    const target = createPlaybookTarget(repo);
+    const config = createSuggestedConfig(props.dataset, props.schema, target.fields, 'playbook');
+    const [setup, , tags] = props.schema.properties.map((p) => p.id);
+    const rec = { id: 'a', url: 'https://notion.so/a', values: { [setup]: { kind: 'text' as const, text: '2 Touch' }, [tags]: { kind: 'multi_select' as const, names: ['Inline with HTF Trend', 'Positioning'] } } };
+    await target.commit(validateRecords([rec], props.schema.properties, config, target.fields), {}, props.dataset, config);
+    expect((await repo.list()).map((e) => [e.setup, e.planTags])).toEqual([['2 Touch', ['Inline with HTF Trend', 'Positioning']]]);
   });
 });
 

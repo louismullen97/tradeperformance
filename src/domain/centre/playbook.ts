@@ -23,7 +23,8 @@ const text = (key: string, label: string, aliases: string[]): FieldDefinition =>
 
 export const PLAYBOOK_FIELDS: readonly FieldDefinition[] = [
   { key: 'setup', label: 'Setup', description: 'Setup name — must match the Setup in your journal.', required: true, valueKind: 'string', group: 'core', aliases: ['Setup', 'Name', 'Setup Name', 'Pattern', 'Model'], example: '3 Touch' },
-  { key: 'strategy', label: 'Strategy', description: 'The strategy the setup belongs to.', required: true, valueKind: 'string', group: 'core', aliases: ['Strategy', 'System', 'Methodology', 'Playbook'], example: 'Falcon' },
+  // Not required: a Trading plan row (or Main rules) often has no strategy, and a sync must keep it.
+  { key: 'strategy', label: 'Strategy', description: 'The strategy the setup belongs to.', required: false, valueKind: 'string', group: 'core', aliases: ['Strategy', 'System', 'Methodology', 'Playbook'], example: 'Falcon' },
   text('status', 'Status', ['Status', 'State', 'Active']),
   list('timeframes', 'Timeframes', ['Timeframes', 'Timeframe', 'TF']),
   list('sessions', 'Sessions', ['Sessions', 'Session', 'Killzones', 'Killzone']),

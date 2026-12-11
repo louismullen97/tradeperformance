@@ -4,7 +4,33 @@ import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
  * Small motion kit, no library: everything starts from where it is now, so a new change mid-animation
  * carries on from the current position instead of jumping (interruptible). Reduced motion turns it all off.
  */
-const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const read = (k: string) => {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+const MOTION_KEY = 'tradelens.motion';
+const COUNT_KEY = 'tradelens.countUp';
+/** Settings: all animations (on unless turned off), and counting numbers up (off unless turned on). */
+export const motionOn = () => read(MOTION_KEY) !== 'off';
+export const countUpOn = () => read(COUNT_KEY) === 'on';
+export function setMotionPref(key: 'motion' | 'countUp', on: boolean) {
+  try {
+    localStorage.setItem(key === 'motion' ? MOTION_KEY : COUNT_KEY, on ? 'on' : 'off');
+  } catch {
+    // Private mode: applies until the page is closed.
+  }
+  markMotion();
+}
+const systemReduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => systemReduced() || !motionOn();
+/** CSS turns animations off under html[data-motion="off"]. */
+const markMotion = () => {
+  if (reduced()) document.documentElement.dataset.motion = 'off';
+  else delete document.documentElement.dataset.motion;
+};
 
 /** Success pulse (ring + pop, green on buttons). Resolves when it has played, so a window can close after it. */
 export function pulse(el?: Element | null): Promise<void> {
@@ -126,7 +152,7 @@ export function CountUp({ value }: { value: ReactNode }) {
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!fig) return <>{value}</>;
+  if (!fig || !countUpOn()) return <>{value}</>;
   return <span ref={ref} aria-label={text!} />;
 }
 
@@ -135,6 +161,7 @@ export function CountUp({ value }: { value: ReactNode }) {
  * segmented control and sub-nav, and buttons marked `data-magnetic` leaning towards the pointer.
  */
 export function installMotion() {
+  markMotion();
   let queued = 0;
   const place = () => {
     queued = 0;

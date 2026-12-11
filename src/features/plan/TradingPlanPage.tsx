@@ -349,7 +349,8 @@ export function TradingPlanPage({ trades: repo, playbook, sync, live, setup }: {
   const mainEntry = book.find(isMainRules) ?? null;
   const mainTags = mainEntry?.planTags ?? [];
   const mainRefs = planTagRefs(pool, mainTags);
-  const plans = book.filter((e) => e.planTags?.length && !isMainRules(e));
+  // One card per setup: if Notion holds two rows for a setup, the one edits go to (entryFor) wins.
+  const plans = book.filter((e) => e.planTags?.length && !isMainRules(e) && entryFor(book, setupKey(e.setup)) === e);
   const open = (title: string, trades: StandardTrade[]) => setOpened({ title, trades });
   const close = () => {
     setEditing(null);

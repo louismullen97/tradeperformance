@@ -4,6 +4,7 @@ import type { TradeRepository } from '../../domain/trades/repository';
 import type { StandardTrade } from '../../domain/trades/types';
 import { PageHeader } from '../../ui/PageHeader';
 import { ruleReminderOn, setRuleReminder } from '../forecast/ForecastDialog';
+import { countUpOn, motionOn, setMotionPref } from '../../ui/motion';
 import { NotionEmbedsCard } from '../centre/NotionEmbedsCard';
 import { TradingCentreCard } from '../centre/TradingCentreCard';
 import type { ImportServices } from '../import-wizard/useImportWizard';
@@ -40,6 +41,11 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
     }
   };
   const [reminder, setReminder] = useState(ruleReminderOn);
+  const [motion, setMotion] = useState(() => ({ motion: motionOn(), countUp: countUpOn() }));
+  const pickMotion = (key: 'motion' | 'countUp', on: boolean) => {
+    setMotionPref(key, on);
+    setMotion((m) => ({ ...m, [key]: on }));
+  };
   const signOut = async () => {
     await fetch('/api/logout', { method: 'POST' }).catch(() => {});
     location.reload();
@@ -73,6 +79,29 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
           </div>
         </header>
       </section>
+
+      {(
+        [
+          ['motion', 'Animations', 'Buttons that bounce and pulse when saved, sliding tabs, rows that glide when sorted.'],
+          ['countUp', 'Count up numbers', 'Dashboard and review figures count up to their new value.'],
+        ] as const
+      ).map(([key, title, sub]) => (
+        <section key={key} className="panel">
+          <header className="panel__head">
+            <div>
+              <h2 className="section-title">{title}</h2>
+              <p className="small muted">{sub}</p>
+            </div>
+            <div className="segmented" role="radiogroup" aria-label={title}>
+              {[true, false].map((on) => (
+                <button key={String(on)} role="radio" aria-checked={motion[key] === on} className={motion[key] === on ? 'is-active' : ''} onClick={() => pickMotion(key, on)} disabled={key === 'countUp' && !motion.motion}>
+                  {on ? 'On' : 'Off'}
+                </button>
+              ))}
+            </div>
+          </header>
+        </section>
+      ))}
 
       <section className="panel">
         <header className="panel__head">

@@ -1241,23 +1241,25 @@ a.pill {
   to { transform: scaleX(0); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :is(.btn, .icon-btn, .tag-toggle, .tplan__option, .segmented button, .subnav__item, .tab, .toast button),
-  .segmented[data-ind]::before,
-  .subnav[data-ind]::before,
-  details::details-content {
-    transition: none;
-  }
-  .is-saved,
-  .btn--appear,
-  .toast__timer,
-  .detail-row > td > * {
-    animation: none;
-  }
+/* Animations off: Settings, or the device's reduce-motion setting (src/ui/motion.tsx sets data-motion). */
+:root[data-motion='off'] :is(.btn, .icon-btn, .tag-toggle, .tplan__option, .segmented button, .subnav__item, .tab, .toast button),
+:root[data-motion='off'] .segmented[data-ind]::before,
+:root[data-motion='off'] .subnav[data-ind]::before,
+:root[data-motion='off'] details::details-content {
+  transition: none;
+}
+:root[data-motion='off'] .is-saved,
+:root[data-motion='off'] .btn--appear,
+:root[data-motion='off'] .toast__timer,
+:root[data-motion='off'] .detail-row > td > * {
+  animation: none;
 }
 span.is-saved {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   border-radius: var(--radius-full);
+}
+:root[data-motion='off'] :is(.btn, .icon-btn, .tag-toggle, .tplan__option, .segmented button, .subnav__item, .tab, .toast button):active {
+  scale: 1;
 }
