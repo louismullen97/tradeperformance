@@ -94,7 +94,8 @@ export function QuickLogDialog({
     setProps(null);
     void (async () => {
       try {
-        const [cols, schema] = await Promise.all([sync.columnsOf(datasetId), connector.getSchema(datasetId)]);
+        const schema = await connector.getSchema(datasetId);
+        const cols = await sync.columnsFor(datasetId, schema);
         const byId = new Map(schema.properties.map((p) => [p.id, p]));
         const next: Record<string, SourceProperty> = Object.fromEntries(Object.entries(cols).flatMap(([k, id]) => (byId.has(id) ? [[k, byId.get(id)!]] : [])));
         setProps(next);

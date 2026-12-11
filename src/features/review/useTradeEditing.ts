@@ -42,8 +42,8 @@ export function useTradeEditing(
       const options: Record<string, string[]> = {};
       const fields = new Set<string>();
       for (const t of datasets) {
-        const cols = await sync.columns(t);
         const schema = await connector.getSchema(t.source.datasetId).catch(() => null);
+        const cols = schema ? await sync.columnsFor(t.source.datasetId, schema) : await sync.columns(t);
         for (const [key, propId] of Object.entries(cols)) {
           fields.add(key);
           options[key] = [...(options[key] ?? []), ...(schema?.properties.find((p) => p.id === propId)?.options ?? [])];
