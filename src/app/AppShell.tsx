@@ -1,14 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { Icon, relativeTime, Spinner, type IconName } from '../ui/primitives';
 
-export type View = 'overview' | 'journal' | 'performance' | 'strategy' | 'review' | 'psychology' | 'missed' | 'imports' | 'accounts' | 'settings';
+export type View = 'overview' | 'journal' | 'performance' | 'strategy' | 'plan' | 'review' | 'psychology' | 'missed' | 'imports' | 'accounts' | 'settings';
 
 /** Six destinations; the views folded into one (e.g. Missed under Journal) light up their parent. */
 const NAV: { label: string; icon: IconName; view: View; also?: View[] }[] = [
   { label: 'Dashboard', icon: 'grid', view: 'overview' },
   { label: 'Journal', icon: 'book', view: 'journal', also: ['missed'] },
   { label: 'Review', icon: 'refresh', view: 'review' },
-  { label: 'Analyse', icon: 'chart', view: 'performance', also: ['strategy', 'psychology'] },
+  { label: 'Analyse', icon: 'chart', view: 'performance', also: ['strategy', 'plan', 'psychology'] },
   { label: 'Accounts', icon: 'layers', view: 'accounts' },
   { label: 'Settings', icon: 'settings', view: 'settings', also: ['imports'] },
 ];
@@ -20,6 +20,7 @@ const CRUMBS: Record<View, string[]> = {
   review: ['Review'],
   performance: ['Analyse'],
   strategy: ['Analyse', 'Setups'],
+  plan: ['Analyse', 'Trading plan'],
   psychology: ['Analyse', 'Psychology'],
   accounts: ['Accounts'],
   settings: ['Settings'],

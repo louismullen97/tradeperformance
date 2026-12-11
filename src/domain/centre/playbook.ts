@@ -11,6 +11,8 @@ export interface PlaybookEntry {
   status: string | null;
   timeframes: string[];
   sessions: string[];
+  /** The 3–5 tags to look for in the next trade (Trading plan). */
+  planTags: string[];
   entryRules: string | null;
   invalidation: string | null;
   source: { kind: SourceKind; datasetId: string; datasetName: string; recordId: string; recordUrl?: string };
@@ -25,6 +27,7 @@ export const PLAYBOOK_FIELDS: readonly FieldDefinition[] = [
   text('status', 'Status', ['Status', 'State', 'Active']),
   list('timeframes', 'Timeframes', ['Timeframes', 'Timeframe', 'TF']),
   list('sessions', 'Sessions', ['Sessions', 'Session', 'Killzones', 'Killzone']),
+  list('plan_tags', 'Plan tags', ['Plan tags', 'Key tags', 'Plan Tags']),
   text('entry_rules', 'Entry rules', ['Entry rules', 'Entry Criteria', 'Rules', 'Criteria']),
   text('invalidation', 'Invalidation', ['Invalidation', 'Invalidations', 'Exit Rules', 'Stop Rules']),
 ];

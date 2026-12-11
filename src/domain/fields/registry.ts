@@ -214,6 +214,16 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
     example: 'Wait for the candle close',
   },
   {
+    key: 'trading_plan',
+    label: 'Trading plan',
+    description: 'Ticked when the trade is a model example for your trading plan.',
+    required: false,
+    valueKind: 'string',
+    group: 'meta',
+    aliases: ['Trading plan', 'Trading Plan Example', 'Plan example'],
+    example: 'Yes',
+  },
+  {
     key: 'review_status',
     label: 'Review status',
     description: 'Pending review → Ready for weekly review → Reviewed. Set by Tradelens.',

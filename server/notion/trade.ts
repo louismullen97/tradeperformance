@@ -28,6 +28,8 @@ export function toNotionValue(type: string, v: TradeFieldValue): unknown {
       return { title: rich(v) };
     case 'date':
       return { date: text(v) ? { start: text(v) } : null };
+    case 'checkbox':
+      return { checkbox: !!text(v) && text(v) !== 'No' };
     case 'relation':
       // Page ids, e.g. the trade a Moment became.
       return { relation: text(v).split(/[,\s]+/).flatMap((id) => (/^[0-9a-f-]{32,36}$/i.test(id) ? [{ id }] : [])) };
@@ -95,7 +97,7 @@ export async function ensureTradeRelation(client: NotionClient, dataSourceId: st
   return { propertyId: updated.properties[name].id };
 }
 
-export const COLUMN_TYPES = ['number', 'rich_text', 'date', 'select', 'multi_select'] as const;
+export const COLUMN_TYPES = ['number', 'rich_text', 'date', 'select', 'multi_select', 'checkbox'] as const;
 export type ColumnType = (typeof COLUMN_TYPES)[number];
 
 /** Returns the column called `name` (any letter case), adding it as `type` when the database has none. */

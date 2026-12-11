@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasTags, setupKey, setupTrend, strategySetups, strategyTrades, tagResults } from '../analytics/strategy';
+import { hasTags, onPlan, planTagRefs, setupKey, setupTrend, strategySetups, strategyTrades, suggestedTags, tagResults } from '../analytics/strategy';
 import { TRADE_FIELDS } from '../fields/registry';
 import { coerceValue } from '../validation/coerce';
 import { backtestOnly, isTaken, takenOnly, tradeStatus } from '../trades/status';
@@ -77,5 +77,21 @@ describe('strategy', () => {
     const trades = strategyTrades(all, { setup: setupKey('3 Touch'), statuses: ['taken', 'backtest'], year: null });
     expect(setupTrend(trades, 'year').map((r) => r.period)).toEqual(['2026', '2027']);
     expect(setupTrend(trades).map((r) => r.period)).toEqual(['2026 Q1', '2026 Q2', '2027 Q1']);
+  });
+});
+
+describe('trading plan', () => {
+  const touch = strategyTrades(all, { setup: '3 touch', statuses: ['taken', 'missed', 'backtest'], year: null });
+  it('suggests tags with 10+ trades that pay, and resolves saved names to their group', () => {
+    expect(suggestedTags(touch).map((r) => r.tag)).toEqual(['Inline with HTF Trend']);
+    const refs = planTagRefs(touch, ['Inline with HTF Trend', 'Followed plan', 'Gone']);
+    expect(refs.map((r) => r.groupKey)).toEqual(['technical', 'behaviour']);
+    expect(touch.filter((x) => onPlan(x, refs))).toHaveLength(6);
+    expect(onPlan(touch[0], refs.slice(0, 1))).toBe(true);
+  });
+  it('reads a ticked Trading plan checkbox as Yes', () => {
+    const field = TRADE_FIELDS.find((f) => f.key === 'trading_plan')!;
+    expect(coerceValue({ kind: 'checkbox', checked: true }, { id: 'p', name: 'Trading plan', type: 'checkbox' } as never, field)).toMatchObject({ value: 'Yes' });
+    expect(coerceValue({ kind: 'checkbox', checked: false }, { id: 'p', name: 'Trading plan', type: 'checkbox' } as never, field).status).toBe('empty');
   });
 });

@@ -125,3 +125,18 @@ export function setupTrend(trades: StandardTrade[], by: 'quarter' | 'year' = 'qu
   }
   return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([period, list]) => ({ period, stats: summarise(list) }));
 }
+
+/** Plan tags are saved by name; find the group each belongs to (psychology stays out, as in tagResults). */
+export function planTagRefs(trades: StandardTrade[], names: string[]): TagRef[] {
+  const groups = tagGroups(trades).filter((g) => g.kind !== 'psychology');
+  return names.flatMap((tag) => {
+    const g = groups.find((g) => trades.some((t) => g.values(t).includes(tag)));
+    return g ? [{ groupKey: g.key, tag }] : [];
+  });
+}
+
+/** A trade is on plan when it carries at least 2 of the plan's tags (all of them if the plan has fewer). */
+export const onPlan = (t: StandardTrade, refs: TagRef[]) => refs.filter((r) => tagGroup(r.groupKey).values(t).includes(r.tag)).length >= Math.min(2, refs.length);
+
+/** What a new plan starts with: the best-paying tags seen on 10+ trades. */
+export const suggestedTags = (trades: StandardTrade[], n = 3) => tagResults(trades).filter((r) => !r.lowSample && (r.stats.avgR ?? 0) > 0).slice(0, n);

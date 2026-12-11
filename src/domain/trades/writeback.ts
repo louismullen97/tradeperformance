@@ -93,6 +93,13 @@ export class TradeSync {
     return out;
   }
 
+  /** Records a column just added in Notion, so edits reach it before the next sync maps it. */
+  async addColumn(datasetId: string, key: string, propertyId: string, name: string, target = 'trades'): Promise<void> {
+    const config = (await this.mappings.find('notion', datasetId, target)) ?? (target === 'trades' ? await this.mappings.find('notion', datasetId) : null);
+    if (!config) return;
+    await this.mappings.save({ ...config, entries: { ...config.entries, [key]: { fieldKey: key, propertyId, propertyNameSnapshot: name, origin: 'manual', confidence: null } }, updatedAt: new Date().toISOString() });
+  }
+
   /**
    * Saves `changes` (field key → value) on the trade locally, then queues them for its Notion page.
    * `toNotion` converts a value into the column's format; returning undefined leaves that column alone.

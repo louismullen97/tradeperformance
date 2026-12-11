@@ -22,6 +22,7 @@ import { FlowZonePage } from '../features/psychology/FlowZonePage';
 import { TagsPerformance } from '../features/performance/TagsPerformance';
 import { EdgePage } from '../features/performance/EdgePage';
 import { StrategyPage } from '../features/strategy/StrategyPage';
+import { TradingPlanPage } from '../features/plan/TradingPlanPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { RuleStatus } from '../features/accounts/RuleStatus';
@@ -48,7 +49,7 @@ interface Route {
   setup?: string;
 }
 
-const VIEWS: View[] = ['overview', 'journal', 'performance', 'strategy', 'review', 'psychology', 'missed', 'imports', 'accounts', 'settings'];
+const VIEWS: View[] = ['overview', 'journal', 'performance', 'strategy', 'plan', 'review', 'psychology', 'missed', 'imports', 'accounts', 'settings'];
 
 function safeDecode(s: string): string {
   try {
@@ -68,7 +69,7 @@ function routeFromHash(fallback: View): Route {
     psych: sub === 'flow' ? 'flow' : 'overview',
     period: sub === 'month' || sub === 'week' || sub === 'quarter' ? sub : 'day',
     date: sub === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(extra ?? '') ? extra : undefined,
-    setup: head === 'strategy' && sub ? safeDecode(sub) : undefined,
+    setup: (head === 'strategy' || head === 'plan') && sub ? safeDecode(sub) : undefined,
   };
 }
 
@@ -324,6 +325,7 @@ export function App({
         {view === 'performance' && sub === 'tags' && <TagsPerformance key={String(analyseMissed)} trades={analysed} />}
         {view === 'performance' && sub === 'edge' && <EdgePage key={String(analyseMissed)} trades={analysed} />}
         {view === 'strategy' && <StrategyPage key={String(analyseMissed)} trades={analysed} setup={setup} />}
+        {view === 'plan' && playbook && <TradingPlanPage trades={trades} playbook={playbook} sync={tradeSync} live={!demo} setup={setup} />}
         {view === 'review' && (
           <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: momentServices, open: openMoment }} forecasts={forecasts} />
         )}

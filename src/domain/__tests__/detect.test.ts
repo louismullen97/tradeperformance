@@ -89,7 +89,7 @@ describe('Playbook strategies', () => {
     optional: strategy ? { strategy } : {},
     source: { kind: 'notion', datasetId: 'd', datasetName: 'J', recordId: setup, mappingConfigId: 'm', batchId: 'b', importedAt: '', originalValues: {} },
   });
-  const entry = (setup: string, strategy: string): PlaybookEntry => ({ id: setup, setup, strategy, status: 'Active', timeframes: [], sessions: [], entryRules: null, invalidation: null, source: { kind: 'notion', datasetId: 'p', datasetName: 'Playbook', recordId: setup } });
+  const entry = (setup: string, strategy: string): PlaybookEntry => ({ id: setup, setup, strategy, status: 'Active', timeframes: [], sessions: [], planTags: [], entryRules: null, invalidation: null, source: { kind: 'notion', datasetId: 'p', datasetName: 'Playbook', recordId: setup } });
   it('fills strategy from the playbook by setup name, keeping any the journal recorded', () => {
     const out = applyPlaybook([trade('3 Touch'), trade('FVG', 'ICT'), trade('Unknown')], [entry('3 touch', 'Falcon'), entry('FVG', 'Falcon')]);
     expect(out.map((t) => getDimension('strategy').values(t))).toEqual([['Falcon'], ['ICT'], []]);

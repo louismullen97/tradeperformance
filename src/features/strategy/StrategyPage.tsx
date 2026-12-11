@@ -147,6 +147,9 @@ export function StrategyPage({ trades: repo, setup: routeSetup }: { trades: Trad
               {chosen.length ? ` with every tag below, ${trades.length} of ${pool.length} trades.` : ', every included trade. Press + on a tag to narrow it down.'}
             </p>
           </div>
+          <a className="btn btn--sm btn--pill" href={`#/plan/${encodeURIComponent(active.key)}${chosen.length ? `?tags=${encodeURIComponent(chosen.map((c) => c.tag).join('|'))}` : ''}`}>
+            Make it a plan
+          </a>
         </header>
         <div className="metrics metrics--flat">
           <Stat label="Trades" value={stats.count} foot={`${stats.wins}W · ${stats.losses}L · ${stats.breakeven} BE`} />
