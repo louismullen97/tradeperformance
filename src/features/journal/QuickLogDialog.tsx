@@ -1,4 +1,4 @@
-import { pulse } from '../../ui/motion';
+import { useSlide } from '../../ui/motion';
 import { useEffect, useRef, useState } from 'react';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
 import type { DataSourceConnector, SourceProperty } from '../../domain/source/types';
@@ -13,7 +13,12 @@ import { TagPicker } from '../../ui/TagPicker';
 import { centreTarget } from '../../domain/centre/settings';
 
 /** Everything you log at the time of the trade, in one list. Post-trade fields are filled in later, in the weekly review. */
-const FIELDS = ['trade_date', 'currency_pair', 'direction', 'setup', 'account', 'risk_percentage', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style', 'execution_rating', 'pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags'];
+/** Three short steps instead of one long sheet; you can log from any step once the trade's basics are in. */
+const STEPS = [
+  { title: 'The trade', fields: ['currency_pair', 'direction', 'setup', 'trade_date', 'account', 'risk_percentage', 'profit_loss_percentage', 'missed_reason'] },
+  { title: 'Why you took it', fields: ['pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'execution_rating'] },
+  { title: 'Context', fields: ['trading_session', 'timeframe', 'entry_type', 'management_style'] },
+];
 /** Older tag columns, hidden once the journal has the pre-trade ones. */
 const OLD_PRE = ['technical_tags', 'psychology_tags'];
 /** Values most traders repeat trade to trade, pre-filled from the last trade logged here. */
@@ -47,7 +52,7 @@ export const matchPair = (typed: string, options: string[]) => options.find((o) 
 export function QuickLogDialog({
   open,
   onClose,
-  onLogged,
+  onSaving,
   sync,
   connector,
   datasets,
@@ -57,7 +62,8 @@ export function QuickLogDialog({
   /** Values to start with, e.g. a Moment's pair and setup on "Took it". */
   prefill?: Record<string, TradeFieldValue>;
   onClose: () => void;
-  onLogged: (t: StandardTrade) => void;
+  /** Called as the window closes, with the save still running behind it. If it fails, the window reopens with the trade kept. */
+  onSaving: (saving: Promise<StandardTrade>) => void;
   sync: TradeSync;
   connector: DataSourceConnector;
   /** Journals with trades in Tradelens, most recent first. */
@@ -66,8 +72,12 @@ export function QuickLogDialog({
   const [datasetId, setDatasetId] = useState('');
   const [props, setProps] = useState<Record<string, SourceProperty> | null>(null);
   const [values, setValues] = useState<Record<string, TradeFieldValue>>({});
-  const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
-  const logRef = useRef<HTMLButtonElement>(null);
+  const [state, setState] = useState<{ kind: 'idle' } | { kind: 'error'; message: string }>({ kind: 'idle' });
+  const [step, setStep] = useState(0);
+  const stepsRef = useRef<HTMLElement>(null);
+  useSlide(stepsRef, String(step));
+  // Why the last background save failed, shown when the window reopens with that trade.
+  const failed = useRef<string | null>(null);
   const [kind, setKind] = useState<'taken' | 'missed'>('taken');
   const [shots, setShots] = useState<Shot[]>([]);
   const [notes, setNotes] = useState('');
@@ -82,9 +92,11 @@ export function QuickLogDialog({
         setKind('taken');
         setShots([]);
         setNotes('');
+        setStep(0);
       }
       keep.current = false;
-      setState({ kind: 'idle' });
+      setState(failed.current ? { kind: 'error', message: failed.current } : { kind: 'idle' });
+      failed.current = null;
       // Always your Trading Centre journal; you only choose Taken or Missed.
       setDatasetId((id) => id || (datasets.some((d) => d.id === centreTarget('trades')) ? centreTarget('trades')! : datasets[0]?.id) || '');
     }
@@ -119,10 +131,13 @@ export function QuickLogDialog({
   // A taken trade with no P/L yet is logged as open (when the journal has an Open status) and closed later from the Journal.
   const plOptional = kind === 'taken' && !!openOption;
   const closed = kind === 'taken' && !(plOptional && (values.profit_loss_percentage === undefined || values.profit_loss_percentage === null));
-  const shown = FIELDS.filter((k) => props?.[k] && (k !== 'missed_reason' || missedTrade) && !(OLD_PRE.includes(k) && props.pre_positive_tags));
+  const has = (k: string) => !!props?.[k] && (k !== 'missed_reason' || missedTrade) && !(OLD_PRE.includes(k) && props.pre_positive_tags);
+  // A step with none of its columns in this journal is skipped; Context always has notes and photos.
+  const steps = STEPS.map((st, i) => ({ ...st, fields: st.fields.filter(has), last: i === STEPS.length - 1 })).filter((st) => st.fields.length || st.last);
+  const at = Math.min(step, steps.length - 1);
+  const current = steps[at];
   const set = (k: string, v: TradeFieldValue) => setValues((prev) => ({ ...prev, [k]: v }));
   const missing = [...REQUIRED].filter((k) => props?.[k] && !(plOptional && k === 'profit_loss_percentage') && (values[k] === undefined || values[k] === null || values[k] === ''));
-  const sending = state.kind === 'sending';
 
   const addFiles = async (files: Iterable<File>) => {
     try {
@@ -133,28 +148,30 @@ export function QuickLogDialog({
     }
   };
 
-  const submit = async () => {
+  const submit = () => {
     const ds = datasets.find((d) => d.id === datasetId);
-    if (!ds || !props) return;
-    setState({ kind: 'sending' });
+    if (!ds || !props || missing.length) return;
     const extra: Record<string, TradeFieldValue> = {};
     const status = kind === 'missed' ? statusOption(/miss/i) : closed ? statusOption(/taken/i) : openOption;
     if (status) extra.trade_status = status;
     if (props.review_status && closed) extra.review_status = 'Pending review';
-    try {
-      // Notes go in the journal's Notes column when it has one (Tradelens shows them there), else in the page itself.
-      const inColumn = !!props.trade_notes && notes.trim().length <= 2000;
-      const trade = await sync.log(ds, { ...values, ...extra, ...(inColumn && notes.trim() && { trade_notes: notes.trim() }) }, (k, v) =>
-        DEF.get(k)?.unit === 'percent' && props[k]?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v,
-        { images: shots.map(({ preview: _p, ...img }) => img), notes: inColumn ? undefined : notes },
-      );
-      remember(values);
-      onLogged(trade);
-      await pulse(logRef.current);
-      onClose();
-    } catch (e) {
-      setState({ kind: 'error', message: plainError(e) });
-    }
+    // Notes go in the journal's Notes column when it has one (Tradelens shows them there), else in the page itself.
+    const inColumn = !!props.trade_notes && notes.trim().length <= 2000;
+    const saving = sync.log(ds, { ...values, ...extra, ...(inColumn && notes.trim() && { trade_notes: notes.trim() }) }, (k, v) =>
+      DEF.get(k)?.unit === 'percent' && props[k]?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v,
+      { images: shots.map(({ preview: _p, ...img }) => img), notes: inColumn ? undefined : notes },
+    );
+    // Close now and save behind it. Nothing typed is lost: a failed save keeps this trade for the window to reopen with.
+    saving.then(
+      () => remember(values),
+      (e) => {
+        keep.current = true;
+        failed.current = `Not saved to Notion: ${plainError(e)} Your trade is still here.`;
+      },
+    );
+    onSaving(saving);
+    keep.current = false;
+    onClose();
   };
 
   const input = (k: string) => {
@@ -190,7 +207,6 @@ export function QuickLogDialog({
             autoCapitalize="characters"
             value={typeof v === 'string' ? v : ''}
             onChange={(e) => set(k, matchPair(e.target.value, prop.options!))}
-            disabled={sending}
           />
           <datalist id="quick-log-pairs">
             {prop.options.map((o) => (
@@ -204,7 +220,7 @@ export function QuickLogDialog({
         <label key={k} className="field">
           <span className="label">{label}</span>
           <span className="select">
-            <select value={typeof v === 'string' ? v : ''} onChange={(e) => set(k, e.target.value || null)} disabled={sending}>
+            <select value={typeof v === 'string' ? v : ''} onChange={(e) => set(k, e.target.value || null)}>
               <option value="">Choose…</option>
               {prop.options.map((o) => (
                 <option key={o}>{o}</option>
@@ -226,7 +242,6 @@ export function QuickLogDialog({
             step={numeric ? 'any' : undefined}
             value={v === null || v === undefined ? '' : String(v)}
             onChange={(e) => set(k, numeric ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value)}
-            disabled={sending}
           />
           {numeric && def.unit === 'percent' && <span>%</span>}
         </span>
@@ -237,14 +252,14 @@ export function QuickLogDialog({
   const pair = typeof values.currency_pair === 'string' ? values.currency_pair : '';
   const date = typeof values.trade_date === 'string' && values.trade_date ? values.trade_date : today();
   return (
-    <PageWindow open={open} title={`Log trade${pair ? ` · ${pair}` : ''}`} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : undefined} onClose={() => !sending && ((keep.current = true), onClose())}>
+    <PageWindow open={open} title={`Log trade${pair ? ` · ${pair}` : ''}`} status={state.kind === 'error' ? 'Not saved' : undefined} onClose={() => ((keep.current = true), onClose())}>
       <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(e.clipboardData.files)}>
         {kinds.length > 1 && (
           <div className="moment-page__tags">
             {kinds.length > 1 && (
               <span className="moment-page__group" role="radiogroup" aria-label="Trade type">
                 {kinds.map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={kind === k} className={`tag-toggle tag-toggle--neutral ${kind === k ? 'is-active' : ''}`} onClick={() => setKind(k)} disabled={sending}>
+                  <button key={k} type="button" role="radio" aria-checked={kind === k} className={`tag-toggle tag-toggle--neutral ${kind === k ? 'is-active' : ''}`} onClick={() => setKind(k)}>
                     {KIND_LABEL[k]}
                   </button>
                 ))}
@@ -255,6 +270,11 @@ export function QuickLogDialog({
         <article className="moment-page__sheet quick-log">
           <h2 className="moment-page__title">Log trade</h2>
           <p className="moment-page__date">{fmtDate(date)}</p>
+          {state.kind === 'error' && (
+            <p className="notice notice--error" role="alert">
+              <Icon name="alert" size={14} /> {state.message}
+            </p>
+          )}
           {!props ? (
             state.kind !== 'error' && (
               <p className="muted">
@@ -263,31 +283,52 @@ export function QuickLogDialog({
             )
           ) : (
             <>
-              <div className="quick-log__grid">{shown.map(input)}</div>
-              <h3>Notes</h3>
-              <textarea className="moment-page__text" rows={3} aria-label="Notes" placeholder="Write freely. Paste charts with Ctrl/⌘ V." maxLength={20000} value={notes} onChange={(e) => setNotes(e.target.value)} disabled={sending} />
-              <PhotoNotes shots={shots} onChange={setShots} onFiles={(f) => void addFiles(f)} disabled={sending} />
+              <nav className="quick-log__steps" aria-label="Steps" ref={stepsRef}>
+                {steps.map((st, i) => (
+                  <button key={st.title} type="button" className={`quick-log__step ${i === at ? 'is-active' : i < at ? 'is-done' : ''}`} aria-current={i === at ? 'step' : undefined} onClick={() => setStep(i)}>
+                    <span className="quick-log__step-n">{i < at ? <Icon name="check" size={12} /> : i + 1}</span>
+                    {st.title}
+                  </button>
+                ))}
+              </nav>
+              <div className="quick-log__body">
+                {current.fields.length > 0 && <div className="quick-log__grid">{current.fields.map(input)}</div>}
+                {current.last && (
+                  <>
+                    <h3>Notes</h3>
+                    <textarea className="moment-page__text" rows={3} aria-label="Notes" placeholder="Write freely. Paste charts with Ctrl/⌘ V." maxLength={20000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                    <PhotoNotes shots={shots} onChange={setShots} onFiles={(f) => void addFiles(f)} />
+                  </>
+                )}
+              </div>
             </>
-          )}
-          {state.kind === 'error' && (
-            <p className="notice notice--error" role="alert">
-              <Icon name="alert" size={14} /> {state.message}
-            </p>
           )}
         </article>
         <footer className="moment-page__foot">
-          <button className="btn btn--ghost" onClick={onClose} disabled={sending}>
-            Cancel
-          </button>
-          <button ref={logRef} data-magnetic className="btn btn--primary" onClick={() => void submit()} disabled={!props || missing.length > 0 || sending}>
-            {sending ? (
-              <>
-                <Spinner /> Saving to Notion…
-              </>
-            ) : (
-              'Log trade'
-            )}
-          </button>
+          {at > 0 ? (
+            <button className="btn btn--ghost" onClick={() => setStep(at - 1)}>
+              Back
+            </button>
+          ) : (
+            <button className="btn btn--ghost" onClick={onClose}>
+              Cancel
+            </button>
+          )}
+          {missing.length > 0 && props && <span className="small muted quick-log__missing">Needs {missing.map((k) => DEF.get(k)!.label.toLowerCase()).join(', ')}</span>}
+          {!current?.last && props && (
+            <button className="btn btn--ghost btn--appear" onClick={submit} disabled={missing.length > 0}>
+              Log now
+            </button>
+          )}
+          {current?.last || !props ? (
+            <button data-magnetic className="btn btn--primary" onClick={submit} disabled={!props || missing.length > 0}>
+              Log trade
+            </button>
+          ) : (
+            <button className="btn btn--primary" onClick={() => setStep(at + 1)}>
+              Next
+            </button>
+          )}
         </footer>
       </div>
     </PageWindow>

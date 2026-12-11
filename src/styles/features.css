@@ -4184,3 +4184,35 @@ button.highlight:hover {
 .trade-card__done { justify-self: start; margin-top: var(--space-2); }
 .trade-card__body--single { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .review-generate { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; padding: var(--space-5); }
+
+/* Log trade in three steps */
+.quick-log__steps { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.quick-log__step { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 6px; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--text-3); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.quick-log__step-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-sunken); color: var(--text-2); font-size: var(--text-xs); font-weight: var(--weight-semibold); }
+.quick-log__step.is-active { color: var(--text-1); font-weight: var(--weight-medium); }
+.quick-log__step.is-active .quick-log__step-n { background: var(--text-1); color: var(--surface); }
+.quick-log__step.is-done { color: var(--text-2); }
+.quick-log__step.is-done .quick-log__step-n { background: var(--success-soft); color: var(--success); }
+.quick-log__body { display: grid; gap: var(--space-4); }
+.quick-log__missing { margin-right: auto; }
+
+/* Touch screens: every control gets at least a 44px tap area (Apple's minimum). Buttons and fields grow;
+   small icons and chips keep their look and get an invisible 44px hit area around them. */
+@media (pointer: coarse) {
+  .btn, .segmented button, .subnav__item, .tab, .tag-toggle, .quick-log__step,
+  input:not([type='checkbox'], [type='radio'], [type='file']), select, .rate-picker__btn {
+    min-height: 44px;
+  }
+  .rate-picker__btn { min-width: 44px; }
+  .icon-btn, .tp-tag, .sort-btn, .filter-chip, .tag-add, .tab__clear, .tplan__option, .tag-chip button, input[type='checkbox'], input[type='radio'] {
+    position: relative;
+  }
+  .icon-btn::after, .tp-tag::after, .sort-btn::after, .filter-chip::after, .tag-add::after, .tab__clear::after {
+    content: '';
+    position: absolute;
+    top: min(0px, calc(50% - 22px));
+    bottom: min(0px, calc(50% - 22px));
+    left: min(0px, calc(50% - 22px));
+    right: min(0px, calc(50% - 22px));
+  }
+}

@@ -1,3 +1,4 @@
+import { Icon, Spinner } from '../ui/primitives';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { loadCentre } from '../domain/centre/settings';
 import type { AutoSyncResult } from '../domain/centre/sync';
@@ -163,6 +164,8 @@ export function App({
   const [journals, setJournals] = useState<{ id: string; name: string }[] | null>(null);
   const [logPrefill, setLogPrefill] = useState<Record<string, TradeFieldValue> | undefined>();
   const openLog = async (prefill?: Record<string, TradeFieldValue>) => {
+    // One at a time: a second trade can't start while the last one is still reaching Notion.
+    if (logSave === 'saving') return;
     setLogPrefill(prefill);
     const all = await trades.list();
     if (!all.some((t) => t.source.kind === 'notion')) return void (location.hash = '#/settings');
@@ -177,15 +180,34 @@ export function App({
   // "Took it": the Moment waiting for its trade to be logged, so the two get linked.
   const [linkMoment, setLinkMoment] = useState<Moment | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
-  const linkTrade = async (trade: StandardTrade) => {
-    if (!linkMoment) return;
-    const { id: _id, source: _s, ...draft } = linkMoment;
+  const linkTrade = async (trade: StandardTrade, link: Moment | null) => {
+    if (!link) return;
+    const { id: _id, source: _s, ...draft } = link;
     try {
-      await saveMoment({ ...draft, tradeId: trade.source.recordId }, linkMoment, momentServices);
+      await saveMoment({ ...draft, tradeId: trade.source.recordId }, link, momentServices);
     } catch (e) {
       setLinkError(plainError(e, "The trade was logged, but couldn't be linked to its Moment. Open the Moment to link it."));
     }
-    setLinkMoment(null);
+  };
+  // Log trade saves behind the closed window: the header button shows it saving, then pulses green.
+  const [logSave, setLogSave] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const onLogSaving = (saving: Promise<StandardTrade>) => {
+    const link = linkMoment;
+    setLogSave('saving');
+    saving.then(
+      async (t) => {
+        await linkTrade(t, link);
+        setDataVersion((v) => v + 1);
+        setLogSave('saved');
+        setTimeout(() => setLogSave((s) => (s === 'saved' ? 'idle' : s)), 2200);
+      },
+      () => {
+        // The window reopens with the trade still filled in and the reason shown.
+        setLogSave('idle');
+        setLinkMoment(link);
+        void openLog();
+      },
+    );
   };
   // One Forecast pop-out, opened from the calendar's "+" on a day.
   const forecastStore = useMemo(() => (demo ? localForecasts() : notionForecasts('/api/notion', services.connector)), [demo, services.connector]);
@@ -241,8 +263,18 @@ export function App({
             + Moment
           </button>
           {!demo && hasTrades && (
-            <button className="btn btn--primary btn--sm" onClick={() => void openLog()}>
-              Log trade
+            <button className={`btn btn--primary btn--sm ${logSave === 'saved' ? 'is-saved' : ''}`} onClick={() => void openLog()} disabled={logSave === 'saving'} aria-live="polite">
+              {logSave === 'saving' ? (
+                <>
+                  <Spinner /> Saving trade…
+                </>
+              ) : logSave === 'saved' ? (
+                <>
+                  <Icon name="check" size={14} /> Logged
+                </>
+              ) : (
+                'Log trade'
+              )}
             </button>
           )}
         </>
@@ -306,7 +338,7 @@ export function App({
             setJournals(null);
             setLinkMoment(null);
           }}
-          onLogged={(t) => void linkTrade(t).then(() => setDataVersion((v) => v + 1))} sync={tradeSync} connector={services.connector} datasets={journals ?? []} />}
+          onSaving={onLogSaving} sync={tradeSync} connector={services.connector} datasets={journals ?? []} />}
       {linkError && (
         <p className="mode-banner" role="alert">
           {linkError}{' '}
