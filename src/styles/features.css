@@ -2592,22 +2592,6 @@ button.highlight:hover {
 .table tr.is-low-sample td {
   color: var(--text-3);
 }
-.trend-bar-cell {
-  width: 30%;
-  min-width: 80px;
-}
-.trend-bar {
-  display: block;
-  height: 8px;
-  min-width: 2px;
-  border-radius: var(--radius-full);
-}
-.trend-bar--gain {
-  background: var(--gain);
-}
-.trend-bar--loss {
-  background: var(--loss);
-}
 
 /* Trading Centre: switch a trade journal on/off */
 .centre-row:has(.switch) {
@@ -4134,7 +4118,7 @@ button.highlight:hover {
 /* ── Analyse ─────────────────────────────────────────────────────────── */
 /* Anything you can press gets the same dark outline on hover as + Moment and Log trade. */
 .page:has(.page-header--analyse) :is(.subnav__item, .segmented button, .pill, .filter-chip, .tag-add):hover:not(.is-active, .is-on, [aria-pressed='true'], [aria-checked='true']) {
-  box-shadow: 0 0 0 1px var(--text-1);
+  box-shadow: inset 0 0 0 1px var(--text-1);
   color: var(--text-1);
 }
 .metrics--flat {

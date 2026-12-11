@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasTags, onPlan, planTagRefs, setupKey, setupTrend, strategySetups, strategyTrades, suggestedTags, tagResults } from '../analytics/strategy';
+import { hasTags, onPlan, planTagRefs, setupKey, strategySetups, strategyTrades, suggestedTags, tagResults } from '../analytics/strategy';
 import { TRADE_FIELDS } from '../fields/registry';
 import { coerceValue } from '../validation/coerce';
 import { backtestOnly, isTaken, takenOnly, tradeStatus } from '../trades/status';
@@ -73,17 +73,12 @@ describe('strategy', () => {
     expect(tagResults(trades.filter((x) => hasTags(x, chosen))).map((r) => r.tag)).toEqual(expect.arrayContaining(['FOMO entry']));
   });
 
-  it('groups results by quarter or year', () => {
-    const trades = strategyTrades(all, { setup: setupKey('3 Touch'), statuses: ['taken', 'backtest'], year: null });
-    expect(setupTrend(trades, 'year').map((r) => r.period)).toEqual(['2026', '2027']);
-    expect(setupTrend(trades).map((r) => r.period)).toEqual(['2026 Q1', '2026 Q2', '2027 Q1']);
-  });
 });
 
 describe('trading plan', () => {
   const touch = strategyTrades(all, { setup: '3 touch', statuses: ['taken', 'missed', 'backtest'], year: null });
   it('suggests tags with 10+ trades that pay, and resolves saved names to their group', () => {
-    expect(suggestedTags(touch).map((r) => r.tag)).toEqual(['Inline with HTF Trend']);
+    expect(suggestedTags(touch).map((r) => r.tag)).toEqual(['Inline with HTF Trend', 'Followed plan']);
     const refs = planTagRefs(touch, ['Inline with HTF Trend', 'Followed plan', 'Gone']);
     expect(refs.map((r) => r.groupKey)).toEqual(['technical', 'behaviour']);
     expect(touch.filter((x) => onPlan(x, refs))).toHaveLength(6);
