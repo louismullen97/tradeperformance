@@ -265,3 +265,10 @@ export function patterns(trades: StandardTrade[]) {
   const report = edgeAnalysis(trades, { minSample: 5, limit: 3 });
   return { edge: report.edge, needsWork: report.needsWork, profile: report.profile };
 }
+
+/** Wins tagged to mistakes tagged, as "7:1" ("3.5:1" when uneven, "4:0" with no mistakes). Mistakes are fine; repeating them isn't. */
+export function winsToMistakes(wins: number, mistakes: number): string {
+  if (!wins && !mistakes) return '—';
+  if (!mistakes) return `${wins}:0`;
+  return `${Math.round((wins / mistakes) * 10) / 10}:1`;
+}

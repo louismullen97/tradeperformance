@@ -112,3 +112,10 @@ describe('focus areas', () => {
     expect(focusProgress(item, more, '2026-11-10', '2026-11-01')!.status).toBe('worse');
   });
 });
+
+describe('winsToMistakes', () => {
+  it('shows wins per mistake', async () => {
+    const { winsToMistakes } = await import('../review/centre');
+    expect([winsToMistakes(7, 1), winsToMistakes(7, 2), winsToMistakes(4, 0), winsToMistakes(0, 0)]).toEqual(['7:1', '3.5:1', '4:0', '—']);
+  });
+});

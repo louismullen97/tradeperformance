@@ -1992,6 +1992,10 @@ button.highlight:hover {
   gap: var(--space-2);
   min-width: 0;
 }
+/* What you've already written for the day stands out from the empty boxes. */
+.daily-field .textarea.is-logged {
+  box-shadow: inset 0 0 0 1.5px var(--text-2);
+}
 .daily-field__head {
   display: flex;
   justify-content: space-between;
@@ -2895,11 +2899,10 @@ button.highlight:hover {
   }
   .journal-table .row {
     display: grid;
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: max-content minmax(0, 1fr) auto auto;
     grid-template-areas:
-      'pair r end'
-      'setup pl end'
-      'date out end';
+      'pair setup out end'
+      'date setup out end';
     align-items: center;
     column-gap: var(--space-3);
     padding: var(--space-2) 0;
@@ -2914,10 +2917,11 @@ button.highlight:hover {
     background: var(--surface-subtle);
   }
   .journal-table .jt-pair { grid-area: pair; }
-  .journal-table .jt-setup { grid-area: setup; color: var(--text-2); }
+  .journal-table .jt-setup { grid-area: setup; color: var(--text-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
   .journal-table .jt-date { grid-area: date; color: var(--text-3); font-size: var(--text-sm); }
-  .journal-table .jt-r { grid-area: r; }
-  .journal-table .jt-pl { grid-area: pl; }
+  /* Outcome says it once; R and % repeat it on a phone. */
+  .journal-table .jt-r,
+  .journal-table .jt-pl { display: none; }
   .journal-table .jt-out { grid-area: out; justify-self: end; }
   .journal-table .row > .journal-table__end { grid-area: end; }
 }
@@ -4506,3 +4510,7 @@ button.tp-more:hover {
 .tplan__option.is-on * { color: inherit; }
 .tplan__option.is-on .small { opacity: 0.75; }
 .tplan__option:disabled { opacity: 0.45; cursor: default; }
+/* Delete sits apart from the save actions, in a warning colour. */
+.moment-page__delete { margin-right: auto; }
+.moment-page__delete, .journal__delete { color: var(--loss, #c0392b); }
+.trade-card__done { justify-self: start; margin-top: var(--space-2); }

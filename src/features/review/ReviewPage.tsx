@@ -441,7 +441,7 @@ function PeriodReview({
     emotions: period !== 'week' && <EmotionInsights moments={periodMoments} title={`Your skips by emotion this ${noun}`} />,
     gaps: (
       <>
-        <RatingGapsPanel trades={taken} />
+        {period !== 'week' && <RatingGapsPanel trades={taken} />}
         {period !== 'week' && <ScoreTrend rows={rows} />}
         {period === 'quarter' && <PatternsPanel {...patterns(taken)} />}
         {period !== 'week' && <RepeatableTagsPanel tags={repeatableTags(taken, rows)} />}
@@ -465,7 +465,7 @@ function PeriodReview({
             <header className="panel__head">
               <h2 className="section-title">Setups this {noun}</h2>
             </header>
-            <BreakdownTable rows={setups} label="Setup" />
+            <BreakdownTable rows={setups} label="Setup" lowSample={period !== 'week'} />
           </section>
         )}
       </>

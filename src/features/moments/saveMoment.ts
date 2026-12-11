@@ -3,7 +3,7 @@ import { centreTarget } from '../../domain/centre/settings';
 import type { Moment } from '../../domain/moments/moments';
 import type { TradeFieldValue } from '../../domain/trades/types';
 import type { TradeSync, UpdateTradeRequest } from '../../domain/trades/writeback';
-import { ensureTradeRelation, sendTradeEdit } from '../../sources/http/reviewPublisher';
+import { ensureTradeRelation, sendTradeEdit, trashPage } from '../../sources/http/reviewPublisher';
 import { forgetImages } from '../journal/TradeImages';
 
 export interface MomentServices {
@@ -56,4 +56,10 @@ export async function saveMoment(
   await repo.replaceDataset(source.datasetId, [...others, saved]);
   if (images.length) forgetImages(saved.id);
   return saved;
+}
+
+/** Moves a Moment's Daily Log page to Notion's trash, then drops it here. Demo and unsynced Moments are local only. */
+export async function deleteMoment(m: Moment, { repo, live }: Pick<MomentServices, 'repo' | 'live'>): Promise<void> {
+  if (live && m.source.datasetId !== 'local') await trashPage('/api/notion', m.source.datasetId, m.source.recordId);
+  await repo.replaceDataset(m.source.datasetId, (await repo.list()).filter((x) => x.source.datasetId === m.source.datasetId && x.id !== m.id));
 }

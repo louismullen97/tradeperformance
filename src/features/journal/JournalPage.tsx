@@ -6,7 +6,7 @@ import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/
 import { REVIEW_STATUS, reviewState, type ReviewState } from '../../domain/review/tradeReview';
 import { TradeImages } from './TradeImages';
 import { plainError } from '../../domain/plainError';
-import { ensureColumn } from '../../sources/http/reviewPublisher';
+import { ensureColumn, trashPage } from '../../sources/http/reviewPublisher';
 import { TradeAssessment } from '../review/RatingReview';
 import { useTradeEditing } from '../review/useTradeEditing';
 import type { DataSourceConnector } from '../../domain/source/types';
@@ -93,6 +93,30 @@ function PlanTick({ t, sync, live, onEdit }: { t: StandardTrade; sync: TradeSync
         </a>
       )}
       {note && <span className="small muted">{note}</span>}
+    </div>
+  );
+}
+
+/** Deletes a trade: its Notion page goes to Notion's trash (restorable there for 30 days), then it leaves Tradelens. */
+export function DeleteTrade({ t, sync, live, onDeleted }: { t: StandardTrade; sync: TradeSync; live: boolean; onDeleted: () => void }) {
+  const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
+  const remove = async () => {
+    if (!window.confirm(`Delete ${t.currency_pair} · ${t.setup} (${fmtDate(t.trade_date)})? It moves to Notion's trash, where you can restore it for 30 days.`)) return;
+    setState({ busy: true });
+    try {
+      if (live && t.source.kind === 'notion') await trashPage('/api/notion', t.source.datasetId, t.source.recordId);
+      await sync.remove(t);
+      onDeleted();
+    } catch (e) {
+      setState({ error: plainError(e, "Couldn't delete the trade.") });
+    }
+  };
+  return (
+    <div className="plan-tick">
+      <button className="btn btn--ghost btn--sm journal__delete" onClick={() => void remove()} disabled={state.busy}>
+        {state.busy ? 'Deleting…' : 'Delete trade'}
+      </button>
+      {state.error && <span className="small num-loss">{state.error}</span>}
     </div>
   );
 }
@@ -234,7 +258,7 @@ export function JournalPage({
     (f) =>
       !f.required &&
       ![
-        'trade_notes', 'trading_plan', 'profit_loss_amount', 'management_style', 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
+        'trade_notes', 'trading_plan', 'strategy', 'entry_price', 'exit_price', 'profit_loss_amount', 'management_style', 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
         'technical_review_tags', 'psychology_review_tags', 'review_rating', 'lesson', 'review_status', 'trade_status', 'missed_reason',
       ].includes(f.key),
   );
@@ -462,6 +486,7 @@ export function JournalPage({
                                 </a>
                               )}
                               <PlanTick t={t} sync={sync} live={live} onEdit={editing.onEdit} />
+                              <DeleteTrade t={t} sync={sync} live={live} onDeleted={reload} />
                               {(() => {
                                 const m = moments && tradeMoment(t.source.recordId, momentList);
                                 return (

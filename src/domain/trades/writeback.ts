@@ -187,6 +187,12 @@ export class TradeSync {
     return trade;
   }
 
+  /** Forgets a trade deleted in Notion: its local copy and any edits still waiting to send. */
+  async remove(trade: StandardTrade): Promise<void> {
+    this.save(this.queue.filter((q) => q.tradeId !== trade.id));
+    await this.trades.remove(trade.id);
+  }
+
   /** Sends queued edits. `overwrite` sends a conflicted trade's edits anyway, replacing the Notion version. */
   flush(overwrite?: string): Promise<void> {
     if (overwrite) this.save(this.queue.map((q) => (q.tradeId === overwrite ? { ...q, state: 'pending', expectedLastEdited: undefined, error: undefined } : q)));

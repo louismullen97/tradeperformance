@@ -109,3 +109,12 @@ export async function ensureColumn(client: NotionClient, dataSourceId: string, n
   const updated = await client.request<{ properties: Record<string, NotionPropertySchema> }>('PATCH', `/data_sources/${encodeURIComponent(dataSourceId)}`, { properties: { [name]: { [type]: config } } });
   return { propertyId: updated.properties[name].id };
 }
+
+/** Moves a journal page to Notion's trash (restorable there for 30 days). Only pages of `dataSourceId`, so a stray id can't trash anything else. */
+export async function trashTradePage(client: NotionClient, dataSourceId: string, pageId: string): Promise<{ id: string }> {
+  const page = await client.request<{ parent?: { data_source_id?: string } }>('GET', `/pages/${pageId}`);
+  const strip = (s = '') => s.replace(/-/g, '').toLowerCase();
+  if (strip(page.parent?.data_source_id) !== strip(dataSourceId)) throw new NotionApiError(400, 'bad_request', 'That page is not in this database.');
+  await client.request('PATCH', `/pages/${pageId}`, { in_trash: true });
+  return { id: pageId };
+}

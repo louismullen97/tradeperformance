@@ -100,5 +100,6 @@ export function withPlaybook(repo: TradeRepository, playbook: PlaybookRepository
     list: async () => applyPlaybook(await repo.list(), await playbook.list()),
     count: () => repo.count(),
     removeDataset: (id) => repo.removeDataset(id),
+    remove: (id) => repo.remove(id),
   };
 }

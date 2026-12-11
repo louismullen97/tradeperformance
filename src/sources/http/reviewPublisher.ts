@@ -66,6 +66,12 @@ export async function sendTradeEdit(baseUrl: string, body: UpdateTradeRequest): 
   return json as { id: string; url: string; lastEditedTime: string };
 }
 
+/** Moves a Notion page of `dataSourceId` to Notion's trash (restorable there for 30 days). */
+export async function trashPage(baseUrl: string, dataSourceId: string, pageId: string): Promise<void> {
+  const res = await fetch(`${baseUrl}/trash`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ dataSourceId, pageId }) });
+  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? `Couldn't delete in Notion (HTTP ${res.status}).`);
+}
+
 /** Adds the Daily Log's "Trade" relation column if it's missing; returns its property id. */
 export async function ensureTradeRelation(baseUrl: string, dataSourceId: string, tradesDataSourceId: string): Promise<string> {
   const res = await fetch(`${baseUrl}/relations`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ dataSourceId, tradesDataSourceId }) });

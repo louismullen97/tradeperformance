@@ -5,7 +5,7 @@ import type { SourceKind } from '../source/types';
  * Moments: what you notice during the session (a setup taken, skipped or being watched, or a thought),
  * one row each in a Daily Log database. Captured in seconds; the reflection questions can wait.
  */
-export const MOMENT_TYPES = ['Took', 'Avoided', 'Watching', 'Thought'] as const;
+export const MOMENT_TYPES = ['Thought', 'Watching', 'Avoided', 'Took'] as const;
 export type MomentType = (typeof MOMENT_TYPES)[number];
 
 export const MOMENT_OUTCOMES = ['Good skip', 'Missed', "Didn't trigger"] as const;
