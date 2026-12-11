@@ -1,5 +1,5 @@
 import { isBacktest, isTaken } from '../trades/status';
-import { outcomeOf, summarise } from '../trades/summary';
+import { summarise } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
 import { MIN_TAG_SAMPLE } from './analytics';
 
@@ -54,37 +54,39 @@ export function psychologyBreakdown(trades: StandardTrade[], key = 'psychology_t
   return rows.sort((a, b) => b.taken + b.missed - (a.taken + a.missed) || a.tag.localeCompare(b.tag));
 }
 
-export interface RatingRow {
-  rating: number;
-  count: number;
-  winRate: number | null;
-  avgR: number | null;
-}
-
-/** Outcome by execution rating (rounded to the nearest whole point). */
-export function ratingBreakdown(trades: StandardTrade[]): RatingRow[] {
-  const groups = new Map<number, StandardTrade[]>();
-  for (const t of trades) {
-    const r = t.optional.execution_rating;
-    if (typeof r !== 'number') continue;
-    const k = Math.round(r);
-    groups.set(k, [...(groups.get(k) ?? []), t]);
-  }
-  return [...groups.entries()]
-    .sort((a, b) => b[0] - a[0])
-    .map(([rating, list]) => {
-      const s = summarise(list);
-      return { rating, count: list.length, winRate: s.winRate, avgR: s.avgR };
-    });
-}
-
-/** Average execution rating on winning vs losing trades. */
-export function ratingByOutcome(trades: StandardTrade[]): { wins: number | null; losses: number | null } {
-  const avg = (o: 'win' | 'loss') => {
-    const xs = trades.filter((t) => outcomeOf(t) === o).map((t) => t.optional.execution_rating).filter((v): v is number => typeof v === 'number');
-    return xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 100) / 100 : null;
-  };
-  return { wins: avg('win'), losses: avg('loss') };
-}
-
 export { tagsOf as psychologyTagsOf };
+
+/** Psychology tags whose taken trades pay overall: the states worth trading in. */
+export const goodStates = (trades: StandardTrade[]) => new Set(psychologyBreakdown(trades).filter((r) => (r.avgR ?? 0) > 0).map((r) => r.tag));
+
+export interface StateRow {
+  key: string;
+  trades: number;
+  /** Share of trades taken only in good states. */
+  goodShare: number;
+  goodR: number | null;
+  poorR: number | null;
+  commonPoor: string | null;
+}
+
+/** Per setup (or timeframe): how often you traded with a clear head, and what clear and poor states were worth. */
+export function stateBy(trades: StandardTrade[], keyOf: (t: StandardTrade) => string, good: Set<string>): StateRow[] {
+  const groups = new Map<string, StandardTrade[]>();
+  for (const t of trades) if (isTaken(t) && tagsOf(t).length && keyOf(t)) groups.set(keyOf(t), [...(groups.get(keyOf(t)) ?? []), t]);
+  return [...groups.entries()]
+    .map(([key, list]) => {
+      const clear = list.filter((t) => tagsOf(t).every((g) => good.has(g)));
+      const poor = list.filter((t) => !clear.includes(t));
+      const counts = new Map<string, number>();
+      for (const t of poor) for (const g of tagsOf(t)) if (!good.has(g)) counts.set(g, (counts.get(g) ?? 0) + 1);
+      return {
+        key,
+        trades: list.length,
+        goodShare: clear.length / list.length,
+        goodR: summarise(clear).avgR,
+        poorR: summarise(poor).avgR,
+        commonPoor: [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+      };
+    })
+    .sort((a, b) => b.trades - a.trades);
+}

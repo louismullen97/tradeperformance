@@ -1,7 +1,7 @@
 import { isOpen, tradeStatus, type TradeStatus } from '../trades/status';
-import { outcomeOf, summarise, type TradeSummary } from '../trades/summary';
+import { summarise, type TradeSummary } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
-import { tagGroups, toneOf, type TagGroupKind, type TagTone } from '../tags/tags';
+import { tagGroup, tagGroups } from '../tags/tags';
 
 /**
  * Strategy: everything recorded about one setup — trades taken, missed and
@@ -78,74 +78,34 @@ export function tradeYears(trades: StandardTrade[]): string[] {
   return [...new Set(trades.map((t) => t.trade_date.slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))].sort().reverse();
 }
 
-export interface SourceEvidence {
-  status: TradeStatus;
-  stats: TradeSummary;
-}
-
-/** The setup's numbers per source (live, missed, backtest) plus everything combined. */
-export function evidenceBySource(trades: StandardTrade[]): { sources: SourceEvidence[]; combined: TradeSummary } {
-  return {
-    sources: STATUSES.map((status) => ({ status, stats: summarise(trades.filter((t) => tradeStatus(t) === status)) })),
-    combined: summarise(trades),
-  };
-}
-
-export interface TagImpact {
-  /** Tag group key (behaviour, technical, custom:<Column>, …), for focus areas. */
+/** One tag in one tag group, e.g. Technical · "Inline with HTF Trend". */
+export interface TagRef {
   groupKey: string;
-  group: string;
-  groupKind: TagGroupKind;
   tag: string;
-  tone: TagTone;
-  with: TradeSummary;
-  without: TradeSummary;
-  /** Average R with the tag minus without it. Null if either side is empty. */
-  liftR: number | null;
-  /** Share of winners / losers carrying the tag. */
-  inWinners: number;
-  inLosers: number;
+}
+
+export const hasTags = (t: StandardTrade, refs: TagRef[]) => refs.every((r) => tagGroup(r.groupKey).values(t).includes(r.tag));
+
+export interface TagResult extends TagRef {
+  group: string;
+  stats: TradeSummary;
   lowSample: boolean;
 }
 
 /**
- * For every tag on this setup's trades: how the trades with it compare with
- * those without it, and how often it appears in winners versus losers.
+ * How the trades carrying each tag did, best expectancy first. Psychology stays in Psychology;
+ * tags on fewer than 3 trades say nothing yet and are left out.
  */
-export function tagImpact(trades: StandardTrade[]): TagImpact[] {
-  const winners = trades.filter((t) => outcomeOf(t) === 'win');
-  const losers = trades.filter((t) => outcomeOf(t) === 'loss');
-  const out: TagImpact[] = [];
-  for (const g of tagGroups(trades, { rating: true })) {
-    const tags = new Set(trades.flatMap((t) => g.values(t)));
-    for (const tag of tags) {
-      const has = (t: StandardTrade) => g.values(t).includes(tag);
-      const w = summarise(trades.filter(has));
-      const wo = summarise(trades.filter((t) => !has(t)));
-      out.push({
-        groupKey: g.key,
-        group: g.label,
-        groupKind: g.kind,
-        tag,
-        tone: toneOf(g.kind, tag),
-        with: w,
-        without: wo,
-        liftR: w.avgR !== null && wo.avgR !== null ? Math.round((w.avgR - wo.avgR) * 100) / 100 : null,
-        inWinners: winners.length ? winners.filter(has).length / winners.length : 0,
-        inLosers: losers.length ? losers.filter(has).length / losers.length : 0,
-        lowSample: w.count < MIN_TAG_SAMPLE,
-      });
+export function tagResults(trades: StandardTrade[]): TagResult[] {
+  const out: TagResult[] = [];
+  for (const g of tagGroups(trades)) {
+    if (g.kind === 'psychology') continue;
+    for (const tag of new Set(trades.flatMap((t) => g.values(t)))) {
+      const stats = summarise(trades.filter((t) => g.values(t).includes(tag)));
+      if (stats.count >= 3) out.push({ groupKey: g.key, tag, group: g.label, stats, lowSample: stats.count < MIN_TAG_SAMPLE });
     }
   }
-  return out.sort((a, b) => Number(a.lowSample) - Number(b.lowSample) || Math.abs(b.liftR ?? 0) - Math.abs(a.liftR ?? 0) || b.with.count - a.with.count);
-}
-
-/** Tags that show up in losers at least 10 points more often than in winners — the leaks to plug. */
-export function loserTags(impacts: TagImpact[], limit = 5): TagImpact[] {
-  return impacts
-    .filter((i) => i.groupKind !== 'rating' && i.inLosers - i.inWinners >= 0.1 && i.with.count >= 3 && i.tone !== 'good')
-    .sort((a, b) => b.inLosers - b.inWinners - (a.inLosers - a.inWinners))
-    .slice(0, limit);
+  return out.sort((a, b) => (b.stats.avgR ?? 0) - (a.stats.avgR ?? 0) || b.stats.count - a.stats.count);
 }
 
 export interface PeriodRow {
@@ -164,53 +124,4 @@ export function setupTrend(trades: StandardTrade[], by: 'quarter' | 'year' = 'qu
     groups.set(key, [...(groups.get(key) ?? []), t]);
   }
   return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([period, list]) => ({ period, stats: summarise(list) }));
-}
-
-export interface Suggestion {
-  kind: 'require' | 'avoid' | 'watch';
-  groupKey: string;
-  tag: string;
-  group: string;
-  text: string;
-  evidence: string;
-}
-
-const pct = (n: number) => `${Math.round(n * 100)}%`;
-const r = (n: number | null) => (n === null ? '—' : `${n > 0 ? '+' : ''}${n.toFixed(2)}R`);
-
-/**
- * Plain-English rules the evidence supports. Only tags with a reasonable
- * sample are used, and the lift has to be meaningful (≥ 0.3R).
- */
-export function planSuggestions(setupLabel: string, impacts: TagImpact[], limit = 4): Suggestion[] {
-  const solid = impacts.filter((i) => !i.lowSample && i.liftR !== null && i.without.count >= 3 && i.groupKind !== 'rating');
-  const out: Suggestion[] = [];
-  for (const i of [...solid].sort((a, b) => (b.liftR ?? 0) - (a.liftR ?? 0))) {
-    if ((i.liftR ?? 0) < 0.3 || i.tone === 'bad') break;
-    out.push({
-      kind: 'require',
-      groupKey: i.groupKey,
-      tag: i.tag,
-      group: i.group,
-      text: `Prioritise ${setupLabel} when “${i.tag}” is present.`,
-      evidence: `${r(i.with.avgR)} avg with it vs ${r(i.without.avgR)} without (${i.with.count} trades).`,
-    });
-    if (out.length >= Math.ceil(limit / 2)) break;
-  }
-  for (const i of [...solid].sort((a, b) => (a.liftR ?? 0) - (b.liftR ?? 0))) {
-    if ((i.liftR ?? 0) > -0.3 || i.tone === 'good') break;
-    out.push({
-      kind: i.groupKind === 'behaviour' || i.groupKind === 'psychology' ? 'watch' : 'avoid',
-      groupKey: i.groupKey,
-      tag: i.tag,
-      group: i.group,
-      text:
-        i.groupKind === 'behaviour' || i.groupKind === 'psychology'
-          ? `“${i.tag}” is costing you on ${setupLabel} — make it a focus area.`
-          : `Skip ${setupLabel} when “${i.tag}”.`,
-      evidence: `In ${pct(i.inLosers)} of losers vs ${pct(i.inWinners)} of winners · ${r(i.with.avgR)} avg with it (${i.with.count} trades).`,
-    });
-    if (out.length >= limit) break;
-  }
-  return out;
 }

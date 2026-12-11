@@ -17,6 +17,7 @@ import { cumulativeR } from '../../domain/trades/summary';
 import type { StandardTrade } from '../../domain/trades/types';
 import { EquityCurve } from '../../ui/charts/EquityCurve';
 import { takenOnly } from '../../domain/trades/status';
+import { hasTags, type TagRef } from '../../domain/analytics/strategy';
 import { BreakdownTable } from './BreakdownTable';
 import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
 import { PerformanceTabs } from './PerformanceTabs';
@@ -32,7 +33,7 @@ const PRESETS: { key: RangePreset; label: string }[] = [
 ];
 
 /** Dimensions offered as filters, in the order traders think about them. */
-const FILTER_KEYS = ['strategy', 'setup', 'timeframe', 'management_style', 'trading_session', 'currency_pair', 'direction', 'entry_type', 'account'];
+const FILTER_KEYS = ['strategy', 'timeframe', 'management_style', 'trading_session', 'currency_pair', 'direction', 'entry_type', 'account'];
 
 export function PerformanceOverview({ trades: repo }: { trades: TradeRepository }) {
   const [all, setAll] = useState<StandardTrade[] | null>(null);
@@ -52,13 +53,18 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
   const setPreset = (k: RangePreset) => setQuery({ ...query, ...presetRange(k) });
   const [groupBy, setGroupBy] = useState('setup');
   const [tagSource, setTagSource] = useState<string>('all');
+  // Tags clicked in "Winners vs losers by tag": only trades carrying all of them.
+  const [tags, setTags] = useState<TagRef[]>([]);
+  const toggleTag = (r: TagRef) =>
+    setTags((cur) => (cur.some((c) => c.groupKey === r.groupKey && c.tag === r.tag) ? cur.filter((c) => !(c.groupKey === r.groupKey && c.tag === r.tag)) : [...cur, r]));
 
   useEffect(() => void repo.list().then((l) => setAll(takenOnly(l))), [repo]);
 
   const dimensions = useMemo(() => availableDimensions(all ?? []), [all]);
+  const setupDim = dimensions.find((d) => d.key === 'setup');
   const filterDims = FILTER_KEYS.map((k) => dimensions.find((d) => d.key === k)).filter((d) => !!d);
   const filter: TradeFilter = { dims, from: query.from, to: query.to };
-  const trades = useMemo(() => applyFilter(all ?? [], filter, dimensions), [all, query, dimensions]); // eslint-disable-line react-hooks/exhaustive-deps
+  const trades = useMemo(() => applyFilter(all ?? [], filter, dimensions).filter((t) => hasTags(t, tags)), [all, query, dimensions, tags]); // eslint-disable-line react-hooks/exhaustive-deps
   const perf = useMemo(() => performance(trades), [trades]);
   const equity = useMemo(() => {
     const sorted = [...trades].sort((a, b) => a.trade_date.localeCompare(b.trade_date));
@@ -76,7 +82,7 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
   );
 
   if (!all) return null;
-  const filtered = preset !== 'all' || Object.values(dims).some(Boolean);
+  const filtered = preset !== 'all' || Object.values(dims).some(Boolean) || tags.length > 0;
   const extraDims = Object.entries(dims).filter(([k, v]) => v && !FILTER_KEYS.includes(k));
 
   return (
@@ -122,8 +128,13 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
                   {getDimension(k).label}: {v} <Icon name="x" size={12} />
                 </button>
               ))}
+              {tags.map((c) => (
+                <button key={c.groupKey + c.tag} className="btn btn--xs filter-chip is-on" onClick={() => toggleTag(c)} aria-label={`Remove ${c.tag} filter`}>
+                  {c.tag} <Icon name="x" size={12} />
+                </button>
+              ))}
               {filtered && (
-                <button className="btn btn--xs btn--ghost" onClick={() => setQuery({ dims: {} })}>
+                <button className="btn btn--xs btn--ghost" onClick={() => (setQuery({ dims: {} }), setTags([]))}>
                   <Icon name="x" size={12} /> Clear
                 </button>
               )}
@@ -134,6 +145,16 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
               </a>
             )}
           </div>
+
+          {setupDim && (
+            <nav className="pills" aria-label="Setups">
+              {['', ...distinctValues(all, setupDim)].map((v) => (
+                <button key={v || 'all'} className={`pill ${(dims.setup ?? '') === v ? 'is-active' : ''}`} aria-pressed={(dims.setup ?? '') === v} onClick={() => setDims({ ...dims, setup: v })}>
+                  {v || 'All setups'}
+                </button>
+              ))}
+            </nav>
+          )}
 
           <div className="metrics metrics--6">
             <Stat label={filtered ? 'Trades (filtered)' : 'Trades'} value={perf.count} foot={`${perf.wins}W · ${perf.losses}L · ${perf.breakeven} BE`} />
@@ -167,11 +188,11 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
                   ))}
                 </div>
               </header>
-              <BreakdownTable rows={rows} label={getDimension(activeGroup.key).label} onSelect={(v) => (location.hash = journalLink({ dims: { ...dims, [activeGroup.key]: v }, from: filter.from, to: filter.to }))} />
+              <BreakdownTable rows={rows} label={getDimension(activeGroup.key).label} onSelect={(v) => setDims({ ...dims, [activeGroup.key]: v })} />
             </section>
           )}
 
-          <TagAnalysis rows={tagRows} sources={tagSources} source={tagSource} onSource={setTagSource} trades={trades} perfWins={perf.wins} perfLosses={perf.losses} />
+          <TagAnalysis rows={tagRows} sources={tagSources} source={tagSource} onSource={setTagSource} trades={trades} perfWins={perf.wins} perfLosses={perf.losses} picked={tags} onPick={toggleTag} />
         </>
       )}
     </div>
@@ -186,6 +207,8 @@ export function TagAnalysis({
   trades,
   perfWins,
   perfLosses,
+  picked = [],
+  onPick,
 }: {
   rows: ReturnType<typeof tagDifference>;
   sources: ReturnType<typeof availableTagSources>;
@@ -194,6 +217,9 @@ export function TagAnalysis({
   trades: StandardTrade[];
   perfWins: number;
   perfLosses: number;
+  /** Tags the page is filtered by; clicking a tag adds or removes it. */
+  picked?: TagRef[];
+  onPick?: (r: TagRef) => void;
 }) {
   // Low-sample rows are mostly noise: hidden until asked for.
   const [showLow, setShowLow] = useState(false);
@@ -206,6 +232,7 @@ export function TagAnalysis({
           <h3 className="section-title">Winners vs losers by tag</h3>
           <p className="panel__sub">
             How often each tag appears on winning trades compared with losing trades, across {perfWins} wins and {perfLosses} losses.
+            {onPick && ' Click a tag to see only trades with it.'}
           </p>
         </div>
         {sources.length > 1 && (
@@ -256,7 +283,17 @@ export function TagAnalysis({
                   <tr key={`${r.source}:${r.tag}`} className={r.lowSample ? 'is-low' : ''}>
                     <td>
                       <div className="tag-cell">
-                        <span className="strong">{r.tag}</span>
+                        {onPick ? (
+                          <button
+                            className={`btn btn--xs filter-chip ${picked.some((p) => p.groupKey === r.sourceKey && p.tag === r.tag) ? 'is-on' : ''}`}
+                            aria-pressed={picked.some((p) => p.groupKey === r.sourceKey && p.tag === r.tag)}
+                            onClick={() => onPick({ groupKey: r.sourceKey, tag: r.tag })}
+                          >
+                            {r.tag}
+                          </button>
+                        ) : (
+                          <span className="strong">{r.tag}</span>
+                        )}
                         {sources.length > 1 && <Badge tone={r.source === 'Negative' ? 'negative' : r.source === 'Positive' ? 'positive' : 'neutral'}>{r.source}</Badge>}
                         {r.lowSample && (
                           <span className="low-sample" title={`Only ${r.trades} trade${r.trades === 1 ? '' : 's'} — not enough to draw conclusions`}>

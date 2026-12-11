@@ -2,9 +2,11 @@ import { EmotionInsights } from '../moments/EmotionInsights';
 import type { LocalStorageRows } from '../../domain/centre/playbook';
 import type { Moment } from '../../domain/moments/moments';
 import { useEffect, useMemo, useState } from 'react';
-import { tagDifference, MIN_TAG_SAMPLE } from '../../domain/analytics/analytics';
-import { tagGroup } from '../../domain/tags/tags';
-import { psychologyBreakdown, psychologyTagsOf, ratingBreakdown, ratingByOutcome, type PsychologyRow } from '../../domain/analytics/psychology';
+import { MIN_TAG_SAMPLE } from '../../domain/analytics/analytics';
+import { distinctValues, getDimension } from '../../domain/analytics/dimensions';
+import { tagGroups } from '../../domain/tags/tags';
+import { goodStates, psychologyBreakdown, psychologyTagsOf, stateBy, type PsychologyRow } from '../../domain/analytics/psychology';
+import { FilterSelect } from '../../ui/FilterSelect';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { takenOnly } from '../../domain/trades/status';
 import type { StandardTrade } from '../../domain/trades/types';
@@ -12,17 +14,22 @@ import { PsychologyTabs } from './PsychologyTabs';
 import { InsightsPanel } from './InsightsPanel';
 import type { FlowEntry, FlowRepository } from '../../domain/flow/flow';
 import { fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
-import { TagAnalysis } from '../performance/PerformanceOverview';
 
-const SOURCES = [tagGroup('psychology')];
+const setupDim = getDimension('setup');
+const tfDim = getDimension('timeframe');
+/** Setup tags (technical, behaviour, custom…) to filter by: everything but psychology itself. */
+const setupTags = (t: StandardTrade) => tagGroups([t]).filter((g) => g.kind !== 'psychology' && g.kind !== 'rating').flatMap((g) => g.values(t));
 
-function CountBar({ value, max, kind }: { value: number; max: number; kind: 'gain' | 'loss' | 'missed' }) {
+function CountBar({ value, max, kind, suffix = '' }: { value: number; max: number; kind: 'gain' | 'loss' | 'missed'; suffix?: string }) {
   return (
     <div className="count-bar">
       <span className="count-bar__track" aria-hidden="true">
         {value > 0 && <span className={`count-bar__fill count-bar__fill--${kind}`} style={{ width: `${(value / max) * 100}%` }} />}
       </span>
-      <span className="num">{value}</span>
+      <span className="num">
+        {value}
+        {suffix}
+      </span>
     </div>
   );
 }
@@ -30,18 +37,27 @@ function CountBar({ value, max, kind }: { value: number; max: number; kind: 'gai
 export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRepo }: { trades: TradeRepository; flow?: FlowRepository; moments?: LocalStorageRows<Moment> }) {
   const [moments, setMoments] = useState<Moment[]>([]);
   useEffect(() => void momentRepo?.list().then(setMoments), [momentRepo]);
-  const [all, setAll] = useState<StandardTrade[] | null>(null);
+  const [everything, setAll] = useState<StandardTrade[] | null>(null);
+  const [setup, setSetup] = useState('');
+  const [tf, setTf] = useState('');
+  const [tag, setTag] = useState('');
+  const [by, setBy] = useState<'setup' | 'timeframe'>('setup');
+  const all = useMemo(
+    () => everything?.filter((t) => (!setup || setupDim.values(t).includes(setup)) && (!tf || tfDim.values(t).includes(tf)) && (!tag || setupTags(t).includes(tag))) ?? null,
+    [everything, setup, tf, tag],
+  );
+  // Good states come from all your trades, so filtering doesn't change what counts as a clear head.
+  const good = useMemo(() => goodStates(everything ?? []), [everything]);
+  const byRows = useMemo(() => stateBy(all ?? [], (t) => (by === 'setup' ? setupDim : tfDim).values(t)[0] ?? '', good), [all, by, good]);
+  const tagOptions = useMemo(() => [...new Set((everything ?? []).flatMap(setupTags))].sort((a, b) => a.localeCompare(b)), [everything]);
   const [flow, setFlow] = useState<FlowEntry[]>([]);
   useEffect(() => void repo.list().then(setAll), [repo]);
   useEffect(() => void flowRepo?.list().then(setFlow), [flowRepo]);
 
   const taken = useMemo(() => takenOnly(all ?? []), [all]);
   const rows = useMemo(() => psychologyBreakdown(all ?? []), [all]);
-  const diff = useMemo(() => tagDifference(taken, SOURCES), [taken]);
-  const ratings = useMemo(() => ratingBreakdown(taken), [taken]);
-  const ratingOutcome = useMemo(() => ratingByOutcome(taken), [taken]);
 
-  if (!all) return null;
+  if (!all || !everything) return null;
   const tagged = (all ?? []).filter((t) => psychologyTagsOf(t).length > 0);
   const max = Math.max(1, ...rows.flatMap((r) => [r.wins, r.losses, r.missed]));
   const reliable = rows.filter((r) => !r.lowSample && r.taken > 0);
@@ -50,12 +66,18 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
   const worst = pool.length ? pool.reduce((a, r) => ((r.avgR ?? Infinity) < (a.avgR ?? Infinity) ? r : a)) : null;
   const missedMost = rows.filter((r) => r.missed > 0).sort((a, b) => b.missed - a.missed)[0] ?? null;
   const frequent = rows[0] ?? null;
-  const wins = taken.filter((t) => t.result_r > 0).length;
-  const losses = taken.filter((t) => t.result_r < 0).length;
 
   return (
     <div className="page">
       <PsychologyTabs active="overview" description="How your state of mind relates to winners, losers and the trades you didn't take." />
+
+      <div className="filter-bar">
+        <div className="filters">
+          <FilterSelect label="Setup" value={setup} options={distinctValues(everything, setupDim)} onChange={setSetup} />
+          <FilterSelect label="Timeframe" value={tf} options={distinctValues(everything, tfDim)} onChange={setTf} />
+          <FilterSelect label="Tag" value={tag} options={tagOptions} onChange={setTag} />
+        </div>
+      </div>
 
       <InsightsPanel trades={taken} flow={flow} />
       <EmotionInsights moments={moments} />
@@ -82,6 +104,54 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
             <Stat label="Costliest state" value={worst?.tag ?? '—'} tone={worst && (worst.avgR ?? 0) < 0 ? 'negative' : undefined} foot={worst ? `${fmtR(worst.avgR)} avg · ${fmtWinRate(worst.winRate)} win` : undefined} />
             <Stat label="Behind most missed trades" value={missedMost?.tag ?? '—'} foot={missedMost ? `${missedMost.missed} missed · ${Math.round(missedMost.missedShare * 100)}% of its trades` : 'No tagged missed trades'} />
           </div>
+
+          {byRows.length > 0 && (
+            <section className="panel">
+              <header className="panel__head">
+                <div>
+                  <h2 className="section-title">Where your head is clearest</h2>
+                  <p className="section-sub">
+                    Share of live trades taken only in good states ({[...good].join(', ') || 'none yet'}: the states that pay across all your trades), and what clear and poor states were worth.
+                  </p>
+                </div>
+                <div className="segmented" role="radiogroup" aria-label="Group by">
+                  {(['setup', 'timeframe'] as const).map((b) => (
+                    <button key={b} role="radio" aria-checked={by === b} className={by === b ? 'is-active' : ''} onClick={() => setBy(b)}>
+                      By {b}
+                    </button>
+                  ))}
+                </div>
+              </header>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>{by === 'setup' ? 'Setup' : 'Timeframe'}</th>
+                      <th className="num">Trades</th>
+                      <th className="bar-col">Clear head</th>
+                      <th className="num">Avg R clear</th>
+                      <th className="num">Avg R poor</th>
+                      <th>Most common poor state</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {byRows.map((r) => (
+                      <tr key={r.key} className={r.trades < MIN_TAG_SAMPLE ? 'is-low' : ''}>
+                        <td className="strong">{r.key}</td>
+                        <td className="num">{r.trades}</td>
+                        <td className="bar-col">
+                          <CountBar value={Math.round(r.goodShare * 100)} max={100} kind="gain" suffix="%" />
+                        </td>
+                        <td className={`num ${signTone(r.goodR)}`}>{r.goodR === null ? '—' : fmtR(r.goodR)}</td>
+                        <td className={`num ${signTone(r.poorR)}`}>{r.poorR === null ? '—' : fmtR(r.poorR)}</td>
+                        <td>{r.commonPoor ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           <section className="panel">
             <header className="panel__head">
@@ -142,45 +212,6 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
             </div>
           </section>
 
-          <TagAnalysis rows={diff} sources={SOURCES} source="all" onSource={() => {}} trades={taken} perfWins={wins} perfLosses={losses} />
-
-          {ratings.length > 0 && (
-            <section className="panel">
-              <header className="panel__head">
-                <div>
-                  <h2 className="section-title">Execution rating vs outcome</h2>
-                  <p className="section-sub">
-                    Average rating on winners {ratingOutcome.wins ?? '—'} · on losers {ratingOutcome.losses ?? '—'}. A good process should hold up even when a trade loses.
-                  </p>
-                </div>
-              </header>
-              <div className="table-wrap">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Rating</th>
-                      <th className="num">Trades</th>
-                      <th className="num">Win rate</th>
-                      <th className="num">Avg R</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ratings.map((r) => (
-                      <tr key={r.rating}>
-                        <td className="strong">
-                          {r.rating} / 5
-                          {r.count < MIN_TAG_SAMPLE && <span className="low-sample">Low sample</span>}
-                        </td>
-                        <td className="num">{r.count}</td>
-                        <td className="num">{fmtWinRate(r.winRate)}</td>
-                        <td className={`num ${signTone(r.avgR)}`}>{fmtR(r.avgR)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
         </>
       )}
     </div>
