@@ -8,9 +8,9 @@ const NAV: { label: string; icon: IconName; view: View; also?: View[] }[] = [
   { label: 'Dashboard', icon: 'grid', view: 'overview' },
   { label: 'Journal', icon: 'book', view: 'journal', also: ['missed'] },
   { label: 'Review', icon: 'refresh', view: 'review' },
-  { label: 'Analyse', icon: 'chart', view: 'performance', also: ['strategy', 'plan', 'psychology'] },
-  { label: 'Accounts', icon: 'layers', view: 'accounts' },
-  { label: 'Settings', icon: 'settings', view: 'settings', also: ['imports'] },
+  { label: 'Analyse', icon: 'chart', view: 'performance', also: ['strategy', 'psychology'] },
+  { label: 'Trading plan', icon: 'target', view: 'plan' },
+  { label: 'Settings', icon: 'settings', view: 'settings', also: ['imports', 'accounts'] },
 ];
 
 const CRUMBS: Record<View, string[]> = {
@@ -20,9 +20,9 @@ const CRUMBS: Record<View, string[]> = {
   review: ['Review'],
   performance: ['Analyse'],
   strategy: ['Analyse', 'Setups'],
-  plan: ['Analyse', 'Trading plan'],
+  plan: ['Trading plan'],
   psychology: ['Analyse', 'Psychology'],
-  accounts: ['Accounts'],
+  accounts: ['Settings', 'Accounts'],
   settings: ['Settings'],
   imports: ['Settings', 'Import a database'],
 };

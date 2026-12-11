@@ -8,6 +8,12 @@ import { TradingCentreCard } from '../centre/TradingCentreCard';
 import type { ImportServices } from '../import-wizard/useImportWizard';
 
 /** Notion connection, detected databases, imported journals, widgets and sign-out in one place. */
+/** Settings and Accounts share one header: accounts are set up once, then followed on the Dashboard. */
+export const SETTINGS_TABS = [
+  { key: 'general', label: 'General', href: '#/settings' },
+  { key: 'accounts', label: 'Accounts', href: '#/accounts' },
+];
+
 export function SettingsPage({ services, trades: repo, live }: { services: ImportServices; trades: TradeRepository; live: boolean }) {
   const [trades, setTrades] = useState<StandardTrade[]>([]);
   const reload = useCallback(() => void repo.list().then(setTrades), [repo]);
@@ -41,6 +47,8 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
     <div className="page">
       <PageHeader
         title="Settings"
+        tabs={SETTINGS_TABS}
+        activeTab="general"
         description="Light or dark, your Notion connection, the databases Tradelens reads and the widgets you can embed in Notion."
         actions={
           live ? (

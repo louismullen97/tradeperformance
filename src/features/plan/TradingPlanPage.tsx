@@ -11,7 +11,7 @@ import { PhotoNotes } from '../../ui/PhotoNotes';
 import { fmtDate, fmtR, fmtWinRate, Icon, signTone, Spinner } from '../../ui/primitives';
 import { TradeImages } from '../journal/TradeImages';
 import { toShot, type Shot } from '../moments/MomentDialog';
-import { PerformanceTabs } from '../performance/PerformanceTabs';
+import { PageHeader } from '../../ui/PageHeader';
 import { savePlan } from './savePlan';
 
 const MIN_TAGS = 3;
@@ -210,8 +210,8 @@ export function TradingPlanPage({ trades: repo, playbook, sync, live, setup }: {
 
   return (
     <div className="page">
-      <PerformanceTabs
-        active="plan"
+      <PageHeader
+        title="Trading plan"
         description="The few tags that make each setup worth taking, judged on every live, missed and backtested trade. Saved to your Playbook in Notion."
         actions={
           setups.length > 0 && (

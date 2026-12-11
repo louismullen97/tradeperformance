@@ -5,6 +5,7 @@ import type { TradeRepository } from '../../domain/trades/repository';
 import type { StandardTrade } from '../../domain/trades/types';
 import type { UpdateTradeRequest } from '../../domain/trades/writeback';
 import { PageHeader } from '../../ui/PageHeader';
+import { SETTINGS_TABS } from '../settings/SettingsPage';
 import type { ImportServices } from '../import-wizard/useImportWizard';
 import { AccountDialog } from './AccountDialog';
 import { AccountsPanel } from './AccountsPanel';
@@ -42,11 +43,13 @@ export function AccountsPage({
   return (
     <div className="page">
       <PageHeader
-        title="Accounts"
+        title="Settings"
+        tabs={SETTINGS_TABS}
+        activeTab="accounts"
         description={
           canEdit
             ? 'Progress to target and against loss limits for each account. Changes are saved to your Accounts database in Notion.'
-            : 'Progress to target and against loss limits for each account. Connect an Accounts database in Settings to add and edit accounts here.'
+            : 'Progress to target and against loss limits for each account. Connect an Accounts database on the General tab to add and edit accounts here.'
         }
         actions={add}
       />
