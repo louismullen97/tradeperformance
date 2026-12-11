@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { journalLink, parseJournalQuery } from '../journal/journalQuery';
+import { applyFilter } from '../analytics/analytics';
+import { DIMENSIONS } from '../analytics/dimensions';
 
 describe('journal links', () => {
   it('round-trips filters through the hash', () => {
@@ -12,6 +14,14 @@ describe('journal links', () => {
   it('ignores unknown keys and bad values', () => {
     expect(parseJournalQuery('#/journal?bogus=1&from=yesterday&review=maybe&outcome=win')).toEqual({ dims: {}, outcome: 'win' });
     expect(journalLink({})).toBe('#/journal');
+  });
+
+  it('keeps several choices per filter, and any of them matches', () => {
+    const q = parseJournalQuery(journalLink({ dims: { currency_pair: 'EUR/USD|GBP/JPY' }, outcome: 'win|loss', trade: 'n:1' }));
+    expect(q).toEqual({ dims: { currency_pair: 'EUR/USD|GBP/JPY' }, outcome: 'win|loss', trade: 'n:1' });
+    expect(parseJournalQuery('#/journal?review=pending|maybe').review).toBe('pending');
+    const ts = ['EUR/USD', 'GBP/JPY', 'AUD/CHF'].map((p, i) => ({ id: String(i), trade_date: '2026-01-01', currency_pair: p, optional: {} }) as unknown as StandardTrade);
+    expect(applyFilter(ts, { dims: q.dims }, DIMENSIONS).map((t) => t.currency_pair)).toEqual(['EUR/USD', 'GBP/JPY']);
   });
 });
 

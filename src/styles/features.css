@@ -4554,3 +4554,27 @@ button.tp-more:hover {
     right: min(0px, calc(50% - 22px));
   }
 }
+
+/* Journal filters: a row of chips for what's chosen, and a panel of outline buttons to pick from (several per group). */
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.filter-bar .btn.is-on { background: var(--text-1); color: var(--surface); }
+.filter-panel { flex-basis: 100%; display: grid; gap: var(--space-4); padding: var(--space-4); margin-top: var(--space-2); border-radius: var(--radius-md); background: var(--surface-subtle); box-shadow: inset 0 0 0 1px var(--border); animation: unfold 0.25s var(--ease); }
+.filter-panel__group { display: grid; gap: var(--space-2); }
+.filter-panel__options { display: flex; flex-wrap: wrap; gap: 6px; }
+.filter-panel__foot { display: flex; justify-content: flex-end; }
+.tag-toggle.filter-chip { gap: 6px; }
+
+/* Mouse and trackpad: one compact control size across the site (touch screens keep 44px, above). */
+@media (pointer: fine) {
+  .btn, .btn--sm, .segmented button, .subnav__item, .tab, .tag-toggle, .quick-log__step {
+    height: 28px;
+    font-size: var(--text-sm);
+  }
+  .btn, .btn--sm { padding: 0 12px; }
+  .subnav__item, .segmented button { padding: 0 12px; }
+  .btn--xs { height: 24px; font-size: var(--text-sm); padding: 0 9px; }
+}
+.tplan__list li > a { display: flex; flex: 1; justify-content: space-between; gap: var(--space-3); color: inherit; text-decoration: none; }
+.tplan__list li > a:hover .small:first-child { text-decoration: underline; }
+.tplan__setup a { color: inherit; text-decoration: none; }
+.tplan__setup a:hover { text-decoration: underline; }
