@@ -2,6 +2,8 @@ import { plainError } from '../plainError';
 import { TRADE_FIELDS } from '../fields/registry';
 import { applyVocabulary } from '../validation/coerce';
 import type { MappingConfigRepository } from '../mapping/repository';
+import { reconcileMapping } from '../mapping/reconcile';
+import type { SourceSchema } from '../source/types';
 import type { TradeRepository } from './repository';
 import { tradeId, type StandardTrade, type TradeFieldValue } from './types';
 
@@ -91,6 +93,13 @@ export class TradeSync {
     const out: Record<string, string> = {};
     for (const [key, e] of Object.entries(config?.entries ?? {})) if (e.propertyId) out[key] = e.propertyId;
     return out;
+  }
+
+  /** Like columnsOf, but first maps columns added to the journal since the last sync (as a sync would), so new ones show at once. */
+  async columnsFor(datasetId: string, schema: SourceSchema): Promise<Record<string, string>> {
+    const saved = (await this.mappings.find('notion', datasetId, 'trades')) ?? (await this.mappings.find('notion', datasetId));
+    if (saved && saved.schemaFingerprint !== schema.fingerprint) await this.mappings.save(reconcileMapping(saved, schema, TRADE_FIELDS).config);
+    return this.columnsOf(datasetId);
   }
 
   /** Records a column just added in Notion, so edits reach it before the next sync maps it. */

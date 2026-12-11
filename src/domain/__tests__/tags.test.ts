@@ -147,3 +147,14 @@ describe('pre/post tag columns', () => {
     expect(['technical_tags', 'psychology_tags', 'behaviour_tags', 'technical_review_tags', 'psychology_review_tags'].map(name)).toEqual(['Technical', 'Psychology', 'Behaviour', 'Technical review', 'Psychology review']);
   });
 });
+
+describe('adding the six columns to a journal already in use', () => {
+  it('maps them on the next reconcile without touching the old columns', () => {
+    const names = ['Pre-trade positive technicals', 'Pre-trade negative technicals', 'Pre-trade psychology', 'Post-trade positive technicals', 'Post-trade negative technicals', 'Post-trade psychology'];
+    const saved = createSuggestedConfig(dataset, schema, TRADE_FIELDS);
+    const all = [...props, ...names.map((n, i) => P(`n${i}`, n, 'multi_select'))];
+    const { config } = reconcileMapping(saved, { datasetId: 'ds', properties: all, fingerprint: schemaFingerprint(all) }, TRADE_FIELDS);
+    const name = (k: string) => all.find((p) => p.id === config.entries[k]?.propertyId)?.name ?? null;
+    expect(['pre_positive_tags', 'pre_psychology_tags', 'post_psychology_tags', 'technical_tags'].map(name)).toEqual(['Pre-trade positive technicals', 'Pre-trade psychology', 'Post-trade psychology', 'Technical']);
+  });
+});
