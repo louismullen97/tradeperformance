@@ -315,6 +315,9 @@
     width: var(--sidebar-w);
     transform: translateX(-100%);
     transition: transform var(--duration) var(--ease);
+    /* On desktop the sidebar shows the page plane through it; as a drawer it needs its own. */
+    background: var(--bg);
+    box-shadow: var(--shadow-lg, 0 8px 32px rgba(0, 0, 0, 0.18));
   }
   .is-nav-open .sidebar {
     transform: none;

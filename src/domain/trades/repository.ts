@@ -11,6 +11,8 @@ export interface TradeRepository {
   count(): Promise<number>;
   /** Remove every trade imported from one source dataset. */
   removeDataset(datasetId: string): Promise<number>;
+  /** Remove one trade by id. */
+  remove(id: string): Promise<void>;
 }
 
 export class InMemoryTradeRepository implements TradeRepository {
@@ -46,6 +48,11 @@ export class InMemoryTradeRepository implements TradeRepository {
     }
     this.persist();
     return removed;
+  }
+
+  async remove(id: string) {
+    this.trades.delete(id);
+    this.persist();
   }
 
   protected persist() {}

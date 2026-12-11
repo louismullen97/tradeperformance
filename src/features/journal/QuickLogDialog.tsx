@@ -9,10 +9,10 @@ import { PhotoNotes } from '../../ui/PhotoNotes';
 import { toShot, type Shot } from '../moments/MomentDialog';
 import { plainError } from '../../domain/plainError';
 import { TagPicker } from '../../ui/TagPicker';
+import { centreTarget } from '../../domain/centre/settings';
 
-/** What you log at the time of the trade. Post-trade fields are filled in later, in the weekly review. */
-const BASIC = ['trade_date', 'currency_pair', 'direction', 'setup', 'account', 'risk_percentage', 'profit_loss_percentage', 'missed_reason'];
-const MORE = ['trading_session', 'timeframe', 'entry_type', 'management_style', 'execution_rating', 'technical_tags', 'psychology_tags'];
+/** Everything you log at the time of the trade, in one list. Post-trade fields are filled in later, in the weekly review. */
+const FIELDS = ['trade_date', 'currency_pair', 'direction', 'setup', 'account', 'risk_percentage', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style', 'execution_rating', 'technical_tags', 'psychology_tags'];
 /** Values most traders repeat trade to trade, pre-filled from the last trade logged here. */
 const REMEMBER = ['account', 'risk_percentage', 'trading_session', 'timeframe', 'management_style', 'entry_type'];
 const MEMORY_KEY = 'tradelens.quicklog.v1';
@@ -36,6 +36,9 @@ const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percenta
 const KIND_LABEL = { taken: 'Taken', missed: 'Missed' };
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');
+const squash = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** "gbpjpy" or "GBP JPY" becomes the journal's own spelling ("GBP/JPY") once it matches one; anything else is kept as typed. */
+export const matchPair = (typed: string, options: string[]) => options.find((o) => squash(o) === squash(typed) && squash(typed)) ?? typed;
 
 /** "Log trade": the pre-trade basics, written straight to a new page in the Notion journal. */
 export function QuickLogDialog({
@@ -78,7 +81,8 @@ export function QuickLogDialog({
       }
       keep.current = false;
       setState({ kind: 'idle' });
-      setDatasetId((id) => id || datasets[0]?.id || '');
+      // Always your Trading Centre journal; you only choose Taken or Missed.
+      setDatasetId((id) => id || (datasets.some((d) => d.id === centreTarget('trades')) ? centreTarget('trades')! : datasets[0]?.id) || '');
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -110,9 +114,7 @@ export function QuickLogDialog({
   // A taken trade with no P/L yet is logged as open (when the journal has an Open status) and closed later from the Journal.
   const plOptional = kind === 'taken' && !!openOption;
   const closed = kind === 'taken' && !(plOptional && (values.profit_loss_percentage === undefined || values.profit_loss_percentage === null));
-  const shownBasic = BASIC.filter((k) => props?.[k] && (k !== 'missed_reason' || missedTrade));
-  const shownMore = MORE.filter((k) => props?.[k]);
-  const moreFilled = shownMore.filter((k) => values[k] !== undefined && values[k] !== null && !(Array.isArray(values[k]) && !(values[k] as string[]).length)).length;
+  const shown = FIELDS.filter((k) => props?.[k] && (k !== 'missed_reason' || missedTrade));
   const set = (k: string, v: TradeFieldValue) => setValues((prev) => ({ ...prev, [k]: v }));
   const missing = [...REQUIRED].filter((k) => props?.[k] && !(plOptional && k === 'profit_loss_percentage') && (values[k] === undefined || values[k] === null || values[k] === ''));
   const sending = state.kind === 'sending';
@@ -170,6 +172,27 @@ export function QuickLogDialog({
           </span>
         </div>
       );
+    // Pairs are typed in full ("gbpjpy"); a select would jump on the first letter only.
+    if (k === 'currency_pair' && prop.options?.length)
+      return (
+        <label key={k} className="field">
+          <span className="label">{label}</span>
+          <input
+            className="quick-log__input"
+            list="quick-log-pairs"
+            autoComplete="off"
+            autoCapitalize="characters"
+            value={typeof v === 'string' ? v : ''}
+            onChange={(e) => set(k, matchPair(e.target.value, prop.options!))}
+            disabled={sending}
+          />
+          <datalist id="quick-log-pairs">
+            {prop.options.map((o) => (
+              <option key={o} value={o} />
+            ))}
+          </datalist>
+        </label>
+      );
     if (def.valueKind === 'string' && prop.options?.length)
       return (
         <label key={k} className="field">
@@ -210,7 +233,7 @@ export function QuickLogDialog({
   return (
     <PageWindow open={open} title={`Log trade${pair ? ` · ${pair}` : ''}`} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : undefined} onClose={() => !sending && ((keep.current = true), onClose())}>
       <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(e.clipboardData.files)}>
-        {(datasets.length > 1 || kinds.length > 1) && (
+        {kinds.length > 1 && (
           <div className="moment-page__tags">
             {kinds.length > 1 && (
               <span className="moment-page__group" role="radiogroup" aria-label="Trade type">
@@ -221,28 +244,11 @@ export function QuickLogDialog({
                 ))}
               </span>
             )}
-            {datasets.length > 1 && (
-              <label className="moment-page__input">
-                <span>Journal</span>
-                <select value={datasetId} onChange={(e) => setDatasetId(e.target.value)} disabled={sending}>
-                  {datasets.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
           </div>
         )}
         <article className="moment-page__sheet quick-log">
-          <p className="moment-page__date">{fmtDate(date)}</p>
           <h2 className="moment-page__title">Log trade</h2>
-          <p className="muted small">
-            {plOptional
-              ? 'Still in it? Leave P/L blank: it’s logged as open and stays out of your stats until you close it from the Journal.'
-              : 'The basics now. Your usual account, risk and session are filled in from your last log; assess the trade later.'}
-          </p>
+          <p className="moment-page__date">{fmtDate(date)}</p>
           {!props ? (
             state.kind !== 'error' && (
               <p className="muted">
@@ -251,15 +257,7 @@ export function QuickLogDialog({
             )
           ) : (
             <>
-              <div className="quick-log__grid">{shownBasic.map(input)}</div>
-              {shownMore.length > 0 && (
-                <details className="quick-log__more">
-                  <summary>
-                    More details <span className="muted">({moreFilled ? `${moreFilled} filled` : 'session, timeframe, tags…'})</span>
-                  </summary>
-                  <div className="quick-log__grid">{shownMore.map(input)}</div>
-                </details>
-              )}
+              <div className="quick-log__grid">{shown.map(input)}</div>
               <h3>Notes</h3>
               <textarea className="moment-page__text" rows={3} aria-label="Notes" placeholder="Write freely. Paste charts with Ctrl/⌘ V." maxLength={20000} value={notes} onChange={(e) => setNotes(e.target.value)} disabled={sending} />
               <PhotoNotes shots={shots} onChange={setShots} onFiles={(f) => void addFiles(f)} disabled={sending} />

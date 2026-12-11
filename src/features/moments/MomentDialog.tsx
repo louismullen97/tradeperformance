@@ -20,7 +20,7 @@ import { journalLink } from '../../domain/journal/journalQuery';
 import type { StandardTrade } from '../../domain/trades/types';
 import { TagChip } from '../../ui/TagChip';
 import { TradeImages } from '../journal/TradeImages';
-import { saveMoment, type MomentServices } from './saveMoment';
+import { deleteMoment, saveMoment, type MomentServices } from './saveMoment';
 import { PageWindow } from '../../ui/PageWindow';
 import { PhotoNotes } from '../../ui/PhotoNotes';
 
@@ -69,6 +69,7 @@ export function MomentDialog({
   moment,
   onClose,
   onSaved,
+  onDeleted,
   onTookIt,
   services,
   trades,
@@ -83,6 +84,8 @@ export function MomentDialog({
   moment: Moment | null;
   onClose: () => void;
   onSaved: (m: Moment) => void;
+  /** After the Moment was deleted. */
+  onDeleted?: () => void;
   /** "Took it" on a Watching Moment: log the trade with its pair and setup filled in. */
   onTookIt: (m: Moment) => void;
   services: MomentServices;
@@ -173,6 +176,15 @@ export function MomentDialog({
     }
   };
 
+  const remove = async () => {
+    if (!moment || !window.confirm("Delete this Moment? It moves to Notion's trash, where you can restore it for 30 days.")) return;
+    try {
+      await deleteMoment(moment, services);
+      onDeleted?.();
+    } catch (e) {
+      setState({ kind: 'error', message: plainError(e, "Couldn't delete the Moment.") });
+    }
+  };
   const saveAndClose = (o?: Parameters<typeof save>[0]) => void save(o).then((m) => m && onClose());
   const time = moment ? momentTime(moment) : null;
 
@@ -350,6 +362,11 @@ export function MomentDialog({
         </article>
 
         <footer className="moment-page__foot">
+          {moment && onDeleted && (
+            <button className="btn btn--ghost btn--sm moment-page__delete" onClick={() => void remove()} disabled={sending}>
+              Delete
+            </button>
+          )}
           {moment?.type === 'Watching' && (
             <>
               <button className="btn btn--ghost btn--sm" onClick={() => saveAndClose({ type: 'Avoided', event: 'Let it go' })} disabled={sending}>

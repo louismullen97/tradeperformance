@@ -284,6 +284,10 @@ export function App({
           setMoment((s) => (s.current ? { ...s, current: m } : { open: false, current: null }));
           setDataVersion((v) => v + 1);
         }}
+        onDeleted={() => {
+          setMoment({ open: false, current: null });
+          setDataVersion((v) => v + 1);
+        }}
         onTookIt={(m) => {
           setMoment({ open: false, current: null });
           setLinkMoment(m);

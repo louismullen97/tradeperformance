@@ -46,7 +46,7 @@ export function useAnalyseMissed() {
 /** Missed trades dressed as taken, so every Analyse page reads them as if you'd taken them. */
 export function missedView(repo: TradeRepository): TradeRepository {
   const list = async () => missedOnly(await repo.list()).map((t) => ({ ...t, optional: { ...t.optional, trade_status: null } }));
-  return { list, count: async () => (await list()).length, upsertMany: (t) => repo.upsertMany(t), removeDataset: (id) => repo.removeDataset(id) };
+  return { list, count: async () => (await list()).length, upsertMany: (t) => repo.upsertMany(t), removeDataset: (id) => repo.removeDataset(id), remove: (id) => repo.remove(id) };
 }
 
 export function PerformanceTabs({ active, description, actions }: { active: AnalyseTab; description?: ReactNode; actions?: ReactNode }) {

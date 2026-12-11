@@ -170,7 +170,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
             </fieldset>
           ))}
           <datalist id="forecast-pairs">{pairs.map((p) => <option key={p} value={p} />)}</datalist>
-          <button type="button" className="btn btn--ghost btn--sm forecast__more" onClick={() => (setCards((cs) => [...cs, blank()]), setActive(cards.length))} disabled={sending}>
+          <button type="button" className="btn btn--primary btn--sm btn--pill forecast__more" onClick={() => (setCards((cs) => [...cs, blank()]), setActive(cards.length))} disabled={sending}>
             + Add pair
           </button>
 

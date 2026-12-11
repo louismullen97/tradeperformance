@@ -4,7 +4,7 @@ import { createAsrPage, type CreateAsrRequest } from './asr';
 import { NotionApiError, NotionClient } from './client';
 import { upsertDailyPage, type SyncDailyRequest } from './daily';
 import { syncPlanPage, type SyncPlanRequest } from './plans';
-import { COLUMN_TYPES, ensureColumn, ensureTradeRelation, updateTradePage, type ColumnType, type UpdateTradeRequest } from './trade';
+import { COLUMN_TYPES, ensureColumn, ensureTradeRelation, trashTradePage, updateTradePage, type ColumnType, type UpdateTradeRequest } from './trade';
 import { pageImages } from './images';
 import { createForecastDatabase, listForecasts, saveForecast, type SaveForecastRequest } from './forecast';
 
@@ -138,7 +138,7 @@ function isDailyRequest(b: unknown): b is SyncDailyRequest {
 /** `path` is relative to /api/notion, e.g. `/data-sources`. */
 export async function handleNotionApi(request: Request, path: string, config: NotionApiConfig): Promise<Response> {
   path = path.replace(/\/+$/, '') || '/';
-  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations', '/columns', '/forecasts', '/forecast-database'].includes(path);
+  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations', '/columns', '/forecasts', '/forecast-database', '/trash'].includes(path);
   if (request.method !== 'GET' && !isWrite) return json(405, { error: { code: 'method_not_allowed', message: 'Method not allowed' } });
 
   if (!config.token) {
@@ -153,6 +153,11 @@ export async function handleNotionApi(request: Request, path: string, config: No
       if (path === '/trades') {
         if (!isTradeRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, pageId?, values, expectedLastEdited? }.' } });
         return json(200, await updateTradePage(client, body));
+      }
+      if (path === '/trash') {
+        const r = body as { dataSourceId?: string; pageId?: string } | null;
+        if (!NOTION_ID.test(r?.dataSourceId ?? '') || !NOTION_ID.test(r?.pageId ?? '')) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, pageId }.' } });
+        return json(200, await trashTradePage(client, r!.dataSourceId!, r!.pageId!));
       }
       if (path === '/forecasts') {
         if (!isForecastRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, date, pairs }.' } });

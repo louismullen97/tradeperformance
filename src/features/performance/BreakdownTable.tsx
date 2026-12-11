@@ -22,9 +22,12 @@ export function BreakdownTable({
   label,
   selected,
   onSelect,
+  lowSample = true,
 }: {
   rows: BreakdownRow[];
   label: string;
+  /** A week never has 10 trades per setup, so its review hides the flag. */
+  lowSample?: boolean;
   selected?: string | null;
   onSelect?: (value: string) => void;
 }) {
@@ -52,7 +55,7 @@ export function BreakdownTable({
             >
               <td className="strong">
                 {r.value}
-                {r.stats.count < MIN_TAG_SAMPLE && (
+                {lowSample && r.stats.count < MIN_TAG_SAMPLE && (
                   <span className="low-sample" title={`Fewer than ${MIN_TAG_SAMPLE} trades — treat as anecdotal`}>
                     Low sample
                   </span>

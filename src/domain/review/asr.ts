@@ -6,7 +6,7 @@ import { ratingGaps } from './rating';
 import type { PeriodRange, ReviewPeriod } from '../analytics/review';
 import { dailyFlow, flowByDayOutcome, flowTagImpact, type FlowEntry } from '../flow/flow';
 import type { StandardTrade } from '../trades/types';
-import { dayRows, discipline, opportunityGaps, patterns, repeatableTags, subPanels, tradeQuality, type DayRow, type Panel } from './centre';
+import { dayRows, discipline, winsToMistakes, opportunityGaps, patterns, repeatableTags, subPanels, tradeQuality, type DayRow, type Panel } from './centre';
 import type { DailyReview, PlanItem } from './daily';
 import type { ForecastWeek } from '../forecast/forecast';
 
@@ -205,7 +205,7 @@ function disciplineBlocks(rows: DayRow[], taken: StandardTrade[], today?: string
   const d = discipline(rows, today);
   const q = tradeQuality(taken);
   const items: Rich[] = [[span('Daily ASRs logged: '), span(`${d.logged} of ${d.days} days`, { bold: true })]];
-  if (d.cleanRate !== null) items.push([span('Days without a mistake: '), span(pct(d.cleanRate), { bold: true })]);
+  if (d.winsCount || d.mistakesCount) items.push([span('Wins to mistakes: '), span(winsToMistakes(d.winsCount, d.mistakesCount), { bold: true })]);
   if (d.avgPerformance !== null) items.push([span('Average performance score: '), span(`${score(d.avgPerformance)} / 10`, { bold: true })]);
   if (d.performanceOnGreen !== null || d.performanceOnRed !== null)
     items.push([

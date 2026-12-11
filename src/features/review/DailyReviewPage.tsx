@@ -87,7 +87,7 @@ function TextField({ label, placeholder, value, onChange }: { label: string; pla
   return (
     <label className="daily-field">
       <span className="label">{label}</span>
-      <textarea className="textarea" rows={2} placeholder={placeholder} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} />
+      <textarea className={`textarea ${value ? 'is-logged' : ''}`} rows={2} placeholder={placeholder} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} />
     </label>
   );
 }

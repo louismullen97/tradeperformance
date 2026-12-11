@@ -73,6 +73,11 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
             </button>
           </p>
         )}
+        {has('review_status') && reviewState(t) !== 'reviewed' && (
+          <button className="btn btn--primary btn--sm trade-card__done" onClick={() => onEdit(t, { review_status: REVIEW_STATUS.reviewed })}>
+            <Icon name="check" size={14} /> Review complete
+          </button>
+        )}
       </div>
     </div>
   );
