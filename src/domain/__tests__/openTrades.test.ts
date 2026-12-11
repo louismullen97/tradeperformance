@@ -4,7 +4,7 @@ import { createSuggestedConfig } from '../mapping/config';
 import { validateRecords } from '../validation/validate';
 import type { SourceDataset, SourceProperty, SourceRecord, SourceSchema } from '../source/types';
 import { isOpen, isTaken, tradeStatus } from '../trades/status';
-import { todayTasks } from '../review/today';
+import { dayChecklist } from '../review/today';
 import type { StandardTrade } from '../trades/types';
 
 const prop = (id: string, name: string, type: SourceProperty['type'], nativeType: string = type): SourceProperty => ({ id, name, type, nativeType });
@@ -34,9 +34,9 @@ describe('open trades', () => {
     expect(closed.issues.some((i) => i.code === 'missing_required')).toBe(true);
   });
 
-  it('keeps open trades out of taken trades and reminds you to close them', () => {
+  it('keeps open trades out of taken trades and shows them as live on the Dashboard', () => {
     const t = { optional: { trade_status: 'open' } } as unknown as StandardTrade;
     expect([isOpen(t), isTaken(t), tradeStatus(t)]).toEqual([true, false, 'open']);
-    expect(todayTasks([], '2026-12-05', { dailyLogged: true, openObjectives: 0, openTrades: 2 })[0]).toMatchObject({ label: '2 open trades to close', href: '#/journal' });
+    expect(dayChecklist('2026-12-05', { taken: [], open: [t, t], moments: [], forecastPairs: null, dailyLogged: true, openObjectives: 0 }).trade).toEqual({ need: false, done: false, live: true, summary: '2 open' });
   });
 });

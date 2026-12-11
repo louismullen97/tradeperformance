@@ -51,11 +51,30 @@ export function PageWindow({
   const [resizing, setResizing] = useState(false);
   const [z, setZ] = useState(top);
   const ref = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     setBig(false);
     setZ(++top);
+  }, [open]);
+
+  // Back closes the page: each open page adds a history entry and closes when it's popped.
+  const id = useRef(Math.random().toString(36).slice(2));
+  const popLater = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!open) return;
+    clearTimeout(popLater.current);
+    const mine = () => (history.state as { pageWindow?: string } | null)?.pageWindow === id.current;
+    if (!mine()) history.pushState({ pageWindow: id.current }, '');
+    const onPop = () => !mine() && onCloseRef.current();
+    addEventListener('popstate', onPop);
+    return () => {
+      removeEventListener('popstate', onPop);
+      // Deferred, so React's dev remount (which re-runs this at once) doesn't step back.
+      popLater.current = setTimeout(() => mine() && history.back());
+    };
   }, [open]);
 
   useEffect(() => {
@@ -98,6 +117,26 @@ export function PageWindow({
     addEventListener('pointerup', up);
   };
 
+  // Phones: drag the title bar down to put the sheet away.
+  const swipe = (e: PointerEvent) => {
+    const el = ref.current;
+    if (!el || !matchMedia('(max-width: 640px)').matches || (e.target as HTMLElement).closest('button')) return;
+    const y0 = e.clientY;
+    el.style.transition = 'none';
+    const move = (ev: globalThis.PointerEvent) => (el.style.transform = `translateY(${Math.max(0, ev.clientY - y0)}px)`);
+    const up = (ev: globalThis.PointerEvent) => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      el.style.transition = '';
+      el.style.transform = '';
+      if (ev.type === 'pointerup' && ev.clientY - y0 > 90) onClose();
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+  };
+
   // Writing at the end of a box: the page glides down so the line you're on stays clear of the bottom.
   const follow = (e: FormEvent) => {
     const t = e.target as HTMLElement;
@@ -128,7 +167,7 @@ export function PageWindow({
         aria-label={typeof title === 'string' ? title : 'Page'}
         style={{ zIndex: z * 2, ...(size && ({ '--pw-w': `${size.w}px`, '--pw-h': `${size.h}px` } as CSSProperties)) }}
       >
-        <header className="page-window__bar">
+        <header className="page-window__bar" onPointerDown={swipe}>
           <span className="page-window__title">{title}</span>
           {status && <span className="page-window__status">{status}</span>}
           <span className="page-window__tools">

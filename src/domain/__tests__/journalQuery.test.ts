@@ -26,19 +26,19 @@ describe('plainError', () => {
   });
 });
 
-import { todayTasks } from '../review/today';
+import { dayChecklist } from '../review/today';
 import type { StandardTrade } from '../trades/types';
 
 const trade = (date: string, optional: Record<string, unknown> = {}) => ({ id: date + Math.random(), trade_date: date, optional }) as unknown as StandardTrade;
 
-describe('todayTasks', () => {
+describe('dayChecklist assessing', () => {
   it('counts pending trades from this and last week only, and skips the daily prompt at weekends', () => {
     // Thu 26 Nov 2026: last week starts Mon 16 Nov.
-    const trades = [trade('2026-11-13'), trade('2026-11-16'), trade('2026-11-25'), trade('2026-11-24', { review_status: 'Reviewed' })];
-    const t = todayTasks(trades, '2026-11-26', { dailyLogged: false, openObjectives: 2 });
-    expect(t.map((x) => x.label)).toEqual(['2 trades to assess', 'Daily review not logged today', '2 objectives this week']);
-    expect(t[0].href).toBe('#/journal?from=2026-11-16&review=pending');
-    expect(todayTasks([], '2026-11-28', { dailyLogged: false, openObjectives: 0 })).toEqual([]);
+    const taken = [trade('2026-11-13'), trade('2026-11-16'), trade('2026-11-25'), trade('2026-11-24', { review_status: 'Reviewed' })];
+    const d = dayChecklist('2026-11-26', { taken, open: [], moments: [], forecastPairs: undefined, dailyLogged: false, openObjectives: 2 });
+    expect([d.toAssess, d.review.summary]).toEqual([2, 'Not reviewed yet · 2 to assess']);
+    expect(journalLink({ review: 'pending', from: d.assessFrom })).toBe('#/journal?from=2026-11-16&review=pending');
+    expect(dayChecklist('2026-11-28', { taken: [], open: [], moments: [], forecastPairs: undefined, dailyLogged: false, openObjectives: 0 }).left).toBe(0);
   });
 });
 

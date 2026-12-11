@@ -1,6 +1,5 @@
-import { hasContent, planKey, type DailyRepository, type PlanRepository } from '../../domain/review/daily';
+import { planKey, type DailyRepository, type PlanRepository } from '../../domain/review/daily';
 import { periodRange } from '../../domain/analytics/review';
-import { todayTasks } from '../../domain/review/today';
 import { journalLink } from '../../domain/journal/journalQuery';
 import { activeFocusAreas } from '../../domain/review/focus';
 import { FocusAreas } from '../review/FocusAreas';
@@ -10,7 +9,7 @@ import { dailyStats, performance } from '../../domain/analytics/analytics';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { openOnly, takenOnly } from '../../domain/trades/status';
 import { AccountsPanel } from '../accounts/AccountsPanel';
-import { TodayTimeline } from '../moments/TodayTimeline';
+import { TodayPanel } from './TodayPanel';
 import type { LocalStorageRows } from '../../domain/centre/playbook';
 import type { Moment } from '../../domain/moments/moments';
 import type { AccountRepository } from '../../domain/accounts/accounts';
@@ -25,8 +24,8 @@ import { PageHeader } from '../../ui/PageHeader';
 import { Badge, fmtDate, fmtPct, fmtR, Icon, signTone, Stat } from '../../ui/primitives';
 import { fmtMetric, metricValue, TradeCalendar, type CalendarMetric } from './TradeCalendar';
 
-/** Up to 6 per row, balanced across rows (8 boxes → 4 + 4, not 6 + 2). */
-const fitColumns = (n: number) => Math.ceil(n / Math.ceil(n / 6));
+/** Up to 4 per row beside Today, balanced across rows (6 boxes → 3 + 3, not 4 + 2). */
+const fitColumns = (n: number) => Math.ceil(n / Math.ceil(n / 4));
 
 const accountsOf = getDimension('account').values;
 // Local date: the trading day (and daily loss limit) turns over at the trader's midnight, not UTC's.
@@ -49,6 +48,7 @@ export function OverviewPage({
   moments,
   forecasts,
   onLogTrade,
+  live = false,
 }: {
   trades: TradeRepository;
   plans?: PlanRepository;
@@ -58,12 +58,14 @@ export function OverviewPage({
   forecasts?: ForecastAccess;
   /** Opens Log trade; absent in demo mode or before a journal is connected. */
   onLogTrade?: () => void;
+  /** Saves day tags to Notion too; false in demo mode. */
+  live?: boolean;
 }) {
   const [allTrades, setTrades] = useState<StandardTrade[] | null>(null);
   const [account, setAccount] = useState('');
-  const [openTrades, setOpenTrades] = useState(0);
+  const [openTrades, setOpenTrades] = useState<StandardTrade[]>([]);
   const accountNames = useMemo(() => [...new Set((allTrades ?? []).flatMap(accountsOf))].sort((a, b) => a.localeCompare(b)), [allTrades]);
-  // The switcher drives the boxes, calendar and day panel; the to-do strip and accounts stay across all accounts.
+  // The switcher drives the boxes, calendar and day panel; Today and accounts stay across all accounts.
   const trades = useMemo(() => (account && allTrades ? allTrades.filter((t) => accountsOf(t).includes(account)) : allTrades), [allTrades, account]);
   const [boxes, setBoxesState] = useState(loadBoxes);
   const [editing, setEditing] = useState(false);
@@ -77,11 +79,6 @@ export function OverviewPage({
   const [news, setNews] = useState<Map<string, NewsEvent[]>>(new Map());
   const [newsError, setNewsError] = useState<string | undefined>();
   const [forecastDays, setForecastDays] = useState<Set<string>>(new Set());
-  // False once we know today has no forecast (unknown or failed lookups show nothing).
-  const [todayForecast, setTodayForecast] = useState<boolean | null>(null);
-  useEffect(() => void forecasts?.store.list(todayIso(), todayIso()).then((l) => setTodayForecast(l.length > 0), () => {}), [forecasts?.store, forecasts?.version]);
-  const [dailyLogged, setDailyLogged] = useState(true);
-  useEffect(() => void daily?.get(todayIso()).then((d) => setDailyLogged(!!d && hasContent(d))), [daily]);
 
   // High-impact economic news for the visible month (optional — empty on failure).
   useEffect(() => {
@@ -102,7 +99,7 @@ export function OverviewPage({
 
   useEffect(() => {
     void repo.list().then((all) => {
-      setOpenTrades(openOnly(all).length);
+      setOpenTrades(openOnly(all));
       const list = takenOnly(all);
       setTrades(list);
       setYm(initialMonth(list));
@@ -142,7 +139,6 @@ export function OverviewPage({
   const day = selected ? days.get(selected) : undefined;
   const week = periodRange('week', todayIso());
   const openObjectives = plans ? plans.get(planKey('week', week.start)).filter((i) => i.text.trim() && i.status === 'open').length : 0;
-  const tasks = todayTasks(allTrades!, todayIso(), { dailyLogged: !daily || dailyLogged, openObjectives, openTrades, forecastDue: todayForecast === false });
   const moveMonth = (delta: number) => {
     const d = new Date(Date.UTC(ym.year, ym.month + delta, 1));
     setYm({ year: d.getUTCFullYear(), month: d.getUTCMonth() });
@@ -162,21 +158,20 @@ export function OverviewPage({
         </div>
       )}
 
-      <nav className="today" aria-label="To do">
-        <span className="today__title">To do</span>
-        {tasks.length === 0 ? (
-          <span className="today__done">
-            <Icon name="check" size={14} /> All caught up
-          </span>
-        ) : (
-          tasks.map((t) => (
-            <a key={t.key} className="today__task" href={t.href} onClick={t.key === 'forecast' ? (e) => (e.preventDefault(), forecasts?.open(todayIso())) : undefined}>
-              {t.label} <Icon name="arrowRight" size={12} />
-            </a>
-          ))
-        )}
-      </nav>
 
+      <div className="dash-top">
+        <TodayPanel
+          today={todayIso()}
+          taken={allTrades!}
+          open={openTrades}
+          daily={daily}
+          moments={moments}
+          forecasts={forecasts}
+          onLogTrade={onLogTrade}
+          openObjectives={openObjectives}
+          publishing={{ live, apiBase: '/api/notion' }}
+        />
+        <div className="dash-top__main">
       {boxes.length > 0 && (
         <div className="metrics metrics--fit" style={{ '--n': fitColumns(boxes.length) } as CSSProperties}>
           {boxes.map((k) => {
@@ -205,7 +200,6 @@ export function OverviewPage({
       )}
       {editing && <BoxPicker boxes={boxes} onChange={setBoxes} onDone={() => setEditing(false)} />}
 
-      <div className="dash-row">
       <TradeCalendar
         year={ym.year}
         month={ym.month}
@@ -226,22 +220,7 @@ export function OverviewPage({
         newsError={newsError}
         onMetricChange={setMetric}
       />
-      {moments && (
-        <TodayTimeline
-          repo={moments.repo}
-          trades={allTrades!}
-          today={todayIso()}
-          onOpen={moments.open}
-          onNew={moments.create}
-          quick={[
-            ...(forecasts ? [{ label: '+ Forecast', onClick: () => forecasts.open(todayIso()) }] : []),
-            { label: '+ Moment', onClick: moments.create },
-            { label: 'Review day', href: `#/review/day/${todayIso()}` },
-            ...(onLogTrade ? [{ label: 'Log trade', onClick: onLogTrade, primary: true }] : []),
-          ]}
-        />
-      )}
-
+        </div>
       </div>
 
 

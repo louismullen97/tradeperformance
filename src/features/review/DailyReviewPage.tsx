@@ -58,6 +58,14 @@ const write = (k: string, v: string) => {
   }
 };
 
+/** Saves a day's review here, then to Notion when a Daily ASR database is set, as the page's autosave does. */
+export async function saveDaily(repo: DailyRepository, entry: DailyReview, publishing: Pick<ReviewPublishing, 'live' | 'apiBase'>) {
+  const saved: DailyReview = { ...entry, updatedAt: new Date().toISOString() };
+  await repo.save(saved);
+  const dest = publishing.live ? (centreTarget('daily') ?? ((read(SYNC_KEY) ?? '0') === '1' ? (read(TARGET_KEY) ?? '') : '')) : '';
+  if (dest) await syncDailyReview(publishing.apiBase, { dataSourceId: dest, entry: saved });
+}
+
 function ScorePicker({ label, value, onChange, hint }: { label: string; value: number | null; onChange: (v: number | null) => void; hint?: React.ReactNode }) {
   return (
     <div className="daily-field">

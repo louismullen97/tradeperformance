@@ -3022,44 +3022,6 @@ button.highlight:hover {
   font-weight: var(--weight-semibold, 600);
 }
 
-/* ── Dashboard: To do strip ──────────────────────────────────────────── */
-.today {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-3) var(--space-5);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  font-size: var(--text-sm);
-}
-.today__title {
-  font-weight: var(--weight-semibold);
-  margin-right: var(--space-2);
-}
-.today__task {
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-full);
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-weight: var(--weight-medium);
-}
-.today__task:hover {
-  background: var(--accent-soft-strong);
-}
-.today__done {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--success);
-}
-
 /* ── Weekly review steps ─────────────────────────────────────────────── */
 .week-steps {
   display: flex;
@@ -4011,30 +3973,7 @@ button.highlight:hover {
   }
 }
 
-/* Today card quick-add buttons (the header's + Moment is one of them). */
-.today-quick {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border-top: var(--border-width) solid var(--divider);
-}
-.today-quick .btn {
-  justify-content: center;
-}
-.today-quick .btn:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-.timeline:has(.today-quick) .panel__head .btn {
-  display: none;
-}
-@media (max-width: 640px) {
-  .today-quick .btn {
-    min-height: 44px;
-  }
-}
-
-/* Dashboard rows: calendar beside Today, equity beside Accounts */
+/* Dashboard rows: equity beside Accounts */
 .dash-row {
   display: grid;
   grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
@@ -4044,28 +3983,6 @@ button.highlight:hover {
 .dash-row > :only-child {
   grid-column: 1 / -1;
 }
-.dash-row > .timeline {
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-}
-.dash-row .today-quick {
-  margin-top: auto;
-}
-/* Narrower calendar column: headline figure, then the other six in two rows of three. */
-.dash-row .calendar__summary {
-  display: grid;
-  grid-template-columns: auto repeat(3, auto);
-  justify-content: start;
-  align-items: start;
-  gap: var(--space-3) var(--space-6);
-}
-.dash-row .calendar__summary-main {
-  grid-row: span 2;
-  align-self: center;
-  margin-right: 0;
-  padding-right: var(--space-6);
-}
 .dash-row .goal-grid {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -4074,13 +3991,384 @@ button.highlight:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 640px) {
-  /* Phone: Today and its quick-add buttons come before the calendar. */
-  .dash-row > .timeline {
-    order: -1;
+
+/* ── Dashboard top: Today on the left, the numbers and calendar on the right ── */
+.dash-top {
+  display: grid;
+  grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+.dash-top__main {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.dash-top .metrics {
+  margin: 0;
+}
+/* Narrower calendar column: headline figure, then the other six in two rows of three. */
+.dash-top .calendar__summary {
+  display: grid;
+  grid-template-columns: auto repeat(3, auto);
+  justify-content: start;
+  align-items: start;
+  gap: var(--space-3) var(--space-6);
+}
+.dash-top .calendar__summary-main {
+  grid-row: span 2;
+  align-self: center;
+  margin-right: 0;
+  padding-right: var(--space-6);
+}
+@media (min-width: 1101px) {
+  .today-panel {
+    position: sticky;
+    top: calc(var(--topbar-h, 56px) + var(--space-4));
   }
-  .dash-row .calendar__summary {
+}
+@media (max-width: 1100px) {
+  .dash-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .dash-top .calendar__summary {
     display: flex;
+  }
+}
+
+.today-panel {
+  padding-bottom: var(--space-2);
+}
+.today-panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--space-5) var(--space-5) var(--space-2);
+}
+.today-panel__title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+.today-panel__left {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--warning);
+}
+.today-panel__left.is-done {
+  color: var(--text-3);
+}
+.tp-row + .tp-row {
+  border-top: var(--border-width) solid var(--divider);
+}
+.tp-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px 36px;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-5);
+  min-height: 62px;
+}
+.tp-open {
+  all: unset;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.tp-open:focus-visible,
+.tp-more:focus-visible,
+.tp-line:focus-visible,
+.tp-chips:focus-visible {
+  outline: 2px solid var(--accent-ring, var(--accent));
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.tp-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  color: var(--text-1);
+  display: grid;
+  place-items: center;
+  transition: background 0.2s;
+}
+.tp-open:hover .tp-icon {
+  background: var(--surface-pressed);
+}
+/* Icon stroke matches the label's medium weight. */
+.tp-icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tp-text {
+  min-width: 0;
+}
+.tp-label {
+  display: block;
+  font-weight: var(--weight-medium);
+  color: var(--text-1);
+}
+.tp-sum {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.tp-mark {
+  position: relative;
+  width: 20px;
+  height: 20px;
+}
+/* The outgoing mark blurs as it fades, the incoming one sharpens. Transitions, so a quick change reverses mid-way. */
+.tp-mark > * {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  transition: opacity 0.25s var(--ease), filter 0.25s var(--ease), transform 0.25s var(--ease);
+}
+.tp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning-mark);
+  box-shadow: 0 0 0 4px var(--warning-soft);
+}
+.tp-dot--live {
+  background: var(--gain);
+  box-shadow: 0 0 0 4px var(--gain-soft);
+}
+.tp-tick {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--gain);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tp-mark .is-out {
+  opacity: 0;
+  filter: blur(4px);
+  transform: scale(0.6);
+}
+.tp-more {
+  all: unset;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+}
+button.tp-more {
+  cursor: pointer;
+}
+button.tp-more:hover {
+  background: var(--surface-hover);
+}
+.tp-more svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.3s var(--ease);
+}
+.tp-row.is-open .tp-more svg {
+  transform: rotate(180deg);
+}
+/* Glimpse: grid rows animate to the content's own height. */
+.tp-peek {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.3s var(--ease);
+}
+.tp-row.is-open .tp-peek {
+  grid-template-rows: 1fr;
+}
+.tp-peek > div {
+  overflow: hidden;
+}
+.tp-peek__in {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-5) var(--space-4) 66px;
+}
+.tp-chips {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-mask: linear-gradient(90deg, #000 85%, transparent);
+  mask: linear-gradient(90deg, #000 85%, transparent);
+}
+.tp-chips.is-scrolled {
+  -webkit-mask: linear-gradient(90deg, transparent, #000 15% 85%, transparent);
+  mask: linear-gradient(90deg, transparent, #000 15% 85%, transparent);
+}
+.tp-chips::-webkit-scrollbar {
+  display: none;
+}
+.tp-chip {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.tp-chip b {
+  color: var(--text-1);
+  font-weight: var(--weight-semibold);
+}
+.tp-line {
+  all: unset;
+  display: grid;
+  grid-template-columns: 3.2em minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.tp-line > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-line b {
+  color: var(--text-1);
+  font-weight: var(--weight-medium);
+}
+.tp-line time {
+  color: var(--text-3);
+}
+.tp-line:hover b {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tp-pill {
+  font-size: var(--text-xs);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.tp-pill--amber {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.tp-pill--live {
+  background: var(--gain-soft);
+  color: var(--gain-text);
+}
+.tp-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--text-sm);
+}
+.tp-links a {
+  color: var(--warning);
+  font-weight: var(--weight-medium);
+}
+.tp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tp-tag {
+  border: 1px dashed color-mix(in srgb, var(--text-3) 60%, transparent);
+  background: none;
+  border-radius: var(--radius-full);
+  padding: 3px 10px;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.2s, color 0.2s;
+}
+.tp-tag.is-on {
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: var(--text-inverse);
+}
+.tp-tag--all {
+  border-color: transparent;
+  color: var(--text-3);
+}
+.tp-tag--all:hover {
+  color: var(--text-1);
+}
+@media (max-width: 640px) {
+  .tp-peek__in {
+    padding-left: var(--space-5);
+  }
+}
+
+/* Undo toast: slides up, gone after a few seconds. */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 10px 10px 10px 16px;
+  border-radius: var(--radius-md);
+  background: var(--text-1);
+  color: var(--surface);
+  font-size: var(--text-sm);
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 16px);
+  transition: opacity 0.25s var(--ease), transform 0.25s var(--ease);
+}
+.toast.is-on {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+.toast button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-mark > *,
+  .tp-peek,
+  .tp-more svg,
+  .toast {
+    transition: none;
   }
 }
 
@@ -4201,6 +4489,11 @@ button.highlight:hover {
     border-radius: 16px 16px 0 0;
     transform: none;
     animation-name: page-window-up;
+    transition: transform 0.25s var(--ease);
+  }
+  /* Drag the bar down to close (PageWindow). */
+  .page-window__bar {
+    touch-action: none;
   }
   .page-window.is-max {
     width: 100%;
