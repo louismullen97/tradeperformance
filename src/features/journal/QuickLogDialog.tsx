@@ -1,3 +1,4 @@
+import { pulse } from '../../ui/motion';
 import { useEffect, useRef, useState } from 'react';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
 import type { DataSourceConnector, SourceProperty } from '../../domain/source/types';
@@ -66,6 +67,7 @@ export function QuickLogDialog({
   const [props, setProps] = useState<Record<string, SourceProperty> | null>(null);
   const [values, setValues] = useState<Record<string, TradeFieldValue>>({});
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
+  const logRef = useRef<HTMLButtonElement>(null);
   const [kind, setKind] = useState<'taken' | 'missed'>('taken');
   const [shots, setShots] = useState<Shot[]>([]);
   const [notes, setNotes] = useState('');
@@ -148,6 +150,7 @@ export function QuickLogDialog({
       );
       remember(values);
       onLogged(trade);
+      await pulse(logRef.current);
       onClose();
     } catch (e) {
       setState({ kind: 'error', message: plainError(e) });
@@ -276,7 +279,7 @@ export function QuickLogDialog({
           <button className="btn btn--ghost" onClick={onClose} disabled={sending}>
             Cancel
           </button>
-          <button className="btn btn--primary" onClick={() => void submit()} disabled={!props || missing.length > 0 || sending}>
+          <button ref={logRef} data-magnetic className="btn btn--primary" onClick={() => void submit()} disabled={!props || missing.length > 0 || sending}>
             {sending ? (
               <>
                 <Spinner /> Saving to Notion…

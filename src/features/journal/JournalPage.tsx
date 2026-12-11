@@ -11,7 +11,8 @@ import { TradeAssessment } from '../review/RatingReview';
 import { useTradeEditing } from '../review/useTradeEditing';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeSync } from '../../domain/trades/writeback';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { keepPlace, useFlip } from '../../ui/motion';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
 import { TAG_FIELDS, tagGroup, tagGroups, tagsOf, toneOf } from '../../domain/tags/tags';
 import type { TradeRepository } from '../../domain/trades/repository';
@@ -223,6 +224,8 @@ export function JournalPage({
   const filtered = Object.values(filters.dims).some(Boolean) || Object.entries(filters).some(([k, v]) => k !== 'dims' && v);
   const activeFilters = Object.values(filters.dims).filter(Boolean).length + (['review', 'outcome', 'tag', 'dataset'] as const).filter((k) => filters[k]).length + Number(!!(filters.from || filters.to));
   const chipDims = Object.entries(filters.dims).filter(([k, v]) => v && !SELECT_DIMS.includes(k));
+  const rowsRef = useRef<HTMLTableSectionElement>(null);
+  useFlip(rowsRef, useMemo(() => visible.map((t) => t.id).join(), [visible]));
 
   const header = (key: SortKey, label: string) => (
     <th className="num">
@@ -390,7 +393,7 @@ export function JournalPage({
               />
             )}
             {filtered && (
-              <button className="btn btn--xs btn--ghost" onClick={() => setFilters(NO_FILTERS)}>
+              <button className="btn btn--xs btn--ghost btn--appear" onClick={() => setFilters(NO_FILTERS)}>
                 <Icon name="x" size={12} /> Clear
               </button>
             )}
@@ -434,7 +437,7 @@ export function JournalPage({
                 <th className="journal-table__end">Review</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={rowsRef}>
               {visible.map((t) => {
                 const open = expanded === t.id;
                 const outcome = outcomeOf(t);
@@ -442,7 +445,7 @@ export function JournalPage({
                 const notes = optionalText(t, 'trade_notes');
                 return (
                   <Fragment key={t.id}>
-                    <tr className={`row ${open ? 'is-open' : ''}`} onClick={() => setExpanded(open ? null : t.id)}>
+                    <tr data-flip={t.id} className={`row ${open ? 'is-open' : ''}`} onClick={(e) => keepPlace(e.currentTarget, () => setExpanded(open ? null : t.id))}>
                       <td className="jt-date">{fmtDate(t.trade_date)}</td>
                       <td className="strong jt-pair">{t.currency_pair}</td>
                       <td className="jt-opt">{direction ? <span className={`side side--${direction}`}>{direction === 'long' ? 'Long' : direction === 'short' ? 'Short' : direction}</span> : <span className="muted">—</span>}</td>

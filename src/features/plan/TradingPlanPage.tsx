@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { pulse } from '../../ui/motion';
 import { isMainRules, MAIN_RULES, mainRuleCandidates, onPlan, planTagRefs, setupKey, STATUSES, STATUS_LABEL, strategySetups, strategyTrades, planOptions, suggestedTags, type SetupInfo, type TagRef } from '../../domain/analytics/strategy';
 import { tradeStatus, type TradeStatus } from '../../domain/trades/status';
 import type { PlaybookEntry, PlaybookRepository } from '../../domain/centre/playbook';
@@ -114,6 +115,7 @@ function PlanWindow({
   const [shots, setShots] = useState<Shot[]>([]);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
+  const saveRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     setTags(initialTags());
     setRules(entryFor(book, key)?.entryRules ?? '');
@@ -133,6 +135,7 @@ function PlanWindow({
     setState({ kind: 'sending' });
     try {
       await onSave({ setup: existing?.setup ?? setup.label, planTags: tags, entryRules: rules.trim() || null }, existing, shots);
+      await pulse(saveRef.current);
       onClose();
     } catch (e) {
       setState({ kind: 'error', message: plainError(e, "Couldn't save the plan.") });
@@ -185,7 +188,7 @@ function PlanWindow({
           <span className="small muted">
             {tags.length < MIN_TAGS ? `Pick ${MIN_TAGS - tags.length} more tag${MIN_TAGS - tags.length > 1 ? 's' : ''} to save` : `${tags.length} of ${MAX_TAGS} tags`}
           </span>
-          <button className="btn btn--primary btn--sm" onClick={() => void save()} disabled={sending || tags.length < MIN_TAGS}>
+          <button ref={saveRef} className="btn btn--primary btn--sm" onClick={() => void save()} disabled={sending || tags.length < MIN_TAGS}>
             {sending ? (
               <>
                 <Spinner /> Saving…
@@ -235,6 +238,7 @@ function TradesWindow({ title, trades, onClose }: { title: string; trades: Stand
 function MainRules({ pool, entry, candidates, onSave, onOpen }: { pool: StandardTrade[]; entry: PlaybookEntry | null; candidates: string[]; onSave: (tags: string[]) => Promise<void>; onOpen: (title: string, trades: StandardTrade[]) => void }) {
   const rules = entry?.planTags ?? [];
   const [editing, setEditing] = useState<string[] | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const save = async (tags: string[]) => {
     setState({ kind: 'sending' });
@@ -242,6 +246,7 @@ function MainRules({ pool, entry, candidates, onSave, onOpen }: { pool: Standard
       await onSave(tags);
       setEditing(null);
       setState({ kind: 'idle' });
+      void pulse(panelRef.current);
     } catch (e) {
       setState({ kind: 'error', message: plainError(e, "Couldn't save your main rules.") });
     }
@@ -255,7 +260,7 @@ function MainRules({ pool, entry, candidates, onSave, onOpen }: { pool: Standard
   const sending = state.kind === 'sending';
   const options = editing ? [...new Set([...editing, ...results.map((r) => r.tag)])].slice(0, 16) : [];
   return (
-    <section className="panel tplan tplan--main">
+    <section ref={panelRef} className="panel tplan tplan--main">
       <header className="tplan__head">
         <h2 className="tplan__setup">Main rules</h2>
         <span>
@@ -313,7 +318,7 @@ function MainRules({ pool, entry, candidates, onSave, onOpen }: { pool: Standard
         suggest.map((tag) => (
           <p key={tag} className="notice small">
             “{tag}” is on most winning trades in every setup. This looks like a main rule, not a setup rule.{' '}
-            <button className="btn btn--xs btn--pill" onClick={() => void save([...rules, tag])} disabled={sending}>
+            <button className="btn btn--xs btn--pill btn--appear" onClick={() => void save([...rules, tag])} disabled={sending}>
               Make it a main rule
             </button>
           </p>

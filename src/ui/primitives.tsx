@@ -1,3 +1,4 @@
+import { CountUp } from './motion';
 import type { ReactNode } from 'react';
 import type { MappingStatus } from '../domain/mapping/types';
 import type { RecordStatus } from '../domain/validation/types';
@@ -139,18 +140,21 @@ export function Stat({
   unit,
   tone,
   foot,
+  flip,
 }: {
   label: string;
   value: ReactNode;
   unit?: string;
   tone?: Tone;
   foot?: ReactNode;
+  /** Id for useFlip, so the box glides when the row is reordered. */
+  flip?: string;
 }) {
   return (
-    <div className={`metric ${tone ? `metric--${tone}` : ''}`}>
+    <div className={`metric ${tone ? `metric--${tone}` : ''}`} data-flip={flip}>
       <div className="metric__label">{label}</div>
       <div className="metric__value">
-        {value}
+        <CountUp value={value} />
         {unit && <span className="metric__unit">{unit}</span>}
       </div>
       {foot && <div className="metric__foot">{foot}</div>}

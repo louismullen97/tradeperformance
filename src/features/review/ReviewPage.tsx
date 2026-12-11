@@ -1,3 +1,4 @@
+import { useSlide } from '../../ui/motion';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { breakdown, dailyEquity, dailyStats, performance } from '../../domain/analytics/analytics';
 import { getDimension } from '../../domain/analytics/dimensions';
@@ -217,6 +218,8 @@ function PeriodReview({
   const [, setReflectionVersion] = useState(0);
 
   const range = anchor ? periodRange(period, anchor) : null;
+  const navRef = useRef<HTMLDivElement>(null);
+  useSlide(navRef, range?.start ?? '');
   const prevRange = anchor ? periodRange(period, shiftPeriod(period, anchor, -1)) : null;
   const inRange = (t: StandardTrade, r: { start: string; end: string }) => t.trade_date >= r.start && t.trade_date <= r.end;
 
@@ -572,16 +575,16 @@ function PeriodReview({
     <div className="page">
       <PageHeader title={HEADER.title} description={HEADER.description} tabs={TABS} activeTab={period} />
 
-      <div className="period-nav">
+      <div className="period-nav" ref={navRef}>
         <button className="icon-btn" aria-label={`Previous ${noun}`} onClick={() => setAnchor(shiftPeriod(period, anchor, -1))}>
           <Icon name="chevronRight" className="flip-x" />
         </button>
-        <h2 className="period-nav__label">{range.label}</h2>
+        <h2 className="period-nav__label" data-slide>{range.label}</h2>
         <button className="icon-btn" aria-label={`Next ${noun}`} onClick={() => setAnchor(shiftPeriod(period, anchor, 1))}>
           <Icon name="chevronRight" />
         </button>
         {!isCurrent && (
-          <button className="btn btn--sm btn--ghost" onClick={() => setAnchor(todayIso())}>
+          <button className="btn btn--sm btn--ghost btn--appear" onClick={() => setAnchor(todayIso())}>
             This {noun}
           </button>
         )}

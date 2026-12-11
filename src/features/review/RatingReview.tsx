@@ -1,3 +1,4 @@
+import { pulse } from '../../ui/motion';
 import { useState } from 'react';
 import { plainError } from '../../domain/plainError';
 import { sendTradeEdit } from '../../sources/http/reviewPublisher';
@@ -52,7 +53,7 @@ export function NoteField({ t, k, label, placeholder, onEdit }: { t: StandardTra
   return (
     <label className="daily-field">
       <span className="label">{label}</span>
-      <textarea className={`textarea ${value ? 'is-logged' : ''}`} rows={2} placeholder={placeholder} defaultValue={value} onBlur={(e) => e.target.value !== value && onEdit(t, { [k]: e.target.value || null })} />
+      <textarea className={`textarea ${value ? 'is-logged' : ''}`} rows={2} placeholder={placeholder} defaultValue={value} onBlur={(e) => e.target.value !== value && (onEdit(t, { [k]: e.target.value || null }), void pulse(e.target))} />
     </label>
   );
 }
@@ -108,7 +109,16 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
           </p>
         )}
         {has('review_status') && reviewState(t) !== 'reviewed' && (
-          <button className="btn btn--primary btn--sm trade-card__done" onClick={() => onEdit(t, { review_status: REVIEW_STATUS.reviewed })}>
+          <button
+            data-magnetic
+            className="btn btn--primary btn--sm trade-card__done"
+            onClick={(e) => {
+              // The button goes once it's done, so the card pulses instead.
+              const card = e.currentTarget.parentElement;
+              onEdit(t, { review_status: REVIEW_STATUS.reviewed });
+              void pulse(card);
+            }}
+          >
             <Icon name="check" size={14} /> Review complete
           </button>
         )}
@@ -251,13 +261,14 @@ function MissedCard({ t, live, edit }: { t: StandardTrade; live: boolean; edit: 
   const [shots, setShots] = useState<Shot[]>([]);
   const [state, setState] = useState<{ sending?: boolean; error?: string; saved?: number }>({});
   const reason = typeof t.optional.missed_reason === 'string' ? t.optional.missed_reason : null;
-  const savePhotos = async () => {
+  const savePhotos = async (card: Element | null) => {
     setState({ sending: true });
     try {
       await sendTradeEdit('/api/notion', { dataSourceId: t.source.datasetId, pageId: t.source.recordId, values: {}, images: shots.map(({ preview: _p, ...img }) => img) });
       forgetImages(t.id);
       setShots([]);
       setState({ saved: Date.now() });
+      void pulse(card);
     } catch (e) {
       setState({ error: plainError(e, "Couldn't save the photos.") });
     }
@@ -290,7 +301,7 @@ function MissedCard({ t, live, edit }: { t: StandardTrade; live: boolean; edit: 
               saved={<TradeImages key={state.saved} trade={t} live inline />}
             />
             {shots.length > 0 && (
-              <button className="btn btn--primary btn--sm trade-card__done" onClick={() => void savePhotos()} disabled={state.sending}>
+              <button className="btn btn--primary btn--sm trade-card__done btn--appear" onClick={(e) => void savePhotos(e.currentTarget.closest('.trade-card'))} disabled={state.sending}>
                 {state.sending ? 'Saving…' : `Save ${shots.length} photo${shots.length === 1 ? '' : 's'}`}
               </button>
             )}

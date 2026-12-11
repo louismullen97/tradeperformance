@@ -1,3 +1,4 @@
+import { pulse } from '../../ui/motion';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { LocalStorageRows } from '../../domain/centre/playbook';
@@ -91,10 +92,10 @@ export function TodayPanel({
     }, () => setUsage(new Map()));
   }, [daily, today]);
 
-  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo?: () => void; at?: number } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const say = (text: string, undo?: () => void) => {
-    setToast({ text, undo });
+    setToast({ text, undo, at: Date.now() });
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 5000);
   };
@@ -116,7 +117,8 @@ export function TodayPanel({
     const on = review[g].includes(tag);
     const next = { ...review, [g]: on ? review[g].filter((t) => t !== tag) : [...review[g], tag] };
     setTags(next, review);
-    if (on) say(`Removed ${tag}`, () => setTags(review, next));
+    // Undo puts the tag back with a pulse, so you see where it went.
+    if (on) say(`Removed ${tag}`, () => (setTags(review, next), requestAnimationFrame(() => void pulse(document.querySelector(`[data-tag="${CSS.escape(`${g}:${tag}`)}"]`)))));
   };
 
   const list = forecast?.pairs ?? [];
@@ -192,7 +194,7 @@ export function TodayPanel({
             {shown.current.map(({ g, t }) => {
               const on = !!review?.[g].includes(t);
               return (
-                <button key={`${g}:${t}`} type="button" className={`tp-tag ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => toggle(g, t)}>
+                <button key={`${g}:${t}`} data-tag={`${g}:${t}`} type="button" className={`tp-tag ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => toggle(g, t)}>
                   {t}
                 </button>
               );
@@ -220,6 +222,8 @@ export function TodayPanel({
       {createPortal(
       <div className={`toast ${toast ? 'is-on' : ''}`} role="status">
         <span>{toast?.text}</span>
+        {/* Runs down while Undo still works; restarts with each new toast. */}
+        {toast?.undo && <span key={toast.at} className="toast__timer" aria-hidden="true" />}
         {toast?.undo && (
           <button
             type="button"

@@ -3,6 +3,7 @@ import { sendTradeEdit } from './sources/http/reviewPublisher';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
+import { installMotion } from './ui/motion';
 import { LocalStorageFlowRepository } from './domain/flow/flow';
 import { createDailyTarget, createFlowTarget, createPlanTarget, createPlaybookTarget, createTradeTarget, createAccountTarget, createMomentTarget } from './domain/import/targets';
 import type { Moment } from './domain/moments/moments';
@@ -91,6 +92,7 @@ async function main() {
   const tradeSync = new TradeSync(tradeRepo, mappings, demo ? null : (req) => sendTradeEdit(NOTION_API, req));
   if (!demo) window.addEventListener('online', () => void tradeSync.flush());
 
+  installMotion();
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App
