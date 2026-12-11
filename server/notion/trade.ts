@@ -59,7 +59,9 @@ export async function updateTradePage(client: NotionClient, req: UpdateTradeRequ
     if (Date.parse(current.last_edited_time) > Date.parse(req.expectedLastEdited))
       throw new NotionApiError(409, 'conflict', 'This trade was changed in Notion after your last sync.');
   }
-  const page = await client.request<{ id: string; url: string; last_edited_time: string }>('PATCH', `/pages/${req.pageId}`, { properties });
+  type Page = { id: string; url: string; last_edited_time: string };
+  // Photos or notes only: nothing to change on the columns.
+  const page = Object.keys(properties).length ? await client.request<Page>('PATCH', `/pages/${req.pageId}`, { properties }) : await client.request<Page>('GET', `/pages/${req.pageId}`);
   await appendBody(client, page.id, req);
   return { id: page.id, url: page.url, lastEditedTime: page.last_edited_time };
 }

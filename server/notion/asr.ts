@@ -76,6 +76,9 @@ export function toNotionBlocks(blocks: AsrBlock[], uploads: Record<string, strin
       case 'todo':
         out.push({ type: 'to_do', to_do: { rich_text: textOnly(b.text), checked: !!b.checked } });
         break;
+      case 'toggle':
+        out.push({ type: 'toggle', toggle: { rich_text: richText(b.rich), children: toNotionBlocks(b.children, uploads) } });
+        break;
     }
   }
   return out;
