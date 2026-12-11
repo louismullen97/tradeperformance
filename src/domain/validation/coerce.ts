@@ -193,6 +193,8 @@ export function coerceValue(
           return { status: 'ok', value: value.start, converted: true };
         case 'url':
           return { status: 'ok', value: value.url, converted: true };
+        case 'checkbox':
+          return value.checked ? { status: 'ok', value: 'Yes', converted: true } : { status: 'empty' };
       }
       break;
     }

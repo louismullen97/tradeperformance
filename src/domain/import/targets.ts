@@ -281,6 +281,7 @@ export function createPlaybookTarget(repo: PlaybookRepository): ImportTarget {
             status: textOrNull(v.status),
             timeframes: strings(v.timeframes),
             sessions: strings(v.sessions),
+            planTags: strings(v.plan_tags),
             entryRules: textOrNull(v.entry_rules),
             invalidation: textOrNull(v.invalidation),
             source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },

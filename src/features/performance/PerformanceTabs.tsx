@@ -4,7 +4,7 @@ import { missedOnly } from '../../domain/trades/status';
 import { PageHeader } from '../../ui/PageHeader';
 
 export type PerformanceSub = 'overview' | 'tags' | 'edge';
-export type AnalyseTab = PerformanceSub | 'setups' | 'psychology' | 'flow';
+export type AnalyseTab = PerformanceSub | 'setups' | 'psychology' | 'flow' | 'plan';
 
 /** Analyse groups Performance, Strategy (setups) and Psychology under one set of tabs. */
 const TABS = [
@@ -14,6 +14,7 @@ const TABS = [
   { key: 'psychology', label: 'Psychology', href: '#/psychology' },
   { key: 'flow', label: 'Flow', href: '#/psychology/flow' },
   { key: 'edge', label: 'Edge over time', href: '#/performance/edge' },
+  { key: 'plan', label: 'Trading plan', href: '#/plan' },
 ];
 
 // Analyse either your taken trades or your missed ones; remembered between visits.
@@ -51,7 +52,8 @@ export function missedView(repo: TradeRepository): TradeRepository {
 }
 
 export function PerformanceTabs({ active, description, actions }: { active: AnalyseTab; description?: ReactNode; actions?: ReactNode }) {
-  const missed = useAnalyseMissed();
+  // The trading plan always pools every source, so the Taken / Missed switch doesn't apply there.
+  const missed = useAnalyseMissed() && active !== 'plan';
   return (
     <PageHeader
       title="Analyse"
@@ -62,14 +64,14 @@ export function PerformanceTabs({ active, description, actions }: { active: Anal
       actions={
         <>
           {actions}
-          <div className="segmented" role="group" aria-label="Trades to analyse">
+          {active !== 'plan' && <div className="segmented" role="group" aria-label="Trades to analyse">
             <button className={missed ? '' : 'is-active'} aria-pressed={!missed} onClick={() => setMissed(false)}>
               Taken
             </button>
             <button className={missed ? 'is-active' : ''} aria-pressed={missed} onClick={() => setMissed(true)}>
               Missed
             </button>
-          </div>
+          </div>}
         </>
       }
     />

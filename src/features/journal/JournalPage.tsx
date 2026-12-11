@@ -5,6 +5,8 @@ import { DIMENSIONS, getDimension } from '../../domain/analytics/dimensions';
 import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
 import { REVIEW_STATUS, reviewState, type ReviewState } from '../../domain/review/tradeReview';
 import { TradeImages } from './TradeImages';
+import { plainError } from '../../domain/plainError';
+import { ensureColumn } from '../../sources/http/reviewPublisher';
 import { TradeAssessment } from '../review/RatingReview';
 import { useTradeEditing } from '../review/useTradeEditing';
 import type { DataSourceConnector } from '../../domain/source/types';
@@ -64,6 +66,37 @@ function formatOptional(v: TradeFieldValue, key: string) {
 const ROW_FIELDS = ['direction', 'trading_session'];
 
 /** Tags the assessment doesn't edit: the general tags column and custom tag columns. */
+/** Ticks the trade as a model example for its setup's trading plan, adding a "Trading plan" checkbox column to the journal the first time. */
+function PlanTick({ t, sync, live, onEdit }: { t: StandardTrade; sync: TradeSync; live: boolean; onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void }) {
+  const [note, setNote] = useState<string | null>(null);
+  const on = t.optional.trading_plan === 'Yes';
+  const toggle = async () => {
+    try {
+      if (live && t.source.kind === 'notion' && !(await sync.columns(t)).trading_plan) {
+        setNote('Adding a Trading plan column in Notion…');
+        await sync.addColumn(t.source.datasetId, 'trading_plan', await ensureColumn('/api/notion', t.source.datasetId, 'Trading plan', 'checkbox'), 'Trading plan');
+      }
+      setNote(null);
+      onEdit(t, { trading_plan: on ? null : 'Yes' });
+    } catch (e) {
+      setNote(plainError(e, "Couldn't add the Trading plan column."));
+    }
+  };
+  return (
+    <div className="plan-tick">
+      <button className={`btn btn--sm btn--pill ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => void toggle()} title="Collect your best examples of each setup on the Trading plan page">
+        {on ? '★ In trading plan' : '☆ Add to trading plan'}
+      </button>
+      {on && (
+        <a className="link small" href={`#/plan`}>
+          View plan
+        </a>
+      )}
+      {note && <span className="small muted">{note}</span>}
+    </div>
+  );
+}
+
 function TradeTags({ trade }: { trade: StandardTrade }) {
   const tags = tagsOf(trade);
   const groups: { label: string; kind: 'other' | 'custom'; values: string[] }[] = [
@@ -201,7 +234,7 @@ export function JournalPage({
     (f) =>
       !f.required &&
       ![
-        'trade_notes', 'profit_loss_amount', 'management_style', 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
+        'trade_notes', 'trading_plan', 'profit_loss_amount', 'management_style', 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
         'technical_review_tags', 'psychology_review_tags', 'review_rating', 'lesson', 'review_status', 'trade_status', 'missed_reason',
       ].includes(f.key),
   );
@@ -428,6 +461,7 @@ export function JournalPage({
                                   Open in Notion <Icon name="external" size={12} />
                                 </a>
                               )}
+                              <PlanTick t={t} sync={sync} live={live} onEdit={editing.onEdit} />
                               {(() => {
                                 const m = moments && tradeMoment(t.source.recordId, momentList);
                                 return (

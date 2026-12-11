@@ -18,6 +18,7 @@ const MATRIX: Record<FieldValueKind, Partial<Record<SourcePropertyType, Compatib
     number: 'convertible',
     date: 'convertible',
     url: 'convertible',
+    checkbox: 'convertible',
   },
   number: { number: 'native', text: 'convertible', title: 'convertible', select: 'convertible' },
   string_list: { multi_select: 'native', select: 'convertible', text: 'convertible' },
