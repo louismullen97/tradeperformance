@@ -10,11 +10,15 @@ const byDate = (a: StandardTrade, b: StandardTrade) => a.trade_date.localeCompar
 // ── Filtering ──────────────────────────────────────────────────────────
 
 export interface TradeFilter {
-  /** Dimension key → accepted values (empty or missing = no filter). */
+  /** Dimension key → accepted values, several joined with "|" (empty or missing = no filter). */
   dims: Record<string, string>;
   from?: string; // inclusive ISO date
   to?: string; // inclusive ISO date
 }
+
+/** Several choices in one filter, joined with "|": a trade matching any of them passes. */
+export const FILTER_SEP = '|';
+export const anyOf = (want: string, have: string[]) => want.split(FILTER_SEP).some((w) => have.includes(w));
 
 export function applyFilter(trades: StandardTrade[], filter: TradeFilter, dims: Dimension[]): StandardTrade[] {
   return trades.filter((t) => {
@@ -22,7 +26,7 @@ export function applyFilter(trades: StandardTrade[], filter: TradeFilter, dims: 
     if (filter.to && t.trade_date > filter.to) return false;
     for (const d of dims) {
       const want = filter.dims[d.key];
-      if (want && !d.values(t).includes(want)) return false;
+      if (want && !anyOf(want, d.values(t))) return false;
     }
     return true;
   });

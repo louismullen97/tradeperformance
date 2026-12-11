@@ -1,3 +1,4 @@
+import { journalLink } from '../../domain/journal/journalQuery';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pulse } from '../../ui/motion';
 import { isMainRules, MAIN_RULES, mainRuleCandidates, onPlan, planTagRefs, setupKey, STATUSES, STATUS_LABEL, strategySetups, strategyTrades, planOptions, suggestedTags, type SetupInfo, type TagRef } from '../../domain/analytics/strategy';
@@ -21,23 +22,26 @@ const MAX_TAGS = 5;
 const isExample = (t: StandardTrade) => t.optional.trading_plan === 'Yes';
 const entryFor = (book: PlaybookEntry[], key: string) => book.find((e) => setupKey(e.setup) === key) ?? null;
 
-function PlanCard({ entry, trades, main, live, onEdit, onOpen }: { entry: PlaybookEntry; trades: StandardTrade[]; main: TagRef[]; live: boolean; onEdit: () => void; onOpen: (title: string, trades: StandardTrade[]) => void }) {
+const planHref = (setup: string) => `#/plan/${encodeURIComponent(setupKey(setup))}`;
+
+function PlanCard({ entry, trades, main, live, onEdit, screen }: { entry: PlaybookEntry; trades: StandardTrade[]; main: TagRef[]; live: boolean; onEdit: () => void; screen?: boolean }) {
   // Main rules apply to every setup, so they're shown once above the plans, not per setup.
   const tags = (entry.planTags ?? []).filter((tag) => !main.some((m) => m.tag === tag));
   const refs = planTagRefs(trades, tags);
   const results = planOptions(trades);
-  const matching = trades.filter((t) => onPlan(t, refs, main));
-  const on = summarise(matching);
+  const on = summarise(trades.filter((t) => onPlan(t, refs, main)));
   const off = summarise(trades.filter((t) => !onPlan(t, refs, main)));
   const examples = trades.filter(isExample).sort((a, b) => b.trade_date.localeCompare(a.trade_date));
   return (
     <section className="panel tplan">
       <header className="tplan__head">
-        <h2 className="tplan__setup">{entry.setup}</h2>
+        <h2 className="tplan__setup">{screen ? 'The plan' : <a href={planHref(entry.setup)}>{entry.setup}</a>}</h2>
         <span>
-          <button className="btn btn--sm btn--pill" onClick={() => onOpen(`${entry.setup} on plan`, matching)}>
-            {on.count} trades
-          </button>{' '}
+          {!screen && (
+            <a className="btn btn--sm btn--pill" href={planHref(entry.setup)}>
+              {on.count} trades <Icon name="chevronRight" size={12} />
+            </a>
+          )}
           <button className="btn btn--sm btn--pill" onClick={onEdit}>
             Edit
           </button>
@@ -122,6 +126,8 @@ function PlanWindow({
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const options = offered(trades).slice(0, 14);
+  // A young setup may have fewer than 3 tags with enough trades yet; it can still be saved with what there is.
+  const need = Math.max(1, Math.min(MIN_TAGS, options.length));
   const toggle = (tag: string) => setTags((t) => (t.includes(tag) ? t.filter((x) => x !== tag) : t.length < MAX_TAGS ? [...t, tag] : t));
   const addFiles = async (files: Iterable<File>) => {
     try {
@@ -157,7 +163,7 @@ function PlanWindow({
         <article className="moment-page__sheet">
           <h2 className="moment-page__title">{setup.label}</h2>
           <p className="small muted">
-            Pick the {MIN_TAGS}–{MAX_TAGS} tags to look for in your next {setup.label}. Numbers pool live, missed and backtested trades across years ({trades.length} trades).
+            {need < MIN_TAGS ? `Only ${options.length} tag${options.length === 1 ? ' is' : 's are'} on 3 or more ${setup.label} trades so far. Pick from ${options.length === 1 ? 'it' : 'those'} now and add more as you log.` : `Pick the ${MIN_TAGS}–${MAX_TAGS} tags to look for in your next ${setup.label}.`} Numbers pool live, missed and backtested trades across years ({trades.length} trades).
           </p>
           <div className="tplan__options" role="group" aria-label="Plan tags">
             {options.map((r) => {
@@ -186,9 +192,9 @@ function PlanWindow({
         </article>
         <footer className="moment-page__foot">
           <span className="small muted">
-            {tags.length < MIN_TAGS ? `Pick ${MIN_TAGS - tags.length} more tag${MIN_TAGS - tags.length > 1 ? 's' : ''} to save` : `${tags.length} of ${MAX_TAGS} tags`}
+            {tags.length < need ? `Pick ${need - tags.length} more tag${need - tags.length > 1 ? 's' : ''} to save` : `${tags.length} of ${MAX_TAGS} tags`}
           </span>
-          <button ref={saveRef} className="btn btn--primary btn--sm" onClick={() => void save()} disabled={sending || tags.length < MIN_TAGS}>
+          <button ref={saveRef} className="btn btn--primary btn--sm" onClick={() => void save()} disabled={sending || tags.length < need}>
             {sending ? (
               <>
                 <Spinner /> Saving…
@@ -203,34 +209,75 @@ function PlanWindow({
   );
 }
 
-/** Every trade a plan matches, with how they did. */
-function TradesWindow({ title, trades, onClose }: { title: string; trades: StandardTrade[]; onClose: () => void }) {
+/** Trades with how they did; live ones open in the Journal. */
+function TradeList({ trades }: { trades: StandardTrade[] }) {
   const s = summarise(trades);
   const sorted = [...trades].sort((a, b) => b.trade_date.localeCompare(a.trade_date));
   return (
-    <PageWindow open title={title} onClose={onClose}>
-      <article className="moment-page__sheet">
-        <h2 className="moment-page__title">{title}</h2>
+    <>
         <p className="small">
           <span className="strong">{s.count} trades</span> · {fmtWinRate(s.winRate)} win · <span className={signTone(s.netR)}>{fmtR(s.netR)}</span> total · {fmtR(s.avgR)} a trade
         </p>
         {sorted.length ? (
           <ul className="tplan__list">
-            {sorted.map((t) => (
-              <li key={t.id}>
-                <span className="small">
-                  {fmtDate(t.trade_date)} · {t.currency_pair}
-                  {t.setup ? ` · ${t.setup}` : ''} <span className="muted">{STATUS_LABEL[tradeStatus(t) as TradeStatus]}</span>
-                </span>
-                <span className={`small strong ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</span>
-              </li>
-            ))}
+            {sorted.map((t) => {
+              const row = (
+                <>
+                  <span className="small">
+                    {fmtDate(t.trade_date)} · {t.currency_pair}
+                    {t.setup ? ` · ${t.setup}` : ''} <span className="muted">{STATUS_LABEL[tradeStatus(t) as TradeStatus]}</span>
+                  </span>
+                  <span className={`small strong ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</span>
+                </>
+              );
+              // The Journal lists live trades only; missed and backtested ones stay as rows.
+              return <li key={t.id}>{tradeStatus(t) === 'taken' ? <a href={journalLink({ trade: t.id })}>{row}</a> : row}</li>;
+            })}
           </ul>
         ) : (
-          <p className="small muted">No trades carry these tags yet.</p>
+          <p className="small muted">No trades here yet.</p>
         )}
+    </>
+  );
+}
+
+function TradesWindow({ title, trades, onClose }: { title: string; trades: StandardTrade[]; onClose: () => void }) {
+  return (
+    <PageWindow open title={title} onClose={onClose}>
+      <article className="moment-page__sheet">
+        <h2 className="moment-page__title">{title}</h2>
+        <TradeList trades={trades} />
       </article>
     </PageWindow>
+  );
+}
+
+/** One setup's plan as its own screen, with the trades behind it: on plan, off plan or all. */
+function SetupScreen({ entry, trades, main, live, onEdit }: { entry: PlaybookEntry; trades: StandardTrade[]; main: TagRef[]; live: boolean; onEdit: () => void }) {
+  const [show, setShow] = useState<'on' | 'off' | 'all'>('on');
+  const refs = planTagRefs(trades, (entry.planTags ?? []).filter((tag) => !main.some((m) => m.tag === tag)));
+  const lists = { on: trades.filter((t) => onPlan(t, refs, main)), off: trades.filter((t) => !onPlan(t, refs, main)), all: trades };
+  const label = { on: 'On plan', off: 'Off plan', all: 'All' };
+  return (
+    <div className="page">
+      <a className="link small" href="#/plan">
+        <Icon name="arrowLeft" size={12} /> Trading plan
+      </a>
+      <PageHeader title={entry.setup} description={`Every live, missed and backtested ${entry.setup} trade, split by whether it followed the plan.`} />
+      <PlanCard entry={entry} trades={trades} main={main} live={live} onEdit={onEdit} screen />
+      <section className="panel tplan">
+        <div className="segmented" role="radiogroup" aria-label="Which trades">
+          {(['on', 'off', 'all'] as const).map((k) => (
+            <button key={k} role="radio" aria-checked={show === k} className={show === k ? 'is-active' : ''} onClick={() => setShow(k)}>
+              {label[k]} · {lists[k].length}
+            </button>
+          ))}
+        </div>
+        <div>
+          <TradeList trades={lists[show]} />
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -337,10 +384,16 @@ export function TradingPlanPage({ trades: repo, playbook, sync, live, setup }: {
   const [all, setAll] = useState<StandardTrade[] | null>(null);
   const [book, setBook] = useState<PlaybookEntry[]>([]);
   const query = new URLSearchParams(location.hash.split('?')[1] ?? '');
-  const [editing, setEditing] = useState<{ key: string; tags?: string[] } | null>(setup ? { key: setup, tags: query.get('tags')?.split('|').filter(Boolean) } : null);
+  // #/plan/<setup>?tags=… (from Setups) opens the editor; #/plan/<setup> alone opens that setup's screen.
+  const [editing, setEditing] = useState<{ key: string; tags?: string[] } | null>(setup && query.get('tags') ? { key: setup, tags: query.get('tags')!.split('|').filter(Boolean) } : null);
+  const [loaded, setLoaded] = useState(false);
   const [opened, setOpened] = useState<{ title: string; trades: StandardTrade[] } | null>(null);
   useEffect(() => void repo.list().then(setAll), [repo]);
-  useEffect(() => void playbook.list().then(setBook), [playbook]);
+  useEffect(() => void playbook.list().then((b) => (setBook(b), setLoaded(true))), [playbook]);
+  // A setup with no plan yet goes straight to making one.
+  useEffect(() => {
+    if (loaded && setup && !editing && !book.some((e) => e.planTags?.length && setupKey(e.setup) === setup)) setEditing({ key: setup });
+  }, [loaded, setup]); // eslint-disable-line react-hooks/exhaustive-deps
   const setups = useMemo(() => strategySetups(all ?? []), [all]);
   const pool = useMemo(() => (all ?? []).filter((t) => STATUSES.includes(tradeStatus(t) as TradeStatus)), [all]);
   const candidates = useMemo(() => mainRuleCandidates(pool), [pool]);
@@ -354,13 +407,23 @@ export function TradingPlanPage({ trades: repo, playbook, sync, live, setup }: {
   const open = (title: string, trades: StandardTrade[]) => setOpened({ title, trades });
   const close = () => {
     setEditing(null);
-    if (location.hash !== '#/plan') history.replaceState(null, '', '#/plan');
+    if (query.get('tags')) location.replace(`#/plan/${encodeURIComponent(editing?.key ?? '')}`);
   };
   const onSave = async (draft: Parameters<typeof savePlan>[0], existing: PlaybookEntry | null, shots: Shot[]) => {
     await savePlan(draft, existing, { repo: playbook, sync, live }, shots.map(({ preview: _p, ...img }) => img));
     setBook([...(await playbook.list())]);
   };
   const saveMain = (tags: string[]) => onSave({ setup: mainEntry?.setup ?? MAIN_RULES, planTags: tags, entryRules: mainEntry?.entryRules ?? null }, mainEntry, []);
+  const screen = setup ? plans.find((e) => setupKey(e.setup) === setup) : undefined;
+  const tradesOf = (e: PlaybookEntry) => strategyTrades(all, { setup: setupKey(e.setup), statuses: STATUSES, year: null });
+  const editor = editing && setups.length > 0 && <PlanWindow setups={setups} all={all} book={book} start={editing} main={mainTags} onClose={close} onSave={onSave} live={live} />;
+  if (screen)
+    return (
+      <>
+        <SetupScreen key={screen.id} entry={screen} trades={tradesOf(screen)} main={mainRefs} live={live} onEdit={() => setEditing({ key: setupKey(screen.setup) })} />
+        {editor}
+      </>
+    );
 
   return (
     <div className="page">
@@ -387,10 +450,10 @@ export function TradingPlanPage({ trades: repo, playbook, sync, live, setup }: {
       )}
       <div className="tplan-grid">
       {plans.map((e) => (
-        <PlanCard key={e.id} entry={e} trades={strategyTrades(all, { setup: setupKey(e.setup), statuses: STATUSES, year: null })} main={mainRefs} live={live} onEdit={() => setEditing({ key: setupKey(e.setup) })} onOpen={open} />
+        <PlanCard key={e.id} entry={e} trades={tradesOf(e)} main={mainRefs} live={live} onEdit={() => setEditing({ key: setupKey(e.setup) })} />
       ))}
       </div>
-      {editing && setups.length > 0 && <PlanWindow setups={setups} all={all} book={book} start={editing} main={mainTags} onClose={close} onSave={onSave} live={live} />}
+      {editor}
       {opened && <TradesWindow title={opened.title} trades={opened.trades} onClose={() => setOpened(null)} />}
     </div>
   );
