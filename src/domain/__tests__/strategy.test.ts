@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasTags, onPlan, planTagRefs, setupKey, strategySetups, strategyTrades, suggestedTags, tagResults } from '../analytics/strategy';
+import { hasTags, mainRuleCandidates, onPlan, planTagRefs, setupKey, strategySetups, strategyTrades, suggestedTags, tagResults } from '../analytics/strategy';
 import { TRADE_FIELDS } from '../fields/registry';
 import { coerceValue } from '../validation/coerce';
 import { backtestOnly, isTaken, takenOnly, tradeStatus } from '../trades/status';
@@ -85,6 +85,19 @@ describe('trading plan', () => {
     expect(refs.map((r) => r.groupKey)).toEqual(['pre_positive']);
     expect(touch.filter((x) => onPlan(x, refs))).toHaveLength(12);
     expect(onPlan(touch[0], refs.slice(0, 1))).toBe(true);
+  });
+  it('needs every main rule to be on plan, and spots a tag on most wins in every setup', () => {
+    const refs = planTagRefs(touch, ['Inline with HTF Trend']);
+    const win = t('2026-07-01', 2, '3 Touch', { pre_positive_tags: ['Inline with HTF Trend'] });
+    const ruled = t('2026-07-02', 2, '3 Touch', { pre_positive_tags: ['Inline with HTF Trend', 'Positioning'] });
+    const main = [{ groupKey: 'pre_positive', tag: 'Positioning' }];
+    expect(onPlan(win, refs)).toBe(true);
+    expect(onPlan(win, refs, main)).toBe(false);
+    expect(onPlan(ruled, refs, main)).toBe(true);
+    const wins = (setup: string, extra: string) => Array.from({ length: 4 }, (_, i) => t(`2026-08-0${i + 1}`, 1, setup, { pre_positive_tags: i < 3 ? ['Positioning', extra] : ['Positioning'] }));
+    const two = [...wins('3 Touch', 'Inline with HTF Trend'), ...wins('V-Shape', 'Clean break')];
+    expect(mainRuleCandidates(two)).toEqual(['Positioning']);
+    expect(mainRuleCandidates(wins('3 Touch', 'Inline with HTF Trend'))).toEqual([]);
   });
   it('reads a ticked Trading plan checkbox as Yes', () => {
     const field = TRADE_FIELDS.find((f) => f.key === 'trading_plan')!;

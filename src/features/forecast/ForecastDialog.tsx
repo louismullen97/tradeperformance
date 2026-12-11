@@ -15,6 +15,25 @@ interface Card {
   setups: string[];
   plan: string;
   shots: Shot[];
+  /** Main rules ticked as a reminder; not saved. */
+  ticked: string[];
+}
+
+/** Settings switch for the main-rules tick boxes on each pair. On unless turned off. */
+const RULES_KEY = 'tradelens.forecast.mainRules';
+export function ruleReminderOn(): boolean {
+  try {
+    return localStorage.getItem(RULES_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+export function setRuleReminder(on: boolean) {
+  try {
+    localStorage.setItem(RULES_KEY, on ? 'on' : 'off');
+  } catch {
+    // Private mode: the default (on) applies.
+  }
 }
 /** What pages need to show forecasts and open the pop-out. */
 export interface ForecastAccess {
@@ -24,7 +43,7 @@ export interface ForecastAccess {
   version: number;
 }
 let nextKey = 0;
-const blank = (): Card => ({ key: nextKey++, pair: '', bias: null, setups: [], plan: '', shots: [] });
+const blank = (): Card => ({ key: nextKey++, pair: '', bias: null, setups: [], plan: '', shots: [], ticked: [] });
 const filled = (c: Card) => !!(c.pair.trim() || c.plan.trim() || c.shots.length || c.setups.length || c.bias);
 
 /**
@@ -32,7 +51,7 @@ const filled = (c: Card) => !!(c.pair.trim() || c.plan.trim() || c.shots.length 
  * screenshots. Opens as a page window; saving adds the pairs to the day's Forecast page in Notion
  * (pairs already there stay as they are), and closing saves first.
  */
-export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClose, onSaved }: {
+export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainRules = [], onClose, onSaved }: {
   open: boolean;
   reveal?: number;
   date: string;
@@ -40,6 +59,8 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
   /** Pairs and setups from the journal, offered as suggestions. */
   pairs: string[];
   setups: string[];
+  /** Main rules from the Trading plan, shown per pair as a tick-box reminder. */
+  mainRules?: string[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -50,6 +71,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
   const [day, setDay] = useState<{ notes: string; shots: Shot[] }>({ notes: '', shots: [] });
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
+  const rules = ruleReminderOn() ? mainRules : [];
 
   useEffect(() => {
     if (!open) return;
@@ -164,6 +186,16 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, onClo
                   </button>
                 )}
               </div>
+              {rules.length > 0 && (
+                <div className="forecast-page__rules" role="group" aria-label={`Main rules for ${c.pair || `pair ${i + 1}`}`}>
+                  <span className="label">Main rules</span>
+                  {rules.map((r) => (
+                    <label key={r} className="small">
+                      <input type="checkbox" checked={c.ticked.includes(r)} onChange={(e) => edit(i, { ticked: e.target.checked ? [...c.ticked, r] : c.ticked.filter((x) => x !== r) })} /> {r}
+                    </label>
+                  ))}
+                </div>
+              )}
               <h3>Notes</h3>
               <textarea className="moment-page__text" rows={3} aria-label={`Notes for ${c.pair || `pair ${i + 1}`}`} placeholder="Write freely: levels, what you need to see, where you're out. Paste charts with Ctrl/⌘ V." maxLength={20000} value={c.plan} onChange={(e) => edit(i, { plan: e.target.value })} />
               <PhotoNotes shots={c.shots} onChange={(shots) => edit(i, { shots })} onFiles={(f) => void addFiles(i, f)} disabled={sending} />

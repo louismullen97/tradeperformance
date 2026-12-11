@@ -21,6 +21,7 @@ import type { AccountRepository } from '../domain/accounts/accounts';
 import { FlowZonePage } from '../features/psychology/FlowZonePage';
 import { TagsPerformance } from '../features/performance/TagsPerformance';
 import { StrategyPage } from '../features/strategy/StrategyPage';
+import { isMainRules } from '../domain/analytics/strategy';
 import { TradingPlanPage } from '../features/plan/TradingPlanPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
@@ -170,7 +171,7 @@ export function App({
   // One Moment pop-out for the whole app; a new one keeps its draft until it's saved.
   const [moment, setMoment] = useState<{ open: boolean; current: Moment | null; day?: string; shown?: number }>({ open: false, current: null });
   const [newMoments, setNewMoments] = useState(0);
-  const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[]; planned: { pair: string; setup: string | null }[] }>({ pairs: [], setups: [], trades: [], planned: [] });
+  const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[]; planned: { pair: string; setup: string | null }[]; mainRules: string[] }>({ pairs: [], setups: [], trades: [], planned: [], mainRules: [] });
   const momentServices = { repo: moments, sync: tradeSync, live: !demo };
   // "Took it": the Moment waiting for its trade to be logged, so the two get linked.
   const [linkMoment, setLinkMoment] = useState<Moment | null>(null);
@@ -195,7 +196,8 @@ export function App({
       const planned = fp.flatMap((p) => (p.setups.length ? p.setups : [null]).map((setup) => ({ pair: p.pair, setup })));
       setSuggest({
         pairs: [...new Set([...fp.map((p) => p.pair), ...recent.map((t) => t.currency_pair)])],
-        setups: [...new Set([...fp.flatMap((p) => p.setups), ...recent.map((t) => t.setup), ...book.map((b) => b.setup)].filter(Boolean))],
+        setups: [...new Set([...fp.flatMap((p) => p.setups), ...recent.map((t) => t.setup), ...book.filter((b) => !isMainRules(b)).map((b) => b.setup)].filter(Boolean))],
+        mainRules: book.find(isMainRules)?.planTags ?? [],
         trades: recent,
         planned,
       });
@@ -266,6 +268,7 @@ export function App({
           store={forecastStore}
           pairs={suggest.pairs}
           setups={suggest.setups}
+          mainRules={suggest.mainRules}
           onClose={() => setForecastDay((f) => ({ ...f, open: false }))}
           onSaved={() => setForecastVersion((v) => v + 1)}
         />

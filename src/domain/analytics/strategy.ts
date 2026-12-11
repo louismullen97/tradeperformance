@@ -117,8 +117,33 @@ export function planTagRefs(trades: StandardTrade[], names: string[]): TagRef[] 
   });
 }
 
-/** A trade is on plan when it carries at least 2 of the plan's tags (all of them if the plan has fewer). */
-export const onPlan = (t: StandardTrade, refs: TagRef[]) => refs.filter((r) => tagGroup(r.groupKey).values(t).includes(r.tag)).length >= Math.min(2, refs.length);
+/**
+ * A trade is on plan when it carries every main rule and at least 2 of the setup's plan tags
+ * (all of them if the plan has fewer). Missing a main rule is off plan, whatever else it has.
+ */
+export const onPlan = (t: StandardTrade, refs: TagRef[], mainRefs: TagRef[] = []) =>
+  hasTags(t, mainRefs) && refs.filter((r) => tagGroup(r.groupKey).values(t).includes(r.tag)).length >= Math.min(2, refs.length);
+
+/** Main rules (non-negotiables for every setup) are saved as one Playbook row with this Setup name. */
+export const MAIN_RULES = 'Main rules';
+export const isMainRules = (e: { setup: string }) => setupKey(e.setup) === setupKey(MAIN_RULES);
+
+/**
+ * Tags that look like main rules rather than setup rules: on at least 80% of the winning trades
+ * of every setup (2 or more setups, each with 3+ wins).
+ */
+export function mainRuleCandidates(trades: StandardTrade[], share = 0.8): string[] {
+  const g = tagGroup('pre_positive');
+  const wins = new Map<string, StandardTrade[]>();
+  for (const t of trades) {
+    const key = setupKey(t.setup ?? '');
+    if (key && key !== UNASSIGNED && (t.result_r ?? 0) > 0 && STATUSES.includes(tradeStatus(t) as TradeStatus)) wins.set(key, [...(wins.get(key) ?? []), t]);
+  }
+  const setups = [...wins.values()].filter((w) => w.length >= 3);
+  if (setups.length < 2) return [];
+  const tags = new Set(setups.flat().flatMap((t) => g.values(t)));
+  return [...tags].filter((tag) => setups.every((w) => w.filter((t) => g.values(t).includes(tag)).length >= share * w.length)).sort();
+}
 
 /** A plan is built from Technical tags only: the conditions you can see on the chart before entering. */
 export const planOptions = (trades: StandardTrade[]) => tagResults(trades).filter((r) => r.groupKey === 'pre_positive');
