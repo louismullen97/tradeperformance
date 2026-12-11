@@ -3,6 +3,7 @@ import { setExcluded } from '../../domain/centre/settings';
 import type { TradeRepository } from '../../domain/trades/repository';
 import type { StandardTrade } from '../../domain/trades/types';
 import { PageHeader } from '../../ui/PageHeader';
+import { ruleReminderOn, setRuleReminder } from '../forecast/ForecastDialog';
 import { NotionEmbedsCard } from '../centre/NotionEmbedsCard';
 import { TradingCentreCard } from '../centre/TradingCentreCard';
 import type { ImportServices } from '../import-wizard/useImportWizard';
@@ -38,6 +39,7 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
       // Private mode: it still applies until the page is closed.
     }
   };
+  const [reminder, setReminder] = useState(ruleReminderOn);
   const signOut = async () => {
     await fetch('/api/logout', { method: 'POST' }).catch(() => {});
     location.reload();
@@ -66,6 +68,22 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
             {(['light', 'dark'] as const).map((t) => (
               <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? 'is-active' : ''} onClick={() => pickTheme(t)}>
                 {t === 'light' ? 'Light' : 'Dark'}
+              </button>
+            ))}
+          </div>
+        </header>
+      </section>
+
+      <section className="panel">
+        <header className="panel__head">
+          <div>
+            <h2 className="section-title">Main rules in forecasts</h2>
+            <p className="small muted">Tick boxes for your Trading plan's main rules on each pair you forecast.</p>
+          </div>
+          <div className="segmented" role="radiogroup" aria-label="Main rules in forecasts">
+            {[true, false].map((on) => (
+              <button key={String(on)} role="radio" aria-checked={reminder === on} className={reminder === on ? 'is-active' : ''} onClick={() => (setRuleReminder(on), setReminder(on))}>
+                {on ? 'On' : 'Off'}
               </button>
             ))}
           </div>
