@@ -108,24 +108,6 @@ export function tagResults(trades: StandardTrade[]): TagResult[] {
   return out.sort((a, b) => (b.stats.avgR ?? 0) - (a.stats.avgR ?? 0) || b.stats.count - a.stats.count);
 }
 
-export interface PeriodRow {
-  period: string;
-  stats: TradeSummary;
-}
-
-/** The setup's results by quarter (or year), oldest first — is the edge holding up? */
-export function setupTrend(trades: StandardTrade[], by: 'quarter' | 'year' = 'quarter'): PeriodRow[] {
-  const groups = new Map<string, StandardTrade[]>();
-  for (const t of trades) {
-    const y = t.trade_date.slice(0, 4);
-    const m = Number(t.trade_date.slice(5, 7));
-    if (!/^\d{4}$/.test(y) || !m) continue;
-    const key = by === 'year' ? y : `${y} Q${Math.ceil(m / 3)}`;
-    groups.set(key, [...(groups.get(key) ?? []), t]);
-  }
-  return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([period, list]) => ({ period, stats: summarise(list) }));
-}
-
 /** Plan tags are saved by name; find the group each belongs to (psychology stays out, as in tagResults). */
 export function planTagRefs(trades: StandardTrade[], names: string[]): TagRef[] {
   const groups = tagGroups(trades).filter((g) => g.kind !== 'psychology');
@@ -138,5 +120,9 @@ export function planTagRefs(trades: StandardTrade[], names: string[]): TagRef[] 
 /** A trade is on plan when it carries at least 2 of the plan's tags (all of them if the plan has fewer). */
 export const onPlan = (t: StandardTrade, refs: TagRef[]) => refs.filter((r) => tagGroup(r.groupKey).values(t).includes(r.tag)).length >= Math.min(2, refs.length);
 
-/** What a new plan starts with: the best-paying tags seen on 10+ trades. */
-export const suggestedTags = (trades: StandardTrade[], n = 3) => tagResults(trades).filter((r) => !r.lowSample && (r.stats.avgR ?? 0) > 0).slice(0, n);
+/** What a new plan starts with: the best-paying tags, those seen on 10+ trades first (a small journal has few). */
+export const suggestedTags = (trades: StandardTrade[], n = 3) =>
+  tagResults(trades)
+    .filter((r) => (r.stats.avgR ?? 0) > 0)
+    .sort((a, b) => Number(a.lowSample) - Number(b.lowSample))
+    .slice(0, n);

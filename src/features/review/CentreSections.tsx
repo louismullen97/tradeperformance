@@ -351,8 +351,8 @@ export function PatternsPanel({ edge, needsWork }: { edge: Segment[]; needsWork:
           <h2 className="section-title">Patterns</h2>
           <p className="section-sub">What the quarter's trades say about your edge.</p>
         </div>
-        <a className="link small" href="#/performance/edge">
-          Full edge analysis <Icon name="arrowRight" size={12} />
+        <a className="link small" href="#/strategy">
+          By setup <Icon name="arrowRight" size={12} />
         </a>
       </header>
       <div className="pattern-cols">

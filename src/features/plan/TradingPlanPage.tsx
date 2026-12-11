@@ -226,7 +226,7 @@ function PlanWindow({
         </article>
         <footer className="moment-page__foot">
           <span className="small muted">
-            {tags.length} of {MAX_TAGS} tags
+            {tags.length < MIN_TAGS ? `Pick ${MIN_TAGS - tags.length} more tag${MIN_TAGS - tags.length > 1 ? 's' : ''} to save` : `${tags.length} of ${MAX_TAGS} tags`}
           </span>
           <button className="btn btn--primary btn--sm" onClick={() => void save()} disabled={sending || tags.length < MIN_TAGS}>
             {sending ? (

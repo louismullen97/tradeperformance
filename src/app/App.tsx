@@ -20,7 +20,6 @@ import type { TradeSync } from '../domain/trades/writeback';
 import type { AccountRepository } from '../domain/accounts/accounts';
 import { FlowZonePage } from '../features/psychology/FlowZonePage';
 import { TagsPerformance } from '../features/performance/TagsPerformance';
-import { EdgePage } from '../features/performance/EdgePage';
 import { StrategyPage } from '../features/strategy/StrategyPage';
 import { TradingPlanPage } from '../features/plan/TradingPlanPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
@@ -64,7 +63,7 @@ function routeFromHash(fallback: View): Route {
   const view = (head === 'analysis' ? 'performance' : head === 'performance' && sub === 'setup' ? 'strategy' : VIEWS.find((v) => v === head)) ?? fallback;
   return {
     view,
-    sub: sub === 'tags' || sub === 'edge' ? sub : 'overview',
+    sub: sub === 'tags' ? sub : 'overview',
     psych: sub === 'flow' ? 'flow' : 'overview',
     period: sub === 'month' || sub === 'week' || sub === 'quarter' ? sub : 'day',
     date: sub === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(extra ?? '') ? extra : undefined,
@@ -72,7 +71,7 @@ function routeFromHash(fallback: View): Route {
   };
 }
 
-const SUB_LABEL: Record<string, string> = { tags: 'Tags', edge: 'Edge over time', flow: 'Flow', day: 'Daily', week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
+const SUB_LABEL: Record<string, string> = { tags: 'Tags', flow: 'Flow', day: 'Daily', week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
 
 
 /** Fired after a background sync brought in fresh data from Notion. */
@@ -321,7 +320,6 @@ export function App({
         {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview key={String(analyseMissed)} trades={analysed} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance key={String(analyseMissed)} trades={analysed} />}
-        {view === 'performance' && sub === 'edge' && <EdgePage key={String(analyseMissed)} trades={analysed} />}
         {view === 'strategy' && <StrategyPage key={String(analyseMissed)} trades={analysed} setup={setup} />}
         {view === 'plan' && playbook && <TradingPlanPage trades={trades} playbook={playbook} sync={tradeSync} live={!demo} setup={setup} />}
         {view === 'review' && (

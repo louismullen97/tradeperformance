@@ -3,7 +3,7 @@ import type { TradeRepository } from '../../domain/trades/repository';
 import { missedOnly } from '../../domain/trades/status';
 import { PageHeader } from '../../ui/PageHeader';
 
-export type PerformanceSub = 'overview' | 'tags' | 'edge';
+export type PerformanceSub = 'overview' | 'tags';
 export type AnalyseTab = PerformanceSub | 'setups' | 'psychology' | 'flow' | 'plan';
 
 /** Analyse groups Performance, Strategy (setups) and Psychology under one set of tabs. */
@@ -13,7 +13,6 @@ const TABS = [
   { key: 'tags', label: 'Tags', href: '#/performance/tags' },
   { key: 'psychology', label: 'Psychology', href: '#/psychology' },
   { key: 'flow', label: 'Flow', href: '#/psychology/flow' },
-  { key: 'edge', label: 'Edge over time', href: '#/performance/edge' },
   { key: 'plan', label: 'Trading plan', href: '#/plan' },
 ];
 
