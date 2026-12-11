@@ -24,7 +24,6 @@ import { EdgePage } from '../features/performance/EdgePage';
 import { StrategyPage } from '../features/strategy/StrategyPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
-import { RuleStatus } from '../features/accounts/RuleStatus';
 import { MomentDialog } from '../features/moments/MomentDialog';
 import { ForecastDialog, type ForecastAccess } from '../features/forecast/ForecastDialog';
 import { localForecasts, notionForecasts } from '../sources/http/forecasts';
@@ -234,12 +233,11 @@ export function App({
       sub={crumb}
       action={
         <>
-          <RuleStatus key={dataVersion} trades={trades} accounts={accounts} />
-          <button className="btn btn--sm" onClick={() => openMoment(null)} title="New Moment (M)" aria-keyshortcuts="M">
+          <button className="btn btn--sm btn--pill" onClick={() => openMoment(null)} title="New Moment (M)" aria-keyshortcuts="M">
             + Moment
           </button>
           {!demo && hasTrades && (
-            <button className="btn btn--primary btn--sm" onClick={() => void openLog()}>
+            <button className="btn btn--sm btn--pill" onClick={() => void openLog()}>
               Log trade
             </button>
           )}

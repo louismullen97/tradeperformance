@@ -3992,20 +3992,12 @@ button.highlight:hover {
   }
 }
 
-/* ── Dashboard top: Today on the left, the numbers and calendar on the right ── */
+/* ── Dashboard: calendar on the left, Today on the right ── */
 .dash-top {
   display: grid;
-  grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
   gap: var(--space-5);
   align-items: start;
-}
-.dash-top__main {
-  display: grid;
-  gap: var(--space-5);
-  min-width: 0;
-}
-.dash-top .metrics {
-  margin: 0;
 }
 /* Narrower calendar column: headline figure, then the other six in two rows of three. */
 .dash-top .calendar__summary {
@@ -4030,6 +4022,10 @@ button.highlight:hover {
 @media (max-width: 1100px) {
   .dash-top {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* One column: what to do today comes before the calendar. */
+  .today-panel {
+    order: -1;
   }
 }
 @media (max-width: 640px) {

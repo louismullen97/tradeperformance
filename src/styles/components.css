@@ -216,6 +216,30 @@
   gap: var(--space-3) var(--space-4);
 }
 
+/* White pill buttons: a dark outline on hover, filled dark while pressed (buttons) or chosen (account pills). */
+.btn--pill,
+.segmented.segmented--pills button {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-1);
+  border-radius: var(--radius-full);
+  transition: background var(--duration-fast) var(--ease), color var(--duration-fast), box-shadow var(--duration-fast);
+}
+.btn--pill:hover:not(:disabled),
+.segmented.segmented--pills button:hover {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--text-1);
+}
+.btn--pill:active:not(:disabled),
+.segmented.segmented--pills button.is-active {
+  background: var(--text-1);
+  color: var(--surface);
+  box-shadow: 0 0 0 1px var(--text-1);
+}
+.segmented.segmented--pills {
+  gap: 6px;
+}
+
 /* ── Segmented control & compact tabs ─────────────────────────────────── */
 .segmented,
 .tabs {
@@ -289,7 +313,7 @@
 }
 .pill:hover {
   color: var(--text-1);
-  box-shadow: 0 0 0 1px var(--border-strong);
+  box-shadow: 0 0 0 1px var(--text-1);
 }
 .pill.is-active {
   background: var(--accent-soft);

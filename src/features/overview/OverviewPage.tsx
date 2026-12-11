@@ -24,8 +24,8 @@ import { PageHeader } from '../../ui/PageHeader';
 import { Badge, fmtDate, fmtPct, fmtR, Icon, signTone, Stat } from '../../ui/primitives';
 import { fmtMetric, metricValue, TradeCalendar, type CalendarMetric } from './TradeCalendar';
 
-/** Up to 4 per row beside Today, balanced across rows (6 boxes → 3 + 3, not 4 + 2). */
-const fitColumns = (n: number) => Math.ceil(n / Math.ceil(n / 4));
+/** Up to 6 per row, balanced across rows (8 boxes → 4 + 4, not 6 + 2). */
+const fitColumns = (n: number) => Math.ceil(n / Math.ceil(n / 6));
 
 const accountsOf = getDimension('account').values;
 // Local date: the trading day (and daily loss limit) turns over at the trader's midnight, not UTC's.
@@ -149,7 +149,7 @@ export function OverviewPage({
       <PageHead onCustomise={() => setEditing((e) => !e)} />
 
       {accountNames.length > 1 && (
-        <div className="segmented" role="radiogroup" aria-label="Account">
+        <div className="segmented segmented--pills" role="radiogroup" aria-label="Account">
           {['', ...accountNames].map((a) => (
             <button key={a || 'all'} type="button" role="radio" aria-checked={account === a} className={account === a ? 'is-active' : ''} onClick={() => setAccount(a)}>
               {a || 'All accounts'}
@@ -159,19 +159,6 @@ export function OverviewPage({
       )}
 
 
-      <div className="dash-top">
-        <TodayPanel
-          today={todayIso()}
-          taken={allTrades!}
-          open={openTrades}
-          daily={daily}
-          moments={moments}
-          forecasts={forecasts}
-          onLogTrade={onLogTrade}
-          openObjectives={openObjectives}
-          publishing={{ live, apiBase: '/api/notion' }}
-        />
-        <div className="dash-top__main">
       {boxes.length > 0 && (
         <div className="metrics metrics--fit" style={{ '--n': fitColumns(boxes.length) } as CSSProperties}>
           {boxes.map((k) => {
@@ -200,6 +187,7 @@ export function OverviewPage({
       )}
       {editing && <BoxPicker boxes={boxes} onChange={setBoxes} onDone={() => setEditing(false)} />}
 
+      <div className="dash-top">
       <TradeCalendar
         year={ym.year}
         month={ym.month}
@@ -220,7 +208,17 @@ export function OverviewPage({
         newsError={newsError}
         onMetricChange={setMetric}
       />
-        </div>
+        <TodayPanel
+          today={todayIso()}
+          taken={allTrades!}
+          open={openTrades}
+          daily={daily}
+          moments={moments}
+          forecasts={forecasts}
+          onLogTrade={onLogTrade}
+          openObjectives={openObjectives}
+          publishing={{ live, apiBase: '/api/notion' }}
+        />
       </div>
 
 
