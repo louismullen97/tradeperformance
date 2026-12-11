@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { pulse } from '../../ui/motion';
 import { BIASES, DAY_HEADING, type Bias, type Forecast, type ForecastImage } from '../../domain/forecast/forecast';
 import { plainError } from '../../domain/plainError';
 import type { ForecastStore } from '../../sources/http/forecasts';
@@ -71,6 +72,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
   const [day, setDay] = useState<{ notes: string; shots: Shot[] }>({ notes: '', shots: [] });
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
+  const saveRef = useRef<HTMLButtonElement>(null);
   const rules = ruleReminderOn() ? mainRules : [];
 
   useEffect(() => {
@@ -102,6 +104,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
         todo.map((c) => ({ pair: c.pair.trim().toUpperCase(), bias: c.bias, setups: c.setups, plan: c.plan.trim(), images: c.shots.map(({ preview: _p, ...img }) => img) })),
         dayFilled ? { notes: day.notes.trim(), images: day.shots.map(({ preview: _p, ...img }) => img) } : undefined,
       );
+      await pulse(saveRef.current);
       setCards([blank()]);
       setDay({ notes: '', shots: [] });
       setActive(-1);
@@ -213,7 +216,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
           )}
         </article>
         <footer className="moment-page__foot">
-          <button className="btn btn--primary btn--sm" onClick={() => void save()} disabled={sending}>
+          <button ref={saveRef} className="btn btn--primary btn--sm" onClick={() => void save()} disabled={sending}>
             {sending ? (
               <>
                 <Spinner /> Saving…

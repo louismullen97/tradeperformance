@@ -1,3 +1,4 @@
+import { useSlide } from '../../ui/motion';
 import { useEffect, useRef, useState } from 'react';
 import { monthGrid, performance, type DayStats } from '../../domain/analytics/analytics';
 import type { NewsEvent } from '../../domain/news/types';
@@ -81,6 +82,8 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
   const focusDate = selected && weeks.some((w) => w.includes(selected)) ? selected : today;
   const focusWeek = Math.max(0, weeks.findIndex((w) => w.includes(focusDate)));
   const gridRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLElement>(null);
+  useSlide(headRef, `${year}-${String(month).padStart(2, '0')}`);
   useEffect(() => {
     const grid = gridRef.current;
     const row = grid?.querySelectorAll<HTMLElement>('.calendar__row:not(.calendar__row--head)')[focusWeek];
@@ -92,17 +95,17 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
 
   return (
     <section className="calendar panel">
-      <header className="calendar__head">
+      <header className="calendar__head" ref={headRef}>
         <div className="calendar__nav">
           <button className="icon-btn" aria-label="Previous month" onClick={() => onMonthChange(-1)}>
             <Icon name="chevronRight" className="flip-x" />
           </button>
-          <h2 className="calendar__title">{monthFmt.format(new Date(Date.UTC(year, month, 1)))}</h2>
+          <h2 className="calendar__title" data-slide>{monthFmt.format(new Date(Date.UTC(year, month, 1)))}</h2>
           <button className="icon-btn" aria-label="Next month" onClick={() => onMonthChange(1)}>
             <Icon name="chevronRight" />
           </button>
           {onToday && !isCurrentMonth && (
-            <button className="btn btn--sm btn--ghost" onClick={onToday}>
+            <button className="btn btn--sm btn--ghost btn--appear" onClick={onToday}>
               Today
             </button>
           )}

@@ -4,7 +4,8 @@ import { todayTasks } from '../../domain/review/today';
 import { journalLink } from '../../domain/journal/journalQuery';
 import { activeFocusAreas } from '../../domain/review/focus';
 import { FocusAreas } from '../review/FocusAreas';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useFlip } from '../../ui/motion';
 import { getDimension } from '../../domain/analytics/dimensions';
 import { dailyStats, performance } from '../../domain/analytics/analytics';
 import type { TradeRepository } from '../../domain/trades/repository';
@@ -66,6 +67,8 @@ export function OverviewPage({
   const trades = useMemo(() => (account && allTrades ? allTrades.filter((t) => accountsOf(t).includes(account)) : allTrades), [allTrades, account]);
   const [boxes, setBoxesState] = useState(loadBoxes);
   const [editing, setEditing] = useState(false);
+  const metricsRef = useRef<HTMLDivElement>(null);
+  useFlip(metricsRef, boxes.join());
   const setBoxes = (b: string[]) => {
     setBoxesState(b);
     saveBoxes(b);
@@ -189,13 +192,14 @@ export function OverviewPage({
       )}
 
       {boxes.length > 0 && (
-        <div className="metrics metrics--fit" style={{ '--n': fitColumns(boxes.length) } as CSSProperties}>
+        <div ref={metricsRef} className="metrics metrics--fit" style={{ '--n': fitColumns(boxes.length) } as CSSProperties}>
           {boxes.map((k) => {
             const b = STAT_BOXES.find((x) => x.key === k)!;
             const v = b.show(perf);
             return (
               <Stat
                 key={k}
+                flip={k}
                 label={b.label}
                 value={v.value}
                 tone={v.tone}
@@ -313,6 +317,19 @@ function PageHead({ onCustomise }: { onCustomise?: () => void }) {
 
 /** Pick which data boxes show in the top row, and their order. */
 function BoxPicker({ boxes, onChange, onDone }: { boxes: string[]; onChange: (b: string[]) => void; onDone: () => void }) {
+  const listRef = useRef<HTMLUListElement>(null);
+  useFlip(listRef, boxes.join());
+  const [dragging, setDragging] = useState<string | null>(null);
+  // Dragging over another box moves the dragged one into its place now; the rest glide aside.
+  const dragOver = (e: React.DragEvent<HTMLLIElement>, k: string) => {
+    if (!dragging) return;
+    e.preventDefault();
+    // A box still gliding out of the way doesn't count, or the two would swap back and forth.
+    if (k === dragging || e.currentTarget.getAnimations().length) return;
+    const next = boxes.filter((x) => x !== dragging);
+    next.splice(boxes.indexOf(k), 0, dragging);
+    onChange(next);
+  };
   const move = (i: number, d: number) => {
     const next = [...boxes];
     [next[i], next[i + d]] = [next[i + d], next[i]];
@@ -338,9 +355,18 @@ function BoxPicker({ boxes, onChange, onDone }: { boxes: string[]; onChange: (b:
         <div>
           <h3 className="label">Showing ({boxes.length})</h3>
           {boxes.length === 0 && <p className="muted small">None — the row is hidden.</p>}
-          <ul className="box-picker__list">
+          <ul className="box-picker__list" ref={listRef}>
             {boxes.map((k, i) => (
-              <li key={k}>
+              <li
+                key={k}
+                data-flip={k}
+                draggable
+                className={dragging === k ? 'is-dragging' : ''}
+                onDragStart={(e) => (e.dataTransfer.setData('text/plain', k), (e.dataTransfer.effectAllowed = 'move'), setDragging(k))}
+                onDragOver={(e) => dragOver(e, k)}
+                onDrop={(e) => e.preventDefault()}
+                onDragEnd={() => setDragging(null)}
+              >
                 <span>{label(k)}</span>
                 <button className="icon-btn" aria-label={`Move ${label(k)} left`} disabled={i === 0} onClick={() => move(i, -1)}>
                   <Icon name="chevronRight" size={14} className="box-picker__left" />

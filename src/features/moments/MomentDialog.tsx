@@ -1,3 +1,4 @@
+import { pulse } from '../../ui/motion';
 import { useRef, useState } from 'react';
 import {
   appendUpdate,
@@ -116,6 +117,7 @@ export function MomentDialog({
   const sameDay = moment ? trades.filter((t) => t.trade_date === momentDay(moment)).sort((a, b) => Number(b.currency_pair === moment.pair) - Number(a.currency_pair === moment.pair)) : [];
   const [shots, setShots] = useState<Shot[]>([]);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
+  const saveRef = useRef<HTMLButtonElement>(null);
   const sending = state.kind === 'sending';
   const initial = useRef({ type, pair, setup, emotions, thoughts, acting, profitable, outcome, tradeId }).current;
   const updates = parseUpdates(moment?.updates ?? null);
@@ -185,7 +187,7 @@ export function MomentDialog({
       setState({ kind: 'error', message: plainError(e, "Couldn't delete the Moment.") });
     }
   };
-  const saveAndClose = (o?: Parameters<typeof save>[0]) => void save(o).then((m) => m && onClose());
+  const saveAndClose = (o?: Parameters<typeof save>[0]) => void save(o).then(async (m) => m && (await pulse(saveRef.current), onClose()));
   const time = moment ? momentTime(moment) : null;
 
   const typePicker = (
@@ -377,7 +379,7 @@ export function MomentDialog({
               </button>
             </>
           )}
-          <button className="btn btn--primary btn--sm" onClick={() => saveAndClose()} disabled={sending}>
+          <button ref={saveRef} className="btn btn--primary btn--sm" onClick={() => saveAndClose()} disabled={sending}>
             {sending ? (
               <>
                 <Spinner /> Saving…

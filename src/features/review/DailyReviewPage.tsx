@@ -1,3 +1,4 @@
+import { useSlide } from '../../ui/motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dailyFlow, type FlowEntry, type FlowRepository } from '../../domain/flow/flow';
 import { dayRows } from '../../domain/review/centre';
@@ -112,6 +113,8 @@ export function DailyReviewPage({
   forecasts?: ForecastAccess;
 }) {
   const [date, setDay] = useState(() => routeDate ?? lastWeekday(todayIso()));
+  const navRef = useRef<HTMLDivElement>(null);
+  useSlide(navRef, date);
   // Keep the day in the address, so it survives the page refreshing after a Moment is saved.
   const setDate = (d: string) => {
     setDay(d);
@@ -224,16 +227,16 @@ export function DailyReviewPage({
 
   return (
     <>
-      <div className="period-nav">
+      <div className="period-nav" ref={navRef}>
         <button className="icon-btn" aria-label="Previous trading day" onClick={() => setDate(stepDay(date, -1))}>
           <Icon name="chevronRight" className="flip-x" />
         </button>
-        <h2 className="period-nav__label">{longFmt.format(new Date(`${date}T00:00:00Z`))}</h2>
+        <h2 className="period-nav__label" data-slide>{longFmt.format(new Date(`${date}T00:00:00Z`))}</h2>
         <button className="icon-btn" aria-label="Next trading day" onClick={() => setDate(stepDay(date, 1))}>
           <Icon name="chevronRight" />
         </button>
         {!isToday && (
-          <button className="btn btn--sm btn--ghost" onClick={() => setDate(lastWeekday(todayIso()))}>
+          <button className="btn btn--sm btn--ghost btn--appear" onClick={() => setDate(lastWeekday(todayIso()))}>
             Today
           </button>
         )}
@@ -347,7 +350,7 @@ export function DailyReviewPage({
                 </button>
               )}
               {sync.kind === 'saved' && (
-                <span className="small num-gain" role="status">
+                <span className="small num-gain is-saved" role="status">
                   <Icon name="check" size={12} /> Saved{!sync.local && ' · synced to Notion'}{' '}
                   {sync.url && (
                     <a className="link" href={sync.url} target="_blank" rel="noreferrer">
