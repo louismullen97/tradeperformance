@@ -162,6 +162,8 @@ export type TagSource = Dimension;
 export interface TagRow {
   tag: string;
   source: string;
+  /** The tag group's key, to filter by this tag. */
+  sourceKey: string;
   trades: number;
   /** % of winning trades that carry the tag (0–1). */
   inWins: number;
@@ -197,6 +199,7 @@ export function tagDifference(trades: StandardTrade[], sources: TagSource[]): Ta
       rows.push({
         tag,
         source: src.label,
+        sourceKey: src.key,
         trades: withTag.length,
         inWins: round(inWins),
         inLosses: round(inLosses),

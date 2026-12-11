@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evidenceBySource, loserTags, planSuggestions, setupKey, setupTrend, strategySetups, strategyTrades, tagImpact } from '../analytics/strategy';
+import { hasTags, setupKey, setupTrend, strategySetups, strategyTrades, tagResults } from '../analytics/strategy';
 import { TRADE_FIELDS } from '../fields/registry';
 import { coerceValue } from '../validation/coerce';
 import { backtestOnly, isTaken, takenOnly, tradeStatus } from '../trades/status';
@@ -57,33 +57,20 @@ describe('strategy', () => {
     const key = setupKey('3 Touch');
     expect(strategyTrades(all, { setup: key, statuses: ['taken'], year: null })).toHaveLength(10);
     expect(strategyTrades(all, { setup: key, statuses: ['taken', 'missed', 'backtest'], year: '2027' })).toHaveLength(10);
-    const ev = evidenceBySource(strategyTrades(all, { setup: key, statuses: ['taken', 'missed', 'backtest'], year: null }));
-    expect(ev.sources.map((s) => s.stats.count)).toEqual([10, 1, 10]);
-    expect(ev.combined.count).toBe(21);
-    expect(ev.sources[0].stats.netR).toBe(8);
   });
 
-  it('measures tag impact and finds the tags that show up in losers', () => {
+  it('ranks tags by expectancy, leaves psychology out, and narrows by chosen tags', () => {
     const trades = strategyTrades(all, { setup: setupKey('3 Touch'), statuses: ['taken', 'backtest'], year: null });
-    const impacts = tagImpact(trades);
-    const inline = impacts.find((i) => i.tag === 'Inline with HTF Trend')!;
-    expect(inline.with.count).toBe(12);
-    expect(inline.lowSample).toBe(false);
-    expect(inline.inWinners).toBe(1);
-    expect(inline.inLosers).toBe(0);
-    expect(inline.liftR).toBeGreaterThan(2);
-    const leaks = loserTags(impacts);
-    expect(leaks.map((l) => l.tag)).toEqual(expect.arrayContaining(['Closed outside of structure', 'FOMO entry']));
-    expect(leaks.every((l) => l.inLosers > l.inWinners)).toBe(true);
-  });
-
-  it('only suggests rules from tags with enough evidence', () => {
-    const trades = strategyTrades(all, { setup: setupKey('3 Touch'), statuses: ['taken', 'backtest'], year: null });
-    const s = planSuggestions('3 Touch', tagImpact(trades));
-    expect(s.find((x) => x.kind === 'require')?.tag).toBe('Inline with HTF Trend');
-    // FOMO entry has 8 trades — under the 10-trade threshold, so no rule yet.
-    expect(s.some((x) => x.tag === 'FOMO entry')).toBe(false);
-    expect(planSuggestions('3 Touch', tagImpact(live))).toEqual([]);
+    const withMood = [...trades, ...Array.from({ length: 3 }, () => t('2026-06-01', 1, '3 Touch', { psychology_tags: ['Calm'] }))];
+    const rows = tagResults(withMood);
+    expect(rows.slice(0, 2).map((r) => r.tag)).toEqual(['Followed plan', 'Inline with HTF Trend']);
+    expect(rows[1]).toMatchObject({ groupKey: 'technical', lowSample: false });
+    expect(rows[1].stats.count).toBe(12);
+    expect(rows.at(-1)!.stats.avgR).toBe(-1);
+    expect(rows.some((r) => r.groupKey === 'psychology')).toBe(false);
+    const chosen = [{ groupKey: 'technical', tag: 'Closed outside of structure' }];
+    expect(trades.filter((x) => hasTags(x, chosen))).toHaveLength(8);
+    expect(tagResults(trades.filter((x) => hasTags(x, chosen))).map((r) => r.tag)).toEqual(expect.arrayContaining(['FOMO entry']));
   });
 
   it('groups results by quarter or year', () => {

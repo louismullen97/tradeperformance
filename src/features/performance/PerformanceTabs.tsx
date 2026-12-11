@@ -55,6 +55,7 @@ export function PerformanceTabs({ active, description, actions }: { active: Anal
   return (
     <PageHeader
       title="Analyse"
+      className="page-header--analyse"
       description={missed ? 'Your missed trades, analysed as if you had taken them.' : (description ?? 'How your trades perform across setups, tags and conditions.')}
       tabs={TABS}
       activeTab={active}

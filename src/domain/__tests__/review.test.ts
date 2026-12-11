@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { psychologyBreakdown, ratingBreakdown, ratingByOutcome } from '../analytics/psychology';
+import { psychologyBreakdown } from '../analytics/psychology';
 import { periodRange, shiftPeriod } from '../analytics/review';
 import type { StandardTrade } from '../trades/types';
 
@@ -38,9 +38,5 @@ describe('psychology', () => {
     expect(fear).toMatchObject({ taken: 1, losses: 1, missed: 2 });
     expect(fear.missedShare).toBeCloseTo(2 / 3);
     expect(rows.find((r) => r.tag === 'Felt calm')).toMatchObject({ wins: 2, winRate: 1, avgR: 1.75 });
-  });
-  it('relates execution rating to outcome', () => {
-    expect(ratingBreakdown(trades).map((r) => r.rating)).toEqual([5, 4, 3, 2]);
-    expect(ratingByOutcome(trades)).toEqual({ wins: 4.5, losses: 2.5 });
   });
 });

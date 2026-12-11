@@ -19,6 +19,7 @@ export function PageHeader({
   actions,
   tabs,
   activeTab,
+  className = '',
 }: {
   title: ReactNode;
   description?: ReactNode;
@@ -27,9 +28,10 @@ export function PageHeader({
   actions?: ReactNode;
   tabs?: PageTab[];
   activeTab?: string;
+  className?: string;
 }) {
   return (
-    <header className="page-header">
+    <header className={`page-header ${className}`}>
       <div className="page-header__row">
         <div className="page-header__text">
           <h1 className="page-title">
