@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { goodStates, stateBy } from '../analytics/psychology';
+import { goodStates, stateBy, wonAnyway } from '../analytics/psychology';
 import type { StandardTrade } from '../trades/types';
 
 let n = 0;
@@ -16,5 +16,10 @@ describe('stateBy', () => {
       ['3 Touch', 3, 67, 1.5, -1, 'FOMO'],
       ['V-Shape', 2, 0, null, -1, 'FOMO'],
     ]);
+  });
+  it('judges a feeling by its meaning, not by whether it paid, and flags caution feelings that won anyway', () => {
+    const trades = [t('3 Touch', 2, ['FOMO']), t('3 Touch', 1, ['FOMO']), t('3 Touch', -1, ['Patient']), t('3 Touch', -1, ['Revenge trading'])];
+    expect([...goodStates(trades)]).toEqual(['Patient']);
+    expect(wonAnyway(trades).map((r) => [r.tag, r.taken, r.avgR])).toEqual([['FOMO', 2, 1.5]]);
   });
 });

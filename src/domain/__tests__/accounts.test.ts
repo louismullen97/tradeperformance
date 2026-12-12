@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountProgress, allAccounts, limitStatus, watchedAccounts, type AccountProfile } from '../accounts/accounts';
+import { accountProgress, allAccounts, limitStatus, percentFixes, suspectRules, watchedAccounts, type AccountProfile } from '../accounts/accounts';
 import type { StandardTrade } from '../trades/types';
 
 const trade = (date: string, pl: number, account: string): StandardTrade =>
@@ -53,5 +53,22 @@ describe('account progress', () => {
   it('watches active accounts with rules, the one nearest a limit first', () => {
     const list = allAccounts([profile({ name: 'Calm', maxTradesPerDay: 10 }), profile({ name: 'FTMO 100k', dailyLossLimit: 1.6 }), profile({ name: 'Old', status: 'Closed' })], trades, '2026-12-08');
     expect(watchedAccounts(list).map((a) => [a.name, a.status.level])).toEqual([['FTMO 100k', 'warning'], ['Calm', 'ok']]);
+  });
+  it('leaves percent rules over 100% out of the bars and offers what they probably meant', () => {
+    // 1080 typed into a Notion % column reads as 108000%; 30 as 3000%.
+    const bad = profile({ profitTarget: 108000, dailyLossLimit: 3000 });
+    expect(suspectRules(bad).map((r) => r.key)).toEqual(['profitTarget', 'dailyLossLimit']);
+    const p = accountProgress('FTMO 100k', bad, trades, '2026-12-08');
+    expect(p.targetProgress).toBeNull();
+    expect(p.dailyUsed).toBeNull();
+    expect(p.drawdownUsed).toBeCloseTo(0.45);
+    expect(limitStatus(p).parts).toEqual([]);
+    expect(percentFixes(108000, true, 100000)).toEqual([{ kind: 'amount', amount: 1080, value: 1.08 }]);
+    expect(percentFixes(3000, true, 100000)).toEqual([
+      { kind: 'typed', amount: 30, value: 30 },
+      { kind: 'amount', amount: 30, value: 0.03 },
+    ]);
+    expect(percentFixes(8000, false, 100000)).toEqual([{ kind: 'amount', amount: 8000, value: 8 }]);
+    expect(percentFixes(8000, false, null)).toEqual([]);
   });
 });

@@ -1,18 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { hasTags, STATUS_LABEL, STATUSES, strategySetups, strategyTrades, tagResults, tradeYears, type TagRef, type TagResult } from '../../domain/analytics/strategy';
+import { hasTags, strategySetups, strategyTrades, tagResults, tradeYears, type TagRef, type TagResult } from '../../domain/analytics/strategy';
 import type { TradeRepository } from '../../domain/trades/repository';
 import type { TradeStatus } from '../../domain/trades/status';
 import { summarise } from '../../domain/trades/summary';
 import type { StandardTrade } from '../../domain/trades/types';
 import { journalLink } from '../../domain/journal/journalQuery';
-import { PerformanceTabs } from '../performance/PerformanceTabs';
+import { PerformanceTabs, setAnalyseMode } from '../performance/PerformanceTabs';
 import { fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 
-const STATUS_HINT: Record<TradeStatus, string> = {
-  taken: 'Real trades — the only ones in your P/L',
-  missed: 'Valid setups you didn’t take',
-  backtest: 'Studied on charts or observed, no risk',
-};
+// The Analyse switch picks taken, missed or backtests; missed and backtests arrive here dressed as taken.
+const TAKEN: TradeStatus[] = ['taken'];
 const toneOf = (n: number | null) => ((n ?? 0) > 0 ? 'positive' : (n ?? 0) < 0 ? 'negative' : undefined);
 
 function TagTable({ rows, onAdd, empty }: { rows: TagResult[]; onAdd: (r: TagRef) => void; empty: string }) {
@@ -54,19 +51,24 @@ function TagTable({ rows, onAdd, empty }: { rows: TagResult[]; onAdd: (r: TagRef
   );
 }
 
-/** One setup's evidence — live, missed and backtested pooled — and the tags that lift or drag its results. */
+/** One setup's results across years, and the tags that lift or drag them. */
 export function StrategyPage({ trades: repo, setup: routeSetup }: { trades: TradeRepository; setup?: string }) {
   const [all, setAll] = useState<StandardTrade[] | null>(null);
-  const [statuses, setStatuses] = useState<TradeStatus[]>(STATUSES);
   const [year, setYear] = useState<string | null>(null);
   const [chosen, setChosen] = useState<TagRef[]>([]);
   useEffect(() => void repo.list().then(setAll), [repo]);
 
-  const setups = useMemo(() => strategySetups(all ?? []), [all]);
+  const setups = useMemo(
+    () =>
+      strategySetups(all ?? [])
+        .filter((s) => s.counts.taken > 0)
+        .sort((a, b) => b.counts.taken - a.counts.taken || a.label.localeCompare(b.label)),
+    [all],
+  );
   const active = setups.find((s) => s.key === routeSetup) ?? setups[0];
   useEffect(() => setChosen([]), [active?.key]);
   const years = useMemo(() => tradeYears(all ?? []), [all]);
-  const pool = useMemo(() => (active ? strategyTrades(all ?? [], { setup: active.key, statuses, year }) : []), [all, active, statuses, year]);
+  const pool = useMemo(() => (active ? strategyTrades(all ?? [], { setup: active.key, statuses: TAKEN, year }) : []), [all, active, year]);
   const trades = useMemo(() => pool.filter((t) => hasTags(t, chosen)), [pool, chosen]);
   const stats = useMemo(() => summarise(trades), [trades]);
   const rows = useMemo(() => tagResults(trades).filter((r) => !chosen.some((c) => c.groupKey === r.groupKey && c.tag === r.tag)), [trades, chosen]);
@@ -75,12 +77,12 @@ export function StrategyPage({ trades: repo, setup: routeSetup }: { trades: Trad
 
   const header = (
     <>
-      <PerformanceTabs active="setups" description="Everything you've recorded for each setup — live, missed and backtested — pooled across years. Add tags to see which conditions make it work." />
+      <PerformanceTabs active="setups" description="How each setup performs across years. Add tags to see which conditions make it work." />
       {setups.length > 0 && (
         <nav className="pills" aria-label="Setups">
           {setups.map((s) => (
             <a key={s.key} href={`#/strategy/${encodeURIComponent(s.key)}`} className={`pill ${s.key === active?.key ? 'is-active' : ''}`} aria-current={s.key === active?.key ? 'page' : undefined}>
-              {s.label} <span className="subnav__badge">{s.total}</span>
+              {s.label} <span className="subnav__badge">{s.counts.taken}</span>
             </a>
           ))}
         </nav>
@@ -101,8 +103,6 @@ export function StrategyPage({ trades: repo, setup: routeSetup }: { trades: Trad
     );
   }
 
-  const toggleStatus = (s: TradeStatus) =>
-    setStatuses((cur) => (cur.includes(s) ? (cur.length > 1 ? cur.filter((x) => x !== s) : cur) : STATUSES.filter((x) => x === s || cur.includes(x))));
   const now = stats.avgR ?? 0;
   const best = rows.filter((r) => (r.stats.avgR ?? 0) > now).slice(0, 6);
   const worst = rows.filter((r) => (r.stats.avgR ?? 0) <= now).reverse().slice(0, 6);
@@ -113,13 +113,6 @@ export function StrategyPage({ trades: repo, setup: routeSetup }: { trades: Trad
       {header}
 
       <div className="filter-bar">
-        <div className="segmented" role="group" aria-label="Include">
-          {STATUSES.map((s) => (
-            <button key={s} aria-pressed={statuses.includes(s)} className={statuses.includes(s) ? 'is-active' : ''} onClick={() => toggleStatus(s)} title={STATUS_HINT[s]}>
-              {STATUS_LABEL[s]} <span className="small">{active.counts[s]}</span>
-            </button>
-          ))}
-        </div>
         <div className="segmented" role="radiogroup" aria-label="Year">
           <button role="radio" aria-checked={year === null} className={year === null ? 'is-active' : ''} onClick={() => setYear(null)}>
             All years
@@ -130,6 +123,21 @@ export function StrategyPage({ trades: repo, setup: routeSetup }: { trades: Trad
             </button>
           ))}
         </div>
+        {(active.counts.missed > 0 || active.counts.backtest > 0) && (
+          <span className="small muted">
+            {active.label} also has {[active.counts.missed && `${active.counts.missed} missed`, active.counts.backtest && `${active.counts.backtest} backtested`].filter(Boolean).join(' and ')}.{' '}
+            {active.counts.missed > 0 && (
+              <button className="link small" onClick={() => setAnalyseMode('missed')}>
+                Analyse missed
+              </button>
+            )}{' '}
+            {active.counts.backtest > 0 && (
+              <button className="link small" onClick={() => setAnalyseMode('backtest')}>
+                Analyse backtests
+              </button>
+            )}
+          </span>
+        )}
         {active.counts.taken > 0 && (
           // shortcut: matches the setup's main spelling only; variants ("3 touch") need a setup-key filter in the Journal.
           <a className="link small filter-bar__end" href={journalLink({ dims: { setup: active.label } })}>

@@ -37,8 +37,8 @@
 
   /* ── Text ─────────────────────────────────────────────────────────── */
   --text-1: #1d1d1f; /* primary */
-  --text-2: #6e6e73; /* secondary */
-  --text-3: #8e8e93; /* tertiary, labels, axes */
+  --text-2: #545458; /* secondary */
+  --text-3: #6e6e73; /* tertiary, labels, axes: 4.5:1 on --bg and white */
   --text-4: #b8b8b8; /* disabled, placeholders */
   --text-inverse: #ffffff;
 
@@ -62,7 +62,7 @@
   --loss-soft-strong: rgba(217, 70, 79, 0.13);
 
   /* ── Status (always paired with an icon or label) ─────────────────── */
-  --warning: #a86a10;
+  --warning: #8f5a0a;
   --warning-mark: #f2a600;
   --warning-soft: rgba(242, 166, 0, 0.12);
   --danger: var(--loss-text);
@@ -185,7 +185,7 @@
   --text-1: #f2f3f5;
   --text-2: #b5bac1;
   --text-3: #949ba4;
-  --text-4: #6d6f78;
+  --text-4: #949ba4;
   --text-inverse: #1e1f22;
   --accent: #dbdee1;
   --accent-hover: #f2f3f5;
@@ -198,7 +198,7 @@
   --gain-soft: rgba(31, 181, 142, 0.12);
   --gain-soft-strong: rgba(31, 181, 142, 0.2);
   --loss: #e5585f;
-  --loss-text: #ff6b72;
+  --loss-text: #ff8a8f;
   --loss-soft: rgba(229, 88, 95, 0.12);
   --loss-soft-strong: rgba(229, 88, 95, 0.2);
   --warning: #f2b544;

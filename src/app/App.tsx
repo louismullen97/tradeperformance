@@ -13,7 +13,7 @@ import { PerformanceOverview } from '../features/performance/PerformanceOverview
 import { PsychologyPage } from '../features/psychology/PsychologyPage';
 import { ReviewPage, type ReviewTab } from '../features/review/ReviewPage';
 import type { DailyRepository, PlanRepository } from '../domain/review/daily';
-import { analysedView, useAnalyseMode, type PerformanceSub } from '../features/performance/PerformanceTabs';
+import { analysedView, setAnalyseCounts, useAnalyseMode, type PerformanceSub } from '../features/performance/PerformanceTabs';
 import type { ConnectionStatus } from '../sources/http/httpConnector';
 import type { FlowRepository } from '../domain/flow/flow';
 import type { TradeRepository } from '../domain/trades/repository';
@@ -41,6 +41,7 @@ import type { UpdateTradeRequest } from '../domain/trades/writeback';
 import { AppShell, type SyncStatus, type View } from './AppShell';
 import { ModeBanner } from './ModeBanner';
 import { TestSiteBanner } from './TestSiteBanner';
+import { backtestOnly, missedOnly, takenOnly } from '../domain/trades/status';
 
 interface Route {
   view: View;
@@ -258,6 +259,7 @@ export function App({
 
   const analyseMode = useAnalyseMode();
   const analysed = useMemo(() => analysedView(trades, analyseMode), [analyseMode, trades]);
+  useEffect(() => void trades.list().then((l) => setAnalyseCounts({ taken: takenOnly(l).length, missed: missedOnly(l).length, backtest: backtestOnly(l).length })), [trades, route.view]);
 
   const { view, sub, period, psych, date, setup } = route;
   const crumb =

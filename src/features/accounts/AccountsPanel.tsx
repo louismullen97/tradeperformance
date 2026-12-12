@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { allAccounts, limitStatus, WARN_AT, type AccountProfile, type AccountProgress, type AccountRepository } from '../../domain/accounts/accounts';
+import { allAccounts, limitStatus, suspectRules, WARN_AT, type AccountProfile, type AccountProgress, type AccountRepository } from '../../domain/accounts/accounts';
 import type { StandardTrade } from '../../domain/trades/types';
 import { journalLink } from '../../domain/journal/journalQuery';
 import { Badge, fmtAmount, fmtPct, signTone } from '../../ui/primitives';
@@ -29,6 +29,7 @@ function AccountCard({ a, links, onEdit }: { a: AccountProgress; links?: boolean
   const level = limitStatus(a).level;
   const rules = [p?.maxRiskPerTrade ? `Max risk ${pct(p.maxRiskPerTrade)} a trade` : null, p?.allowedSessions?.length ? `Sessions: ${p.allowedSessions.join(', ')}` : null].filter(Boolean);
   const passed = (a.targetProgress ?? 0) >= 1;
+  const suspect = suspectRules(p);
   return (
     <article className="goal account">
       <header className="goal__head">
@@ -52,7 +53,30 @@ function AccountCard({ a, links, onEdit }: { a: AccountProgress; links?: boolean
         </div>
         {level === 'breached' ? <Badge tone="negative" icon="alert">Rule broken</Badge> : level === 'warning' ? <Badge tone="warning" icon="alert">Near a limit</Badge> : passed ? <Badge tone="positive" icon="check">Target reached</Badge> : null}
       </header>
-      {p?.profitTarget ? (
+      {suspect.length > 0 && (
+        <div className="account__fix" role="note">
+          <p>
+            <strong>{suspect.map((r) => `${r.label} reads as ${pct(r.value)}`).join(', ')}.</strong> That can't be right: it may be an amount, or a whole number typed into a % column in
+            Notion. Left out of the bars below until it's fixed.
+          </p>
+          {onEdit ? (
+            <button className="btn btn--sm btn--pill" onClick={() => onEdit(a)}>
+              Fix it
+            </button>
+          ) : links ? (
+            p?.source.recordUrl && (
+              <a className="link small" href={p.source.recordUrl} target="_blank" rel="noreferrer">
+                Fix it in Notion
+              </a>
+            )
+          ) : (
+            <a className="link small" href="#/accounts">
+              Fix it in Accounts
+            </a>
+          )}
+        </div>
+      )}
+      {p?.profitTarget && a.targetProgress !== null ? (
         <div className="account__limit">
           <span className="account__limit-label">
             Profit target <span className="num">{pct(Math.max(0, a.netPct))} of {pct(p.profitTarget)}</span>

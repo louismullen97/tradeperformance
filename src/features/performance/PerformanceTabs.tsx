@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { backtestOnly, missedOnly } from '../../domain/trades/status';
 import { PageHeader } from '../../ui/PageHeader';
@@ -50,6 +50,15 @@ export function useAnalyseMode() {
   return mode;
 }
 
+// Trades per mode for the switch labels; App counts them from the full list.
+let counts: Partial<Record<AnalyseMode, number>> = {};
+const listeners = new Set<() => void>();
+export function setAnalyseCounts(c: Record<AnalyseMode, number>) {
+  counts = c;
+  listeners.forEach((l) => l());
+}
+const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+
 /** Missed trades or backtests dressed as taken, so every Analyse page reads them as if you'd taken them. */
 export function analysedView(repo: TradeRepository, mode: AnalyseMode): TradeRepository {
   if (mode === 'taken') return repo;
@@ -65,6 +74,7 @@ const DESCRIPTION: Partial<Record<AnalyseMode, string>> = {
 
 export function PerformanceTabs({ active, description, actions }: { active: AnalyseTab; description?: ReactNode; actions?: ReactNode }) {
   const mode = useAnalyseMode();
+  const n = useSyncExternalStore(subscribe, () => counts);
   return (
     <PageHeader
       title="Analyse"
@@ -79,6 +89,7 @@ export function PerformanceTabs({ active, description, actions }: { active: Anal
             {MODES.map((m) => (
               <button key={m.key} className={mode === m.key ? 'is-active' : ''} aria-pressed={mode === m.key} onClick={() => setAnalyseMode(m.key)}>
                 {m.label}
+                {n[m.key] !== undefined && <span className="small"> {n[m.key]}</span>}
               </button>
             ))}
           </div>
