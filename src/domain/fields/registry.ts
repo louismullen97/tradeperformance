@@ -284,6 +284,16 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
     example: 'Price respected the 4H level twice before entry',
   },
   {
+    key: 'lessons',
+    label: 'Lessons',
+    description: 'Lessons this trade is an example of, matched by name to your Lessons database.',
+    required: false,
+    valueKind: 'string_list',
+    group: 'meta',
+    aliases: ['Lessons', 'Lessons learned'],
+    example: "Don't take two touches into the London open",
+  },
+  {
     key: 'trading_plan',
     label: 'Trading plan',
     description: 'Ticked when the trade is a model example for your trading plan.',

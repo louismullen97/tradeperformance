@@ -27,6 +27,8 @@ import { TradingPlanPage } from '../features/plan/TradingPlanPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { MomentDialog } from '../features/moments/MomentDialog';
+import { LabPage } from '../features/lab/LabPage';
+import type { Lesson } from '../domain/lessons/lessons';
 import { ForecastDialog, type ForecastAccess } from '../features/forecast/ForecastDialog';
 import { localForecasts, notionForecasts } from '../sources/http/forecasts';
 import type { LocalStorageRows, PlaybookRepository } from '../domain/centre/playbook';
@@ -49,7 +51,7 @@ interface Route {
   setup?: string;
 }
 
-const VIEWS: View[] = ['overview', 'journal', 'performance', 'strategy', 'plan', 'review', 'psychology', 'missed', 'imports', 'accounts', 'settings'];
+const VIEWS: View[] = ['overview', 'journal', 'performance', 'strategy', 'plan', 'review', 'psychology', 'missed', 'lab', 'imports', 'accounts', 'settings'];
 
 function safeDecode(s: string): string {
   try {
@@ -91,6 +93,7 @@ export function App({
   daily,
   plans,
   moments,
+  lessons,
   playbook,
   status,
   demo,
@@ -106,6 +109,7 @@ export function App({
   daily: DailyRepository;
   plans: PlanRepository;
   moments: LocalStorageRows<Moment>;
+  lessons: LocalStorageRows<Lesson>;
   playbook?: PlaybookRepository;
   status: ConnectionStatus;
   demo: boolean;
@@ -176,6 +180,7 @@ export function App({
   const [newMoments, setNewMoments] = useState(0);
   const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[]; planned: { pair: string; setup: string | null }[]; mainRules: string[] }>({ pairs: [], setups: [], trades: [], planned: [], mainRules: [] });
   const momentServices = { repo: moments, sync: tradeSync, live: !demo };
+  const lessonServices = useMemo(() => ({ repo: lessons, sync: tradeSync, live: !demo }), [lessons, tradeSync, demo]);
   // "Took it": the Moment waiting for its trade to be logged, so the two get linked.
   const [linkMoment, setLinkMoment] = useState<Moment | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -356,7 +361,7 @@ export function App({
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
         {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={!demo && hasTrades ? () => void openLog() : undefined} live={!demo} />}
-        {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
+        {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} lessons={lessonServices} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview key={String(analyseMissed)} trades={analysed} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance key={String(analyseMissed)} trades={analysed} />}
         {view === 'strategy' && <StrategyPage key={String(analyseMissed)} trades={analysed} setup={setup} />}
@@ -367,6 +372,7 @@ export function App({
         {view === 'psychology' && psych === 'overview' && <PsychologyPage key={String(analyseMissed)} trades={analysed} flow={flow} moments={moments} />}
         {view === 'psychology' && psych === 'flow' && <FlowZonePage key={String(analyseMissed)} trades={analysed} flow={flow} />}
         {view === 'missed' && <MissedTradesPage trades={trades} />}
+        {view === 'lab' && <LabPage trades={trades} services={lessonServices} />}
         {view === 'imports' && <ImportWizard services={services} />}
         {view === 'settings' && <SettingsPage services={services} trades={trades} live={!demo} />}
         {view === 'accounts' && <AccountsPage trades={trades} accounts={accounts} services={services} send={sendEdit ?? null} onSaved={() => void runSync(true)} />}

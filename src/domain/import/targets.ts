@@ -5,6 +5,7 @@ import { DAILY_FIELDS, PLAN_FIELDS, periodOfKind, planKey, type DailyRepository,
 import { periodRange } from '../analytics/review';
 import { PLAYBOOK_FIELDS, type LocalStorageRows, type PlaybookEntry, type PlaybookRepository } from '../centre/playbook';
 import { MOMENT_FIELDS, momentType, type Moment } from '../moments/moments';
+import { LESSON_FIELDS, lessonStage, type Lesson } from '../lessons/lessons';
 import { TRADE_FIELDS } from '../fields/registry';
 import { isExcluded, setExcluded } from '../centre/settings';
 import type { MappingConfig } from '../mapping/types';
@@ -17,7 +18,7 @@ import { buildImportBatch, canInclude, defaultDecision, type RecordDecision, typ
  * What an import produces. The same mapping/validation pipeline feeds every
  * target; only the field registry, preview and final write differ.
  */
-export type ImportTargetKey = 'trades' | 'flow' | 'daily' | 'plans' | 'playbook' | 'accounts' | 'moments';
+export type ImportTargetKey = 'trades' | 'flow' | 'daily' | 'plans' | 'playbook' | 'accounts' | 'moments' | 'lessons';
 
 export interface PreviewColumn {
   key: string;
@@ -371,6 +372,42 @@ export function createMomentTarget(repo: LocalStorageRows<Moment>): ImportTarget
             outcomeR: numOrNull(v.outcome_r),
             updates: textOrNull(v.updates),
             tradeId: textOrNull(v.trade),
+            source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
+          };
+        },
+        (rows) => repo.replaceDataset(dataset.id, rows),
+      ),
+  };
+}
+
+export function createLessonTarget(repo: LocalStorageRows<Lesson>): ImportTarget {
+  return {
+    key: 'lessons',
+    label: 'Lessons',
+    description: 'Lessons from your trades and from webinars, from note to draft to rule.',
+    noun: 'lessons',
+    fields: LESSON_FIELDS,
+    preview: [
+      { key: 'title', label: 'Lesson', format: 'text' },
+      { key: 'stage', label: 'Stage', format: 'text' },
+      { key: 'setup', label: 'Setup', format: 'text' },
+    ],
+    destination: { label: 'See lessons', href: '#/lab' },
+    commit: (report, decisions, dataset) =>
+      commitRows(
+        report,
+        decisions,
+        (r): Lesson => {
+          const v = r.values;
+          return {
+            id: `${dataset.kind}:${dataset.id}:${r.record.id}`,
+            title: String(v.title),
+            stage: lessonStage(v.stage),
+            setup: textOrNull(v.setup),
+            rule: textOrNull(v.rule),
+            from: textOrNull(v.from),
+            link: textOrNull(v.link),
+            notes: textOrNull(v.notes),
             source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
           };
         },

@@ -8,6 +8,8 @@ import { plainError } from '../../domain/plainError';
 import { ensureColumn, trashPage } from '../../sources/http/reviewPublisher';
 import { TradeAssessment } from '../review/RatingReview';
 import { useTradeEditing } from '../review/useTradeEditing';
+import { LessonChip } from '../lab/LessonChip';
+import type { LessonServices } from '../lab/saveLesson';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeSync } from '../../domain/trades/writeback';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -144,12 +146,14 @@ export function JournalPage({
   connector,
   live,
   moments,
+  lessons,
 }: {
   trades: TradeRepository;
   sync: TradeSync;
   connector: DataSourceConnector;
   live: boolean;
   moments?: { repo: LocalStorageRows<Moment>; open: (m: Moment) => void };
+  lessons?: LessonServices;
 }) {
   const [momentList, setMomentList] = useState<Moment[]>([]);
   useEffect(() => void moments?.repo.list().then(setMomentList), [moments?.repo]);
@@ -232,7 +236,7 @@ export function JournalPage({
     (f) =>
       !f.required &&
       ![
-        'trade_notes', 'trading_plan', 'strategy', 'entry_price', 'exit_price', 'profit_loss_amount', 'management_style', ...TAG_FIELDS, 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
+        'trade_notes', 'trading_plan', 'lessons', 'strategy', 'entry_price', 'exit_price', 'profit_loss_amount', 'management_style', ...TAG_FIELDS, 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
         'technical_review_tags', 'psychology_review_tags', 'review_rating', 'lesson', 'observations', 'review_status', 'trade_status', 'missed_reason',
       ].includes(f.key),
   );
@@ -395,6 +399,7 @@ export function JournalPage({
                                 </a>
                               )}
                               <PlanTick t={t} sync={sync} live={live} onEdit={editing.onEdit} />
+                              {lessons && <LessonChip t={t} all={trades ?? []} services={lessons} onChange={(u) => setTrades((prev) => prev?.map((x) => (x.id === u.id ? u : x)) ?? prev)} />}
                               <DeleteTrade t={t} sync={sync} live={live} onDeleted={reload} />
                               {(() => {
                                 const m = moments && tradeMoment(t.source.recordId, momentList);
