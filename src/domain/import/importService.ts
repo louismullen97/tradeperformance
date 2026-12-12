@@ -9,12 +9,13 @@ import type { RecordStatus, RecordValidation, ValidationReport } from '../valida
 export type RecordDecision = 'include' | 'exclude';
 
 /**
- * Defaults: valid → include; attention → include, except suspected duplicates;
+ * Defaults: valid → include; attention → include, except suspected duplicates of pasted rows;
  * excluded → exclude (cannot be overridden — mandatory data is unusable).
  */
 export function defaultDecision(r: RecordValidation): RecordDecision {
   if (r.status === 'valid') return 'include';
-  if (r.status === 'attention') return r.duplicateOfRecordId ? 'exclude' : 'include';
+  // A look-alike Notion page is usually a real trade (two -1R ORB trades on one day); only pasted rows double up.
+  if (r.status === 'attention') return r.duplicateOfRecordId && !r.record.url ? 'exclude' : 'include';
   return 'exclude';
 }
 

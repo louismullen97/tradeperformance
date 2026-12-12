@@ -87,10 +87,13 @@ export function edgeAnalysis(trades: StandardTrade[], opts: { minSample?: number
   const base = overall.avgR ?? 0;
   const dims = [...DIMENSIONS.filter((d) => ROW_DIMS.includes(d.key)), ...tagGroups(trades, { rating: true })].filter((d) => trades.some((t) => d.values(t).length));
   const segments: Segment[] = [];
+  // Segments with a mistake in them: never "your edge", even when they happened to pay.
+  const mistakes = new Set<Segment>();
 
   const add = (factors: { dim: Dimension; value: string }[]) => {
     const group = trades.filter((t) => factors.every((f) => f.dim.values(t).includes(f.value)));
     if (group.length < minSample) return;
+    const bad = factors.some((f) => toneOf(tagGroup(f.dim.key).kind, f.value) === 'bad');
     const stats = summarise(group);
     const n = group.length;
     segments.push({
@@ -99,6 +102,7 @@ export function edgeAnalysis(trades: StandardTrade[], opts: { minSample?: number
       stats,
       score: Math.round((((stats.avgR ?? 0) * n + base * SHRINK_TRADES) / (n + SHRINK_TRADES)) * 1000) / 1000,
     });
+    if (bad) mistakes.add(segments[segments.length - 1]);
   };
 
   // Single factors
@@ -118,7 +122,7 @@ export function edgeAnalysis(trades: StandardTrade[], opts: { minSample?: number
   for (const [a, b] of pairs) for (const va of values(trades, a)) for (const vb of values(trades, b)) add([{ dim: a, value: va }, { dim: b, value: vb }]);
 
   const edge = segments
-    .filter((s) => (s.stats.avgR ?? 0) > 0 && s.stats.netR > 0 && s.score > base)
+    .filter((s) => (s.stats.avgR ?? 0) > 0 && s.stats.netR > 0 && s.score > base && !mistakes.has(s))
     .sort((a, b) => b.score - a.score || b.stats.count - a.stats.count)
     .slice(0, limit);
   const needsWork = segments

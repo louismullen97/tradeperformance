@@ -182,6 +182,19 @@ export function validateRecords(
         for (let i = issues.length - 1; i >= 0; i--) if (issues[i].fieldKey === k && issues[i].code === 'missing_required') issues.splice(i, 1);
       }
 
+    // Journals often keep only one of R and P/L %: with the risk, the other is R × risk.
+    const risk = values.risk_percentage;
+    if (typeof risk === 'number' && risk > 0) {
+      const derive = (k: 'result_r' | 'profit_loss_percentage', v: number, how: string) => {
+        values[k] = Math.round(v * 10000) / 10000;
+        if (cells[k]) cells[k] = { ...cells[k], value: values[k], converted: true, issue: undefined };
+        for (let i = issues.length - 1; i >= 0; i--) if (issues[i].fieldKey === k && issues[i].code === 'missing_required') issues.splice(i, 1);
+        (columnNotes[k] ??= []).includes(how) || columnNotes[k].push(how);
+      };
+      if (values.result_r == null && typeof values.profit_loss_percentage === 'number') derive('result_r', values.profit_loss_percentage / risk, 'Worked out as P/L % ÷ risk where it was missing.');
+      else if (values.profit_loss_percentage == null && typeof values.result_r === 'number') derive('profit_loss_percentage', values.result_r * risk, 'Worked out as R × risk where it was missing.');
+    }
+
     if (!anyValue) {
       // A blank row — replace the per-field noise with a single clear reason.
       issues.length = 0;

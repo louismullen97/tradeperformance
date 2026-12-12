@@ -44,6 +44,8 @@ describe('strategy', () => {
   it('merges spellings of the same setup across journals', () => {
     expect(setupKey('3 touch')).toBe(setupKey('3 Touch'));
     expect(setupKey('V-Shapes')).toBe(setupKey('V-Shape'));
+    expect(setupKey('Three touch')).toBe(setupKey('3-Touch'));
+    expect(setupKey('Someone')).toBe('someone');
     const setups = strategySetups(all);
     const three = setups.find((s) => s.key === setupKey('3 Touch'))!;
     expect(three.label).toBe('3 Touch');

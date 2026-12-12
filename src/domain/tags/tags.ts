@@ -60,7 +60,7 @@ const PSYCH_BAD = set([
 ]);
 const TECH_BAD = set(['Closed outside of structure', 'weak 2nd base', 'Early entry', 'Poor SL placement', 'Against HTF trend', 'Poor entry location']);
 /** Words that make an unlisted tag a negative. */
-const BAD_WORDS = /\b(poor|weak|against|early|late|bad|missed|outside|chas\w*|premature|wrong|counter\w*|fear\w*|fomo|hesita\w*|frustrat\w*|distract\w*|revenge|impuls\w*|moved|emotion\w*|anxious|greed\w*|tilt\w*|rush\w*|over\w*|no|not)\b/i;
+const BAD_WORDS = /\b(poor|weak|against|early|late|bad|missed|outside|chas\w*|premature|wrong|counter\w*|fear\w*|fomo|hesita\w*|frustrat\w*|distract\w*|revenge|impuls\w*|moved|emotion\w*|anxious|greed\w*|tilt\w*|rush\w*|over\w*|impatien\w*|nervous|bored|tired|stress\w*|angry|panic\w*|no|not)\b/i;
 const GOOD_WORDS = /\b(calm\w*|patien\w*|confiden\w*|disciplin\w*|followed|accept\w*|focus\w*|good|strong|clean|clear)\b/i;
 
 /** Tone of a psychology tag: good habits and states, mistakes, or neither. */
