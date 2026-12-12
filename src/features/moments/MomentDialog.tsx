@@ -19,13 +19,43 @@ import type { UpdateTradeRequest } from '../../domain/trades/writeback';
 import { fmtDate, fmtR, Icon, signTone, Spinner } from '../../ui/primitives';
 import { journalLink } from '../../domain/journal/journalQuery';
 import type { StandardTrade } from '../../domain/trades/types';
-import { TagChip } from '../../ui/TagChip';
 import { TradeImages } from '../journal/TradeImages';
 import { deleteMoment, saveMoment, type MomentServices } from './saveMoment';
 import { PageWindow } from '../../ui/PageWindow';
 import { PhotoNotes } from '../../ui/PhotoNotes';
 
 export const EMOTIONS = ['Calm', 'Confident', 'Hesitant', 'Impatient', 'FOMO', 'Fearful', 'Revenge', 'News risk'];
+
+/** Feelings tagged in the writing box itself, so every Moment adds to the emotions database. Type to add your own. */
+function FeelingTags({ label, value, onChange, disabled }: { label: string; value: string[]; onChange: (v: string[]) => void; disabled?: boolean }) {
+  const [draft, setDraft] = useState('');
+  const options = [...new Set([...EMOTIONS, ...value])];
+  const toggle = (e: string) => onChange(value.includes(e) ? value.filter((x) => x !== e) : [...value, e]);
+  const add = () => {
+    const e = draft.trim();
+    if (e && !value.some((x) => x.toLowerCase() === e.toLowerCase())) onChange([...value, e]);
+    setDraft('');
+  };
+  return (
+    <div className="feeling-tags" role="group" aria-label={label}>
+      {options.map((e) => (
+        <button key={e} type="button" aria-pressed={value.includes(e)} className={`tag-toggle tag-toggle--neutral ${value.includes(e) ? 'is-active' : ''}`} onClick={() => toggle(e)} disabled={disabled}>
+          {e}
+        </button>
+      ))}
+      <input
+        className="feeling-tags__add"
+        aria-label="Add a feeling"
+        placeholder="+ Add feeling"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
+        onBlur={add}
+        disabled={disabled}
+      />
+    </div>
+  );
+}
 const TYPE_HINT: Record<MomentType, string> = {
   Took: "I'm taking this",
   Avoided: 'Saw it, chose not to take it',
@@ -257,7 +287,6 @@ export function MomentDialog({
               ))}
             </span>
           )}
-          <TagChip label={moment ? 'How you feel now' : 'Feeling'} empty={moment ? '+ How you feel now' : '+ Feeling'} options={EMOTIONS} value={emotions} onChange={setEmotions} disabled={sending} />
         </div>
 
         <article className="moment-page__sheet">
@@ -309,7 +338,7 @@ export function MomentDialog({
           ) : (
             <textarea className="moment-page__text" rows={3} aria-label="Thoughts and feelings" placeholder="What's going on?" value={thoughts} onChange={(e) => setThoughts(e.target.value)} disabled={sending} />
           )}
-
+          <FeelingTags label={moment ? 'How you feel now' : 'Feelings'} value={emotions} onChange={setEmotions} disabled={sending} />
 
           <h3>What would acting on it look like?</h3>
           <textarea className="moment-page__text" rows={2} aria-label="What would acting on it look like?" placeholder="Now or later" value={acting} onChange={(e) => setActing(e.target.value)} disabled={sending} />

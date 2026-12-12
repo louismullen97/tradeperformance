@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendUpdate, decisionSummary, localIsoNow, momentDay, momentsOn, momentTime, momentType, parseUpdates, type Moment } from '../moments/moments';
+import { appendUpdate, decisionSummary, feelingsByType, localIsoNow, momentDay, momentsOn, momentTime, momentType, parseUpdates, type Moment } from '../moments/moments';
 
 const m = (loggedAt: string, id = loggedAt): Moment => ({
   id,
@@ -97,5 +97,20 @@ describe('Moment ↔ trade link', () => {
     expect(momentTrade({ tradeId: null }, trades)).toBeUndefined();
     const linked = { ...m('2026-12-08', 'x'), tradeId: '2A1B3C4D-0000-1111-2222-333344445555' };
     expect(tradeMoment('2a1b3c4d000011112222333344445555', [m('2026-12-08', 'y'), linked])?.id).toBe('x');
+  });
+});
+
+describe('feelingsByType', () => {
+  it('counts feelings per Moment type, most common first, skipping untagged types', () => {
+    const rows = feelingsByType([
+      { ...m('a'), type: 'Avoided', emotions: ['Fearful', 'FOMO'] },
+      { ...m('b'), type: 'Avoided', emotions: ['Fearful'] },
+      { ...m('c'), type: 'Took', emotions: ['Calm'] },
+      { ...m('d'), type: 'Thought' },
+    ]);
+    expect(rows).toEqual([
+      { type: 'Avoided', total: 2, feelings: [{ emotion: 'Fearful', count: 2 }, { emotion: 'FOMO', count: 1 }] },
+      { type: 'Took', total: 1, feelings: [{ emotion: 'Calm', count: 1 }] },
+    ]);
   });
 });

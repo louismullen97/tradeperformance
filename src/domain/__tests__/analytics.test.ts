@@ -92,3 +92,13 @@ describe('tag difference', () => {
     expect(rows[0].tag).toBe('Impulsive');
   });
 });
+
+import { presetRange } from '../analytics/analytics';
+describe('date presets', () => {
+  it('counts back the right number of days, today included', () => {
+    const today = new Date(Date.UTC(2026, 11, 12));
+    expect(presetRange('7d', today)).toEqual({ from: '2026-12-06' });
+    expect(presetRange('360d', today)).toEqual({ from: '2025-12-18' });
+    expect(presetRange('all', today)).toEqual({});
+  });
+});

@@ -1,8 +1,7 @@
 import type { LocalStorageRows } from '../../domain/centre/playbook';
 import { momentDay, momentTime, tradeMoment, type Moment } from '../../domain/moments/moments';
-import { anyOf, applyFilter, FILTER_SEP } from '../../domain/analytics/analytics';
-import { DIMENSIONS, getDimension } from '../../domain/analytics/dimensions';
-import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
+import { filterTrades, journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
+import { TradeFilters } from './TradeFilters';
 import { REVIEW_STATUS, reviewState, type ReviewState } from '../../domain/review/tradeReview';
 import { TradeImages } from './TradeImages';
 import { plainError } from '../../domain/plainError';
@@ -14,7 +13,7 @@ import type { TradeSync } from '../../domain/trades/writeback';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keepPlace, useFlip } from '../../ui/motion';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
-import { TAG_FIELDS, tagGroup, tagGroups, tagsOf, toneOf } from '../../domain/tags/tags';
+import { TAG_FIELDS, tagsOf, toneOf } from '../../domain/tags/tags';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { openOnly, takenOnly } from '../../domain/trades/status';
 import { CloseTradeDialog } from './CloseTradeDialog';
@@ -25,27 +24,16 @@ import { Badge, fmtAmount, fmtDate, fmtPct, fmtR, fmtRisk, Icon, signTone, Stat 
 
 type SortKey = 'trade_date' | 'result_r' | 'profit_loss_percentage' | 'risk_percentage';
 type Filters = JournalQuery;
-const NO_FILTERS: Filters = { dims: {} };
-const TOP_FILTERS = ['outcome', 'review', 'dataset', 'tag'];
-type TopFilter = 'outcome' | 'review' | 'dataset' | 'tag';
-const listOf = (v?: string) => (v ? v.split(FILTER_SEP).filter(Boolean) : []);
 const STATE_BADGE: Record<ReviewState, string> = { pending: 'badge--warning', ready: 'badge--info', reviewed: 'badge--positive' };
-const REVIEW_LABEL: Record<ReviewState, string> = { pending: 'Pending', ready: 'Ready', reviewed: 'Reviewed' };
-const TAG_SEP = '\u0001';
 
 const OUTCOME_LABEL: Record<Outcome, string> = { win: 'Win', loss: 'Loss', breakeven: 'BE' };
 const OUTCOME_TONE = { win: 'positive', loss: 'negative', breakeven: 'neutral' } as const;
-
-/** A trade can be on several accounts (copy trading); filter and list each one. */
-const accountsOf = getDimension('account').values;
 
 const optionalText = (t: StandardTrade, key: string) => {
   const v = t.optional[key];
   return typeof v === 'string' ? v : null;
 };
 
-
-const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort();
 
 function formatOptional(v: TradeFieldValue, key: string) {
   if (v === null || v === undefined) return null;
@@ -176,7 +164,6 @@ export function JournalPage({
   };
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'trade_date', dir: -1 });
   const [expanded, setExpanded] = useState<string | null>(openId ?? null);
-  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [openTrades, setOpenTrades] = useState<StandardTrade[]>([]);
   const [closing, setClosing] = useState<StandardTrade | null>(null);
@@ -194,30 +181,10 @@ export function JournalPage({
   }, [openId, !!trades]); // eslint-disable-line react-hooks/exhaustive-deps
   const editing = useTradeEditing(trades, setTrades, { sync, connector, live });
 
-  const options = useMemo(() => {
-    const all = trades ?? [];
-    return {
-      pairs: uniq(all.map((t) => t.currency_pair)),
-      setups: uniq(all.map((t) => t.setup)),
-      managements: uniq(all.map((t) => optionalText(t, 'management_style'))),
-      accounts: uniq(all.flatMap(accountsOf)),
-      datasets: [...new Map(all.map((t) => [t.source.datasetId, t.source])).values()],
-      tags: tagGroups(all)
-        .map((g) => ({ label: g.label, items: [...new Set(all.flatMap(g.values))].sort((a, b) => a.localeCompare(b)).map((tag) => ({ key: `${g.key}${TAG_SEP}${tag}`, label: tag })) }))
-        .filter((g) => g.items.length),
-    };
-  }, [trades]);
+  const hasManagement = useMemo(() => (trades ?? []).some((t) => optionalText(t, 'management_style')), [trades]);
 
   const visible = useMemo(() => {
-    const f = filters;
-    return applyFilter(trades ?? [], { dims: f.dims, from: f.from, to: f.to }, DIMENSIONS)
-      .filter(
-        (t) =>
-          (!f.review || anyOf(f.review, [reviewState(t)])) &&
-          (!f.outcome || anyOf(f.outcome, [outcomeOf(t)])) &&
-          (!f.dataset || anyOf(f.dataset, [t.source.datasetId])) &&
-          (!f.tag || listOf(f.tag).some((x) => tagGroup(x.split(TAG_SEP)[0]).values(t).includes(x.split(TAG_SEP)[1]))),
-      )
+    return filterTrades(trades ?? [], filters)
       .sort((a, b) => {
         const av = a[sort.key];
         const bv = b[sort.key];
@@ -228,32 +195,6 @@ export function JournalPage({
 
   const s = useMemo(() => summarise(visible), [visible]);
   const filtered = Object.values(filters.dims).some(Boolean) || Object.entries(filters).some(([k, v]) => k !== 'dims' && v);
-  // The filter panel: each group is a row of outline buttons, and you can pick several in a group (any of them matches).
-  type Group = { key: string; label: string; options: string[]; labels?: Record<string, string> };
-  const groups: Group[] = [
-    { key: 'currency_pair', label: 'Pair', options: options.pairs },
-    { key: 'setup', label: 'Setup', options: options.setups },
-    { key: 'management_style', label: 'Management', options: options.managements },
-    { key: 'account', label: 'Account', options: options.accounts },
-    { key: 'outcome', label: 'Outcome', options: ['win', 'loss', 'breakeven'], labels: OUTCOME_LABEL },
-    { key: 'review', label: 'Review', options: ['pending', 'ready', 'reviewed'], labels: REVIEW_LABEL },
-    ...(options.datasets.length > 1 ? [{ key: 'dataset', label: 'Journal', options: options.datasets.map((d) => d.datasetId), labels: Object.fromEntries(options.datasets.map((d) => [d.datasetId, d.datasetName])) }] : []),
-    ...options.tags.map((g) => ({ key: 'tag', label: g.label, options: g.items.map((i) => i.key), labels: Object.fromEntries(g.items.map((i) => [i.key, i.label])) })),
-  ].filter((g) => g.options.length);
-  const valueOf = (k: string) => (TOP_FILTERS.includes(k) ? filters[k as TopFilter] : filters.dims[k]);
-  const toggleValue = (k: string, v: string) => {
-    const cur = listOf(valueOf(k));
-    const next = (cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]).join(FILTER_SEP);
-    setFilters(TOP_FILTERS.includes(k) ? { ...filters, [k]: next || undefined } : { ...filters, dims: { ...filters.dims, [k]: next } });
-  };
-  // Every choice as a removable chip; dimensions that only arrive in links (weekday, session…) too.
-  const chips = [
-    ...groups.flatMap((g) => listOf(valueOf(g.key)).filter((v) => g.options.includes(v)).map((v) => ({ id: `${g.key}:${v}`, label: `${g.label}: ${g.labels?.[v] ?? v}`, remove: () => toggleValue(g.key, v) }))),
-    ...Object.entries(filters.dims)
-      .filter(([k, v]) => v && !groups.some((g) => g.key === k))
-      .flatMap(([k, v]) => listOf(v).map((x) => ({ id: `${k}:${x}`, label: `${getDimension(k).label}: ${x}`, remove: () => toggleValue(k, x) }))),
-  ];
-  const activeFilters = chips.length + Number(!!(filters.from || filters.to));
   const rowsRef = useRef<HTMLTableSectionElement>(null);
   useFlip(rowsRef, useMemo(() => visible.map((t) => t.id).join(), [visible]));
 
@@ -296,7 +237,6 @@ export function JournalPage({
       ].includes(f.key),
   );
   const hasAmount = trades.some((t) => amountOf(t) !== null);
-  const hasManagement = options.managements.length > 0;
 
   return (
     <div className="journal">
@@ -363,50 +303,7 @@ export function JournalPage({
 
       <section className="panel">
         <header className="panel__head panel__head--wrap">
-          <div className="filter-bar">
-            <button className={`btn btn--sm btn--pill ${filtersOpen ? 'is-on' : ''}`} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
-              Filters{activeFilters ? ` · ${activeFilters}` : ''}
-            </button>
-            {chips.map((c) => (
-              <button key={c.id} className="tag-toggle is-active filter-chip btn--appear" onClick={c.remove} aria-label={`Remove ${c.label}`}>
-                {c.label} <Icon name="x" size={12} />
-              </button>
-            ))}
-            {(filters.from || filters.to) && (
-              <button className="tag-toggle is-active filter-chip" onClick={() => setFilters({ ...filters, from: undefined, to: undefined })} aria-label="Remove date filter">
-                {filters.from ? fmtDate(filters.from) : 'Start'} – {filters.to ? fmtDate(filters.to) : 'today'} <Icon name="x" size={12} />
-              </button>
-            )}
-            {filtered && (
-              <button className="btn btn--xs btn--ghost btn--appear" onClick={() => setFilters(NO_FILTERS)}>
-                Clear all
-              </button>
-            )}
-          </div>
-          {filtersOpen && (
-            <div className="filter-panel" role="group" aria-label="Filters">
-              {groups.map((g, i) => (
-                <div key={`${g.key}${i}`} className="filter-panel__group">
-                  <span className="label">{g.label}</span>
-                  <div className="filter-panel__options">
-                    {g.options.map((o) => {
-                      const on = listOf(valueOf(g.key)).includes(o);
-                      return (
-                        <button key={o} type="button" aria-pressed={on} className={`tag-toggle tag-toggle--neutral ${on ? 'is-active' : ''}`} onClick={() => toggleValue(g.key, o)}>
-                          {g.labels?.[o] ?? o}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-              <div className="filter-panel__foot">
-                <button className="btn btn--primary btn--sm" onClick={() => setFiltersOpen(false)}>
-                  Done
-                </button>
-              </div>
-            </div>
-          )}
+          <TradeFilters trades={trades} filters={filters} onChange={setFilters} />
           <span className="panel__aside muted">
             {visible.length} of {trades.length}
             {filtered && (

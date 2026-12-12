@@ -289,3 +289,13 @@ export function momentTrade<T extends { source: { recordId: string } }>(m: Pick<
 
 /** The Moment a trade came from, if any. */
 export const tradeMoment = (recordId: string, moments: Moment[]) => moments.find((m) => (m.tradeId ?? '').split(',').map(pageKey).includes(pageKey(recordId)));
+
+/** How often each feeling was tagged on each Moment type (start feelings and later updates), most common first. */
+export function feelingsByType(moments: Moment[]): { type: MomentType; total: number; feelings: { emotion: string; count: number }[] }[] {
+  return MOMENT_TYPES.map((type) => {
+    const counts = new Map<string, number>();
+    for (const m of moments) if (m.type === type) for (const e of m.emotions) counts.set(e, (counts.get(e) ?? 0) + 1);
+    const feelings = [...counts].map(([emotion, count]) => ({ emotion, count })).sort((a, b) => b.count - a.count || a.emotion.localeCompare(b.emotion));
+    return { type, total: moments.filter((m) => m.type === type).length, feelings };
+  }).filter((r) => r.feelings.length > 0);
+}

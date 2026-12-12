@@ -44,3 +44,24 @@ export function parseJournalQuery(hash: string): JournalQuery {
   }
   return q;
 }
+
+import { anyOf, applyFilter, FILTER_SEP } from '../analytics/analytics';
+import { tagGroup } from '../tags/tags';
+import { reviewState } from '../review/tradeReview';
+import { outcomeOf } from '../trades/summary';
+import type { StandardTrade } from '../trades/types';
+
+/** A tag filter value is "<group key><TAG_SEP><tag>", so the same tag name in two groups stays apart. */
+export const TAG_SEP = '\u0001';
+export const listOf = (v?: string) => (v ? v.split(FILTER_SEP).filter(Boolean) : []);
+
+/** Trades passing every filter: within one filter any choice matches, across filters all must. */
+export function filterTrades(trades: StandardTrade[], f: JournalQuery): StandardTrade[] {
+  return applyFilter(trades, { dims: f.dims, from: f.from, to: f.to }, DIMENSIONS).filter(
+    (t) =>
+      (!f.review || anyOf(f.review, [reviewState(t)])) &&
+      (!f.outcome || anyOf(f.outcome, [outcomeOf(t)])) &&
+      (!f.dataset || anyOf(f.dataset, [t.source.datasetId])) &&
+      (!f.tag || listOf(f.tag).some((x) => tagGroup(x.split(TAG_SEP)[0]).values(t).includes(x.split(TAG_SEP)[1]))),
+  );
+}
