@@ -10,7 +10,7 @@ import { schemaFingerprint } from '../source/types';
 import { isTaken, tradeStatus } from '../trades/status';
 import { summarise } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
-import { validateRecords } from '../validation/validate';
+import { percentFromAmount, validateRecords } from '../validation/validate';
 import type { SimJournal } from './strategies';
 
 export interface Check {
@@ -44,8 +44,10 @@ export function runSim(j: SimJournal): SimResult {
   const dataset = { id: j.name, kind: 'notion' as const, name: j.name, recordCount: j.records.length };
   const config = createSuggestedConfig(dataset, schema, TRADE_FIELDS);
   const nameOf = (id: string | null | undefined) => j.properties.find((p) => p.id === id)?.name ?? null;
-  const mapping = Object.fromEntries(Object.entries(config.entries).filter(([, e]) => e.propertyId).map(([k, e]) => [k, nameOf(e.propertyId)]));
   const report = validateRecords(j.records, j.properties, config, TRADE_FIELDS);
+  // What import actually used: the suggested columns, plus any the rows corrected (a percent "P/L" read as P/L %).
+  const used = percentFromAmount(config, j.properties, j.records) ?? config;
+  const mapping = Object.fromEntries(Object.entries(used.entries).filter(([, e]) => e.propertyId).map(([k, e]) => [k, nameOf(e.propertyId)]));
   const trades = buildImportBatch(report, {}, dataset, config, TRADE_FIELDS).trades;
   const taken = trades.filter(isTaken);
   const s = summarise(taken);

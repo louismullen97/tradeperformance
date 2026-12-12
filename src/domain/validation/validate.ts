@@ -70,6 +70,43 @@ function resolveColumns(
   return columns;
 }
 
+/**
+ * A "P/L" or "PnL" column reads as money by name, but many journals keep percentages in it. When P/L % has no column
+ * and the money column matches R × risk on nearly every row, it holds percentages: read it as P/L % instead.
+ */
+export function percentFromAmount(config: MappingConfig, properties: SourceProperty[], records: SourceRecord[]): MappingConfig | null {
+  const e = config.entries;
+  const amount = properties.find((p) => p.id === e.profit_loss_amount?.propertyId);
+  if (e.profit_loss_percentage?.propertyId || !amount || amount.type !== 'number' || amount.numberFormat === 'currency') return null;
+  const num = (pid: string | null | undefined, r: SourceRecord) => {
+    const v = pid ? r.values[pid] : undefined;
+    return v?.kind === 'number' ? v.number : null;
+  };
+  const risk = properties.find((p) => p.id === e.risk_percentage?.propertyId);
+  const scale = risk?.numberFormat === 'percent' ? 100 : 1;
+  let rows = 0;
+  let matches = 0;
+  for (const r of records) {
+    const rr = num(e.result_r?.propertyId, r);
+    const rk = num(risk?.id, r);
+    const v = num(amount.id, r);
+    if (rr === null || rk === null || v === null || rk === 0 || rr === 0) continue;
+    rows++;
+    const expected = rr * rk * scale;
+    if (Math.abs(v - expected) <= Math.max(0.02, Math.abs(expected) * 0.1)) matches++;
+  }
+  if (rows < 5 || matches < rows * 0.8) return null;
+  const { profit_loss_amount: moved, ...rest } = e;
+  return {
+    ...config,
+    entries: {
+      ...rest,
+      profit_loss_amount: { ...moved, propertyId: null, propertyNameSnapshot: null, confidence: null },
+      profit_loss_percentage: { ...moved, fieldKey: 'profit_loss_percentage' },
+    },
+  };
+}
+
 function checkRange(field: FieldDefinition, n: number): string | null {
   const r = field.plausibleRange;
   if (!r) return null;
@@ -91,7 +128,13 @@ export function validateRecords(
   fields: readonly FieldDefinition[],
 ): ValidationReport {
   const columnNotes: Record<string, string[]> = {};
+  const asPercent = fields.some((f) => f.key === 'profit_loss_percentage') ? percentFromAmount(config, properties, records) : null;
+  if (asPercent) config = asPercent;
   const columns = resolveColumns(config, properties, fields, records, columnNotes);
+  if (asPercent) {
+    const name = properties.find((p) => p.id === asPercent.entries.profit_loss_percentage.propertyId)?.name;
+    (columnNotes.profit_loss_percentage ??= []).push(`“${name}” holds percentages (it matches R × risk), so it's read as P/L %.`);
+  }
   // Defensive: the engine must not rely on the UI to enforce mandatory mappings.
   const unmappedRequired = fields.filter((f) => f.required && !columns.some((c) => c.field.key === f.key));
   const results: RecordValidation[] = [];
