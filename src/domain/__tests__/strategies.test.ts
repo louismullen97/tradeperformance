@@ -31,3 +31,25 @@ describe('feeling words', () => {
     expect(psychologyTone('Patient')).toBe('good');
   });
 });
+
+describe('a "P/L" column', () => {
+  it('stays money when it holds amounts, and becomes P/L % when it holds percentages', async () => {
+    const { TRADE_FIELDS } = await import('../fields/registry');
+    const { createSuggestedConfig } = await import('../mapping/config');
+    const { schemaFingerprint } = await import('../source/types');
+    const { validateRecords } = await import('../validation/validate');
+    const props = [
+      { id: 'd', name: 'Date', type: 'date', nativeType: 'date' }, { id: 'p', name: 'Pair', type: 'select', nativeType: 'select' }, { id: 's', name: 'Setup', type: 'select', nativeType: 'select' },
+      { id: 'k', name: 'Risk', type: 'number', nativeType: 'number' }, { id: 'r', name: 'R', type: 'number', nativeType: 'number' }, { id: 'pl', name: 'P/L', type: 'number', nativeType: 'number' },
+    ] as never[];
+    const rows = (pl: (r: number) => number) =>
+      [2, -1, 1.5, -1, 3, -0.5].map((r, i) => ({ id: `t${i}`, url: `u${i}`, values: { d: { kind: 'date', start: '2026-12-01', end: null }, p: { kind: 'select', name: 'EURUSD' }, s: { kind: 'select', name: 'ORB' }, k: { kind: 'number', number: 0.5 }, r: { kind: 'number', number: r }, pl: { kind: 'number', number: pl(r) } } })) as never[];
+    const ds = { id: 'x', kind: 'notion' as const, name: 'J', recordCount: 6 };
+    const config = createSuggestedConfig(ds, { datasetId: 'x', properties: props, fingerprint: schemaFingerprint(props) }, TRADE_FIELDS);
+    const percent = validateRecords(rows((r) => r * 0.5), props, config, TRADE_FIELDS);
+    expect(percent.records[0].values.profit_loss_percentage).toBe(1);
+    expect(percent.records[0].values).not.toHaveProperty('profit_loss_amount');
+    const money = validateRecords(rows((r) => r * 250), props, config, TRADE_FIELDS);
+    expect(money.records[0].values).toMatchObject({ profit_loss_amount: 500, profit_loss_percentage: 1 });
+  });
+});

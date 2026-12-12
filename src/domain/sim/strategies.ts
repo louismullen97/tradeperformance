@@ -171,7 +171,7 @@ function backtester(): SimJournal {
     about: '500 backtests and 80 live trades of one setup, plus 25 missed. Live trades often skip the retest the backtests rely on.',
     properties,
     records,
-    planted: { gapTag: 'Retest confirmed', badTag: 'Early entry', mapping: { trade_status: 'Trade Status', missed_reason: 'Missed Reason', result_r: 'R' } },
+    planted: { gapTag: 'Retest confirmed', badTag: 'Early entry', mapping: { trade_status: 'Trade Status', missed_reason: 'Missed Reason', result_r: 'R', profit_loss_percentage: 'P/L' } },
   };
 }
 
@@ -203,7 +203,7 @@ function ict(): SimJournal {
     about: '400 trades on 1–15m in killzones, models like Silver Bullet. Columns use ICT words: Model, Killzone, RR, Confluence.',
     properties,
     records,
-    planted: { bestSetup: 'Silver Bullet', worstSetup: 'Judas Swing', goodTag: 'SMT divergence', worstSession: 'NY PM', mapping: { setup: 'Model', trading_session: 'Killzone', result_r: 'RR', timeframe: 'Entry TF' } },
+    planted: { bestSetup: 'Silver Bullet', worstSetup: 'Judas Swing', goodTag: 'SMT divergence', worstSession: 'NY PM', mapping: { setup: 'Model', trading_session: 'Killzone', result_r: 'RR', timeframe: 'Entry TF', profit_loss_percentage: 'PnL' } },
   };
 }
 
