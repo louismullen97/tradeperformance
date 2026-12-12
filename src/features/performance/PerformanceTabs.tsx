@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { missedOnly } from '../../domain/trades/status';
 import { PageHeader } from '../../ui/PageHeader';
@@ -25,7 +25,7 @@ const readMissed = () => {
     return false;
   }
 };
-function setMissed(missed: boolean) {
+export function setMissed(missed: boolean) {
   try {
     localStorage.setItem(KEY, missed ? 'missed' : 'taken');
   } catch {
@@ -43,6 +43,15 @@ export function useAnalyseMissed() {
   return missed;
 }
 
+// Trades per mode for the switch labels; App counts them from the full list.
+let counts: { taken?: number; missed?: number } = {};
+const listeners = new Set<() => void>();
+export function setAnalyseCounts(c: { taken: number; missed: number }) {
+  counts = c;
+  listeners.forEach((l) => l());
+}
+const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+
 /** Missed trades dressed as taken, so every Analyse page reads them as if you'd taken them. */
 export function missedView(repo: TradeRepository): TradeRepository {
   const list = async () => missedOnly(await repo.list()).map((t) => ({ ...t, optional: { ...t.optional, trade_status: null } }));
@@ -51,6 +60,7 @@ export function missedView(repo: TradeRepository): TradeRepository {
 
 export function PerformanceTabs({ active, description, actions }: { active: AnalyseTab; description?: ReactNode; actions?: ReactNode }) {
   const missed = useAnalyseMissed();
+  const n = useSyncExternalStore(subscribe, () => counts);
   return (
     <PageHeader
       title="Analyse"
@@ -63,10 +73,10 @@ export function PerformanceTabs({ active, description, actions }: { active: Anal
           {actions}
           <div className="segmented" role="group" aria-label="Trades to analyse">
             <button className={missed ? '' : 'is-active'} aria-pressed={!missed} onClick={() => setMissed(false)}>
-              Taken
+              Taken{n.taken !== undefined && <span className="small"> {n.taken}</span>}
             </button>
             <button className={missed ? 'is-active' : ''} aria-pressed={missed} onClick={() => setMissed(true)}>
-              Missed
+              Missed{n.missed !== undefined && <span className="small"> {n.missed}</span>}
             </button>
           </div>
         </>

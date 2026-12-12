@@ -1,4 +1,4 @@
-import { tagsOf as tradeTags } from '../tags/tags';
+import { psychologyTone, tagsOf as tradeTags } from '../tags/tags';
 import { isBacktest, isTaken } from '../trades/status';
 import { summarise } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
@@ -59,8 +59,14 @@ export function psychologyBreakdown(trades: StandardTrade[], key?: string): Psyc
 
 export { tagsOf as psychologyTagsOf };
 
-/** Psychology tags whose taken trades pay overall: the states worth trading in. */
-export const goodStates = (trades: StandardTrade[]) => new Set(psychologyBreakdown(trades).filter((r) => (r.avgR ?? 0) > 0).map((r) => r.tag));
+/** Calm psychology tags, judged by what they mean rather than how the trades ended: the states worth trading in. */
+export const goodStates = (trades: StandardTrade[]) => new Set(psychologyBreakdown(trades).filter((r) => psychologyTone(r.tag) === 'good').map((r) => r.tag));
+
+/** Caution tags whose taken trades still averaged above 0R, best first: luck or edge? */
+export const wonAnyway = (trades: StandardTrade[]) =>
+  psychologyBreakdown(trades)
+    .filter((r) => psychologyTone(r.tag) === 'bad' && r.taken > 0 && (r.avgR ?? 0) > 0)
+    .sort((a, b) => (b.avgR ?? 0) - (a.avgR ?? 0));
 
 export interface StateRow {
   key: string;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ACCOUNT_FIELDS, type AccountProfile } from '../../domain/accounts/accounts';
+import { ACCOUNT_FIELDS, percentFixes, type AccountProfile } from '../../domain/accounts/accounts';
 import { plainError } from '../../domain/plainError';
 import type { DataSourceConnector, SourceProperty } from '../../domain/source/types';
 import type { MappingConfigRepository } from '../../domain/mapping/repository';
@@ -164,6 +164,8 @@ export function AccountDialog({
                     const options = props[f.key]?.options?.length ? props[f.key].options : CHOICES[f.key];
                     const numeric = f.valueKind === 'number';
                     const percent = f.unit === 'percent' || f.key === 'consistency_rule';
+                    const balance = typeof values.starting_balance === 'number' ? values.starting_balance : null;
+                    const fixes = f.unit === 'percent' && typeof v === 'number' && v > 100 ? percentFixes(v, props[f.key]?.numberFormat === 'percent', balance) : null;
                     if (f.key === 'other_rules')
                       return (
                         <label key={f.key} className="field account-form__wide">
@@ -200,6 +202,17 @@ export function AccountDialog({
                           </span>
                         )}
                         {HINTS[f.key] && <span className="small muted">{HINTS[f.key]}</span>}
+                        {fixes && (
+                          <span className="small account-form__fix" role="note">
+                            Over 100% can't be right.{' '}
+                            {fixes.length === 0 && 'Enter it as a percent, e.g. 8 for 8%.'}
+                            {fixes.map((x) => (
+                              <button key={x.kind} type="button" className="btn btn--sm btn--pill" onClick={() => set(f.key, x.value)} disabled={sending}>
+                                {x.kind === 'amount' ? `${x.amount.toLocaleString()} is an amount: use ${x.value}%` : `I meant ${x.value}%`}
+                              </button>
+                            ))}
+                          </span>
+                        )}
                       </label>
                     );
                   })}

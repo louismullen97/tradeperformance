@@ -131,6 +131,12 @@ pre {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
 
 .flip-x {
   transform: scaleX(-1);

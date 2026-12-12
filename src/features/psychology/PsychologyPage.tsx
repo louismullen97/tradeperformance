@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { MIN_TAG_SAMPLE } from '../../domain/analytics/analytics';
 import { distinctValues, getDimension } from '../../domain/analytics/dimensions';
 import { tagGroups } from '../../domain/tags/tags';
-import { goodStates, psychologyBreakdown, psychologyTagsOf, stateBy, type PsychologyRow } from '../../domain/analytics/psychology';
+import { goodStates, psychologyBreakdown, psychologyTagsOf, stateBy, wonAnyway, type PsychologyRow } from '../../domain/analytics/psychology';
 import { FilterSelect } from '../../ui/FilterSelect';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { takenOnly } from '../../domain/trades/status';
@@ -46,7 +46,7 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
     () => everything?.filter((t) => (!setup || setupDim.values(t).includes(setup)) && (!tf || tfDim.values(t).includes(tf)) && (!tag || setupTags(t).includes(tag))) ?? null,
     [everything, setup, tf, tag],
   );
-  // Good states come from all your trades, so filtering doesn't change what counts as a clear head.
+  // Good states are the calm tags among all your trades, so filtering doesn't change what counts as a clear head.
   const good = useMemo(() => goodStates(everything ?? []), [everything]);
   const byRows = useMemo(() => stateBy(all ?? [], (t) => (by === 'setup' ? setupDim : tfDim).values(t)[0] ?? '', good), [all, by, good]);
   const tagOptions = useMemo(() => [...new Set((everything ?? []).flatMap(setupTags))].sort((a, b) => a.localeCompare(b)), [everything]);
@@ -56,9 +56,10 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
 
   const taken = useMemo(() => takenOnly(all ?? []), [all]);
   const rows = useMemo(() => psychologyBreakdown(all ?? []), [all]);
+  const won = useMemo(() => wonAnyway(all ?? []), [all]);
 
   if (!all || !everything) return null;
-  const tagged = (all ?? []).filter((t) => psychologyTagsOf(t).length > 0);
+  const tagged = taken.filter((t) => psychologyTagsOf(t).length > 0);
   const max = Math.max(1, ...rows.flatMap((r) => [r.wins, r.losses, r.missed]));
   const reliable = rows.filter((r) => !r.lowSample && r.taken > 0);
   const pool = reliable.length ? reliable : rows.filter((r) => r.taken > 0);
@@ -82,7 +83,7 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
       {/* Headline figures first, then the written insights, then feelings, then the detail tables. */}
       {rows.length > 0 && (
         <div className="metrics metrics--5">
-          <Stat label="Tagged trades" value={tagged.length} foot={`${Math.round((tagged.length / Math.max(all.length, 1)) * 100)}% of all trades`} />
+          <Stat label="Tagged trades" value={tagged.length} foot={`${Math.round((tagged.length / Math.max(taken.length, 1)) * 100)}% of taken trades`} />
           <Stat label="Most frequent" value={frequent?.tag ?? '—'} foot={frequent ? `${frequent.taken + frequent.missed} trades` : undefined} />
           <Stat label="Best state" value={best?.tag ?? '—'} tone={best && (best.avgR ?? 0) > 0 ? 'positive' : undefined} foot={best ? `${fmtR(best.avgR)} avg · ${fmtWinRate(best.winRate)} win` : undefined} />
           <Stat label="Costliest state" value={worst?.tag ?? '—'} tone={worst && (worst.avgR ?? 0) < 0 ? 'negative' : undefined} foot={worst ? `${fmtR(worst.avgR)} avg · ${fmtWinRate(worst.winRate)} win` : undefined} />
@@ -119,7 +120,7 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
                 <div>
                   <h2 className="section-title">Where your head is clearest</h2>
                   <p className="section-sub">
-                    Share of live trades taken only in good states ({[...good].join(', ') || 'none yet'}: the states that pay across all your trades), and what clear and poor states were worth.
+                    Share of taken trades where every feeling was a calm one ({[...good].join(', ') || 'none tagged yet'}), and what clear and poor states were worth.
                   </p>
                 </div>
                 <div className="segmented" role="radiogroup" aria-label="Group by">
@@ -153,6 +154,41 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
                         <td className={`num ${signTone(r.goodR)}`}>{r.goodR === null ? '—' : fmtR(r.goodR)}</td>
                         <td className={`num ${signTone(r.poorR)}`}>{r.poorR === null ? '—' : fmtR(r.poorR)}</td>
                         <td>{r.commonPoor ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {won.length > 0 && (
+            <section className="panel">
+              <header className="panel__head">
+                <div>
+                  <h2 className="section-title">Won anyway: luck or edge?</h2>
+                  <p className="section-sub">Caution feelings whose taken trades still averaged above 0R. Small samples can win by luck, so check these trades before you trust the feeling.</p>
+                </div>
+              </header>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Feeling</th>
+                      <th className="num">Trades</th>
+                      <th className="num">Win rate</th>
+                      <th className="bar-col">Avg R</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {won.map((r) => (
+                      <tr key={r.tag} className={r.lowSample ? 'is-low' : ''}>
+                        <td className="strong">{r.tag}</td>
+                        <td className="num">{r.taken}</td>
+                        <td className="num">{fmtWinRate(r.winRate)}</td>
+                        <td className="bar-col">
+                          <CountBar value={Number((r.avgR ?? 0).toFixed(2))} max={won[0].avgR ?? 1} kind="gain" suffix="R" />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
