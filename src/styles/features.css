@@ -4981,3 +4981,15 @@ button.tp-more:hover {
 /* Tradelens database card (Settings) */
 .db-card__body { padding: 0 var(--space-5, 20px) var(--space-5, 20px); display: grid; gap: 10px; }
 .db-card__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tag-group {
+  margin-left: 8px;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-2);
+}
+@media (max-width: 600px) {
+  .tag-group,
+  .tag-table .tag-wide {
+    display: none;
+  }
+}
