@@ -1301,3 +1301,6 @@ span.is-saved {
   .rating { gap: 10px; }
   .rating__dot { width: 32px; height: 32px; }
 }
+.equity__line--compare { stroke: var(--chart-2); stroke-dasharray: 5 4; }
+.equity__end--compare { fill: var(--chart-2); }
+.equity__endlabel--compare { color: var(--text-2); font-weight: var(--weight-medium); }

@@ -154,7 +154,9 @@ function TestDetail({ test, trades, services, onEdit, onVerdict, onLesson }: { t
   const [note, setNote] = useState<string | null>(null);
   const done = res.backtests.length >= test.goal;
   const hitTarget = test.target !== null && res.bt.avgR !== null && res.bt.avgR >= test.target;
-  const points = res.backtests.reduce<{ date: string; r: number; tradeR: number }[]>((a, t) => [...a, { date: t.trade_date, tradeR: t.result_r, r: Math.round(((a.at(-1)?.r ?? 0) + t.result_r) * 100) / 100 }], []);
+  const curve = (list: StandardTrade[]) => list.reduce<{ date: string; r: number; tradeR: number }[]>((a, t) => [...a, { date: t.trade_date, tradeR: t.result_r, r: Math.round(((a.at(-1)?.r ?? 0) + t.result_r) * 100) / 100 }], []);
+  const points = curve(res.backtests);
+  const livePoints = curve(res.live);
   const rows: [string, (s: TradeSummary) => string][] = [
     ['Trades', (s) => String(s.count)],
     ['Win rate', (s) => ratio(s.winRate)],
@@ -235,8 +237,14 @@ function TestDetail({ test, trades, services, onEdit, onVerdict, onLesson }: { t
 
       {points.length > 1 && (
         <section>
-          <h3 className="lesson__sub">Backtest equity</h3>
-          <EquityCurve points={points} height={160} ariaLabel={`Backtest equity for ${test.title}`} />
+          <h3 className="lesson__sub">{livePoints.length ? 'Equity: backtest vs live, trade by trade' : 'Backtest equity'}</h3>
+          <EquityCurve
+            points={points}
+            height={180}
+            label="Backtest"
+            compare={livePoints.length ? { points: livePoints, label: 'Live' } : undefined}
+            ariaLabel={`Equity for ${test.title}: backtests ${fmtR(res.bt.netR)} over ${res.bt.count} trades${livePoints.length ? `, live ${fmtR(res.lv.netR)} over ${res.lv.count}` : ''}`}
+          />
         </section>
       )}
 
