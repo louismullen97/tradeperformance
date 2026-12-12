@@ -1,5 +1,5 @@
 import { Icon, Spinner } from '../ui/primitives';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadCentre } from '../domain/centre/settings';
 import type { AutoSyncResult } from '../domain/centre/sync';
 import { plainError } from '../domain/plainError';
@@ -28,7 +28,9 @@ import { SettingsPage } from '../features/settings/SettingsPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { MomentDialog } from '../features/moments/MomentDialog';
 import { LabPage } from '../features/lab/LabPage';
+import { LessonsContext } from '../features/lab/saveLesson';
 import type { Lesson } from '../domain/lessons/lessons';
+import type { StrategyTest } from '../domain/tests/tests';
 import { ForecastDialog, type ForecastAccess } from '../features/forecast/ForecastDialog';
 import { localForecasts, notionForecasts } from '../sources/http/forecasts';
 import type { LocalStorageRows, PlaybookRepository } from '../domain/centre/playbook';
@@ -94,6 +96,7 @@ export function App({
   plans,
   moments,
   lessons,
+  tests,
   playbook,
   status,
   demo,
@@ -110,6 +113,7 @@ export function App({
   plans: PlanRepository;
   moments: LocalStorageRows<Moment>;
   lessons: LocalStorageRows<Lesson>;
+  tests: LocalStorageRows<StrategyTest>;
   playbook?: PlaybookRepository;
   status: ConnectionStatus;
   demo: boolean;
@@ -180,7 +184,9 @@ export function App({
   const [newMoments, setNewMoments] = useState(0);
   const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[]; planned: { pair: string; setup: string | null }[]; mainRules: string[] }>({ pairs: [], setups: [], trades: [], planned: [], mainRules: [] });
   const momentServices = { repo: moments, sync: tradeSync, live: !demo };
-  const lessonServices = useMemo(() => ({ repo: lessons, sync: tradeSync, live: !demo }), [lessons, tradeSync, demo]);
+  const logRef = useRef(openLog);
+  logRef.current = openLog;
+  const lessonServices = useMemo(() => ({ repo: lessons, tests, sync: tradeSync, live: !demo, log: demo ? undefined : (p: Record<string, TradeFieldValue>) => void logRef.current(p) }), [lessons, tests, tradeSync, demo]);
   // "Took it": the Moment waiting for its trade to be logged, so the two get linked.
   const [linkMoment, setLinkMoment] = useState<Moment | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -257,6 +263,7 @@ export function App({
   const crumb =
     view === 'performance' && sub !== 'overview' ? SUB_LABEL[sub] : view === 'review' ? SUB_LABEL[period] : view === 'psychology' && psych === 'flow' ? SUB_LABEL.flow : undefined;
   return (
+    <LessonsContext.Provider value={lessonServices}>
     <AppShell
       view={view}
       sub={crumb}
@@ -361,7 +368,7 @@ export function App({
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
         {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={!demo && hasTrades ? () => void openLog() : undefined} live={!demo} />}
-        {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} lessons={lessonServices} />}
+        {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview key={String(analyseMissed)} trades={analysed} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance key={String(analyseMissed)} trades={analysed} />}
         {view === 'strategy' && <StrategyPage key={String(analyseMissed)} trades={analysed} setup={setup} />}
@@ -378,5 +385,6 @@ export function App({
         {view === 'accounts' && <AccountsPage trades={trades} accounts={accounts} services={services} send={sendEdit ?? null} onSaved={() => void runSync(true)} />}
       </Fragment>
     </AppShell>
+    </LessonsContext.Provider>
   );
 }

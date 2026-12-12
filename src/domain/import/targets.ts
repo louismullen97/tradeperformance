@@ -6,6 +6,7 @@ import { periodRange } from '../analytics/review';
 import { PLAYBOOK_FIELDS, type LocalStorageRows, type PlaybookEntry, type PlaybookRepository } from '../centre/playbook';
 import { MOMENT_FIELDS, momentType, type Moment } from '../moments/moments';
 import { LESSON_FIELDS, lessonStage, type Lesson } from '../lessons/lessons';
+import { DEFAULT_GOAL, markBacktests, TEST_FIELDS, testVerdict, type StrategyTest } from '../tests/tests';
 import { TRADE_FIELDS } from '../fields/registry';
 import { isExcluded, setExcluded } from '../centre/settings';
 import type { MappingConfig } from '../mapping/types';
@@ -18,7 +19,7 @@ import { buildImportBatch, canInclude, defaultDecision, type RecordDecision, typ
  * What an import produces. The same mapping/validation pipeline feeds every
  * target; only the field registry, preview and final write differ.
  */
-export type ImportTargetKey = 'trades' | 'flow' | 'daily' | 'plans' | 'playbook' | 'accounts' | 'moments' | 'lessons';
+export type ImportTargetKey = 'trades' | 'flow' | 'daily' | 'plans' | 'playbook' | 'accounts' | 'moments' | 'lessons' | 'tests';
 
 export interface PreviewColumn {
   key: string;
@@ -71,7 +72,7 @@ export function createTradeTarget(repo: TradeRepository): ImportTarget {
       const batch = buildImportBatch(report, decisions, dataset, config, TRADE_FIELDS);
       // Importing a database by hand switches it back on if it had been turned off.
       if (isExcluded(dataset.id)) setExcluded(dataset.id, false);
-      await repo.upsertMany(batch.trades);
+      await repo.upsertMany(markBacktests(batch.trades, dataset.name));
       return {
         id: batch.id,
         createdAt: batch.createdAt,
@@ -407,6 +408,42 @@ export function createLessonTarget(repo: LocalStorageRows<Lesson>): ImportTarget
             rule: textOrNull(v.rule),
             from: textOrNull(v.from),
             link: textOrNull(v.link),
+            notes: textOrNull(v.notes),
+            source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
+          };
+        },
+        (rows) => repo.replaceDataset(dataset.id, rows),
+      ),
+  };
+}
+
+export function createTestTarget(repo: LocalStorageRows<StrategyTest>): ImportTarget {
+  return {
+    key: 'tests',
+    label: 'Tests',
+    description: 'Backtesting questions: which trades to test, how many, and the verdict.',
+    noun: 'tests',
+    fields: TEST_FIELDS,
+    preview: [
+      { key: 'title', label: 'Test', format: 'text' },
+      { key: 'goal', label: 'Goal', format: 'text' },
+      { key: 'verdict', label: 'Verdict', format: 'text' },
+    ],
+    destination: { label: 'See tests', href: '#/lab?tab=tests' },
+    commit: (report, decisions, dataset) =>
+      commitRows(
+        report,
+        decisions,
+        (r): StrategyTest => {
+          const v = r.values;
+          const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+          return {
+            id: `${dataset.kind}:${dataset.id}:${r.record.id}`,
+            title: String(v.title),
+            filter: textOrNull(v.filter) ?? '',
+            goal: num(v.goal) && num(v.goal)! > 0 ? Math.round(num(v.goal)!) : DEFAULT_GOAL,
+            target: num(v.target),
+            verdict: testVerdict(v.verdict),
             notes: textOrNull(v.notes),
             source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
           };

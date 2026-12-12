@@ -1,5 +1,7 @@
 import { journalLink } from '../../domain/journal/journalQuery';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { Lesson } from '../../domain/lessons/lessons';
+import { LessonsContext } from '../lab/saveLesson';
 import { pulse } from '../../ui/motion';
 import { isMainRules, MAIN_RULES, mainRuleCandidates, onPlan, planTagRefs, setupKey, STATUSES, STATUS_LABEL, strategySetups, strategyTrades, planOptions, suggestedTags, type SetupInfo, type TagRef } from '../../domain/analytics/strategy';
 import { tradeStatus, type TradeStatus } from '../../domain/trades/status';
@@ -265,6 +267,7 @@ function SetupScreen({ entry, trades, main, live, onEdit }: { entry: PlaybookEnt
       </a>
       <PageHeader title={entry.setup} description={`Every live, missed and backtested ${entry.setup} trade, split by whether it followed the plan.`} />
       <PlanCard entry={entry} trades={trades} main={main} live={live} onEdit={onEdit} screen />
+      <LessonRules setup={entry.setup} />
       <section className="panel tplan">
         <div className="segmented" role="radiogroup" aria-label="Which trades">
           {(['on', 'off', 'all'] as const).map((k) => (
@@ -278,6 +281,34 @@ function SetupScreen({ entry, trades, main, live, onEdit }: { entry: PlaybookEnt
         </div>
       </section>
     </div>
+  );
+}
+
+/** Lessons promoted to rules for this setup, from the Lab. */
+function LessonRules({ setup }: { setup: string }) {
+  const lessons = useContext(LessonsContext);
+  const [rules, setRules] = useState<Lesson[]>([]);
+  useEffect(() => void lessons?.repo.list().then((ls) => setRules(ls.filter((l) => l.stage === 'Rule' && l.setup && setupKey(l.setup) === setupKey(setup)))), [lessons, setup]);
+  if (!rules.length) return null;
+  return (
+    <section className="panel">
+      <header className="panel__head">
+        <div>
+          <h2 className="section-title">Rules from your lessons</h2>
+          <p className="section-sub">Lessons you made rules in the Lab.</p>
+        </div>
+      </header>
+      <ul className="panel__body tplan__lessons">
+        {rules.map((l) => (
+          <li key={l.id}>
+            <a href={`#/lab?lesson=${encodeURIComponent(l.id)}`}>
+              <span className="strong">{l.title}</span>
+              {l.rule && <span className="small muted"> · {l.rule}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

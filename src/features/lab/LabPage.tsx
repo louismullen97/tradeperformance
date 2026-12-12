@@ -13,6 +13,8 @@ import { PhotoNotes } from '../../ui/PhotoNotes';
 import { fmtDate, fmtR, Icon, signTone, Spinner } from '../../ui/primitives';
 import { TradeImages } from '../journal/TradeImages';
 import { toShot, type Shot } from '../moments/MomentDialog';
+import type { StrategyTest } from '../../domain/tests/tests';
+import { TestsView } from './TestsView';
 import { cleanTitle, deleteLesson, renameOnTrades, saveLesson, type LessonDraft, type LessonServices } from './saveLesson';
 
 const STAGE_LABEL: Record<LessonStage, string> = { Note: 'Notes', Draft: 'Drafts', Rule: 'Rules' };
@@ -251,15 +253,18 @@ function LessonDetail({ lesson, trades, live, onEdit, onStage }: { lesson: Lesso
 export function LabPage({ trades: repo, services }: { trades: TradeRepository; services: LessonServices }) {
   const [all, setAll] = useState<StandardTrade[] | null>(null);
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
-  const picked = new URLSearchParams(location.hash.split('?')[1] ?? '').get('lesson');
-  const [selected, setSelected] = useState<string | null>(picked);
+  const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
+  const [selected, setSelected] = useState<string | null>(params.get('lesson'));
+  const [area, setArea] = useState<'lessons' | 'tests'>(params.has('test') || params.get('tab') === 'tests' ? 'tests' : 'lessons');
+  const [tests, setTests] = useState<StrategyTest[] | null>(null);
+  useEffect(() => void services.tests.list().then(setTests), [services.tests]);
   const [stage, setStage] = useState<LessonStage | null>(null);
   const [editing, setEditing] = useState<{ lesson: Lesson | null; start: Partial<LessonDraft> } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => void repo.list().then(setAll), [repo]);
   useEffect(() => void services.repo.list().then(setLessons), [services.repo]);
   const setups = useMemo(() => strategySetups(all ?? []).map((s) => s.label), [all]);
-  if (!all || !lessons) return null;
+  if (!all || !lessons || !tests) return null;
 
   const counts = Object.fromEntries(LESSON_STAGES.map((s) => [s, lessons.filter((l) => l.stage === s).length])) as Record<LessonStage, number>;
   const current = lessons.find((l) => l.id === selected) ?? null;
@@ -293,13 +298,45 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
         title="Lab"
         description="What your trades and your study are teaching you, from first note to rule."
         actions={
-          <button className="btn btn--primary btn--sm" onClick={() => setEditing({ lesson: null, start: { stage: tab } })}>
-            + New {tab === 'Note' ? 'note' : 'lesson'}
-          </button>
+          area === 'lessons' && (
+            <button className="btn btn--primary btn--sm" onClick={() => setEditing({ lesson: null, start: { stage: tab } })}>
+              + New {tab === 'Note' ? 'note' : 'lesson'}
+            </button>
+          )
         }
       />
+      <div className="segmented lab-area" role="tablist" aria-label="Lab">
+        {(['lessons', 'tests'] as const).map((a) => (
+          <button
+            key={a}
+            role="tab"
+            aria-selected={area === a}
+            className={area === a ? 'is-active' : ''}
+            onClick={() => {
+              setArea(a);
+              history.replaceState(null, '', a === 'tests' ? '#/lab?tab=tests' : '#/lab');
+            }}
+          >
+            {a === 'lessons' ? 'Lessons' : 'Tests'} <span className="muted">{a === 'lessons' ? lessons.length : tests.length}</span>
+          </button>
+        ))}
+      </div>
       {note && <p className="small muted" role="status">{note}</p>}
-      {lessons.length === 0 ? (
+      {area === 'tests' ? (
+        <TestsView
+          trades={all}
+          tests={tests}
+          services={services}
+          reload={async () => setTests(await services.tests.list())}
+          onLesson={async (id) => {
+            setLessons(await services.repo.list());
+            setStage('Rule');
+            setSelected(id);
+            setArea('lessons');
+            history.replaceState(null, '', `#/lab?lesson=${encodeURIComponent(id)}`);
+          }}
+        />
+      ) : lessons.length === 0 ? (
         <div className="empty-state panel">
           <span className="empty-state__icon">
             <Icon name="book" size={20} />

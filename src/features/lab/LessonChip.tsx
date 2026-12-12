@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { hasLesson, lessonExamples, lessonsOf, type Lesson } from '../../domain/lessons/lessons';
 import { plainError } from '../../domain/plainError';
-import type { StandardTrade } from '../../domain/trades/types';
+import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import { fmtR, signTone } from '../../ui/primitives';
-import { cleanTitle, saveLesson, setTradeLessons, type LessonServices } from './saveLesson';
+import { cleanTitle, ensureLessonsColumn, LessonsContext, saveLesson, type LessonServices } from './saveLesson';
 
 /**
  * The trade's lessons, and "+ Lesson" to add one: pick a lesson, or type a new name to make a draft.
  * Tags save in the background, like any other edit.
  */
-export function LessonChip({ t, all, services, onChange }: { t: StandardTrade; all: StandardTrade[]; services: LessonServices; onChange: (t: StandardTrade) => void }) {
+export function LessonChip({ t, all, onEdit }: { t: StandardTrade; all?: StandardTrade[]; onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void }) {
+  const services = useContext(LessonsContext);
+  return services ? <Chip t={t} all={all} onEdit={onEdit} services={services} /> : null;
+}
+
+function Chip({ t, all, onEdit, services }: { t: StandardTrade; all?: StandardTrade[]; onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void; services: LessonServices }) {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -27,7 +32,8 @@ export function LessonChip({ t, all, services, onChange }: { t: StandardTrade; a
   const set = async (names: string[]) => {
     setError(null);
     try {
-      onChange(await setTradeLessons(t, names, services));
+      await ensureLessonsColumn(t, services);
+      onEdit(t, { lessons: names.length ? names : null });
     } catch (e) {
       setError(plainError(e, "Couldn't save the lesson on this trade."));
     }
@@ -82,7 +88,7 @@ export function LessonChip({ t, all, services, onChange }: { t: StandardTrade; a
             autoFocus
           />
           {matches.map((l) => {
-            const ex = lessonExamples(l.title, all);
+            const ex = lessonExamples(l.title, all ?? []);
             return (
               <button key={l.id} type="button" className="lesson-chip__opt" onClick={() => add(l.title)}>
                 <span className="strong">{l.title}</span>

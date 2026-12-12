@@ -154,7 +154,7 @@ export function Stat({
     <div className={`metric ${tone ? `metric--${tone}` : ''}`} data-flip={flip}>
       <div className="metric__label">{label}</div>
       <div className="metric__value">
-        <CountUp value={value} />
+        <CountUp value={value} id={label} />
         {unit && <span className="metric__unit">{unit}</span>}
       </div>
       {foot && <div className="metric__foot">{foot}</div>}

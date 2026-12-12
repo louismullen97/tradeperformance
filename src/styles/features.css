@@ -4754,3 +4754,22 @@ button.tp-more:hover {
 .lesson-chip__pop .input { margin-bottom: var(--space-1); }
 .lesson-chip__opt { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; }
 .lesson-chip__opt:hover { background: var(--surface-hover); }
+.tplan__lessons { list-style: none; margin: 0; display: grid; gap: var(--space-2); }
+.tplan__lessons a { color: inherit; text-decoration: none; }
+.tplan__lessons a:hover .strong { text-decoration: underline; }
+
+/* Lab › Tests */
+.lab-area { display: inline-flex; margin-bottom: var(--space-4); }
+.lab-list > .btn { align-self: flex-start; margin-bottom: var(--space-2); }
+.test-item { flex-direction: row; align-items: center; gap: 12px; }
+.test-item__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.test-ring { flex: none; display: inline-flex; }
+.test-ring circle { fill: none; stroke-width: 4; }
+.test-ring__track { stroke: var(--border); }
+.test-ring__fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 0.4s ease; }
+.test-bar { height: 6px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; }
+.test-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.4s ease; }
+.test-table th[scope='row'] { font-weight: var(--weight-medium); color: var(--text-3); }
+.test-verdicts { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
+.lesson-source label { display: flex; flex-direction: column; gap: 4px; }
+@media (prefers-reduced-motion: reduce) { .test-ring__fill, .test-bar > span { transition: none; } }

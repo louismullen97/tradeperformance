@@ -8,7 +8,7 @@ import type { SourceDataset, SourceSchema } from '../source/types';
  * Trading Centre: work out which shared database plays which role, so a user
  * of the template never has to map anything by hand.
  */
-export type CentreRole = 'trades' | 'daily' | 'flow' | 'plans' | 'playbook' | 'accounts' | 'moments' | 'lessons' | 'reviews';
+export type CentreRole = 'trades' | 'daily' | 'flow' | 'plans' | 'playbook' | 'accounts' | 'moments' | 'lessons' | 'tests' | 'reviews';
 
 export const ROLE_LABEL: Record<CentreRole, string> = {
   trades: 'Trade journal',
@@ -19,6 +19,7 @@ export const ROLE_LABEL: Record<CentreRole, string> = {
   accounts: 'Accounts',
   moments: 'Daily log',
   lessons: 'Lessons',
+  tests: 'Tests',
   reviews: 'Reviews',
 };
 
@@ -32,6 +33,8 @@ const NAME_HINTS: Record<CentreRole, RegExp> = {
   accounts: /accounts?|prop|funded|challenge/i,
   moments: /moments?|daily log/i,
   lessons: /lessons?|knowledge|study/i,
+  // \b keeps a "Backtests" trade database out.
+  tests: /\btests?\b|experiments?/i,
   reviews: /reviews?|asr/i,
 };
 
@@ -74,7 +77,7 @@ export function scoreRole(role: Exclude<CentreRole, 'reviews'>, fields: readonly
   const s = ev.summary;
   const coverage = (s.mandatoryMapped + s.optionalMapped) / Math.max(1, s.mandatoryTotal + s.optionalTotal);
   // Moments only need a date and a "Type", which a calendar also has, and lessons only a title; insist on the name so neither is written into a stranger.
-  const ok = ev.canProceed && ((role !== 'moments' && role !== 'lessons') || hint > 0);
+  const ok = ev.canProceed && (!['moments', 'lessons', 'tests'].includes(role) || hint > 0);
   return { role, score: ok ? coverage + hint : 0, ready: ok, config };
 }
 

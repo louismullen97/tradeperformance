@@ -42,7 +42,7 @@ function remember(values: Record<string, TradeFieldValue>) {
   }
 }
 const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percentage', 'profit_loss_percentage']);
-const KIND_LABEL = { taken: 'Taken', missed: 'Missed' };
+const KIND_LABEL = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');
 const squash = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -79,7 +79,7 @@ export function QuickLogDialog({
   useSlide(stepsRef, String(step));
   // Why the last background save failed, shown when the window reopens with that trade.
   const failed = useRef<string | null>(null);
-  const [kind, setKind] = useState<'taken' | 'missed'>('taken');
+  const [kind, setKind] = useState<keyof typeof KIND_LABEL>('taken');
   const [shots, setShots] = useState<Shot[]>([]);
   const [notes, setNotes] = useState('');
   const missedTrade = kind === 'missed';
@@ -89,8 +89,10 @@ export function QuickLogDialog({
   useEffect(() => {
     if (open) {
       if (!keep.current || prefill) {
-        setValues({ ...remembered(), trade_date: today(), ...prefill });
-        setKind('taken');
+        // A test's "+ Log result" prefills trade_status: backtest, which picks the Backtest button instead.
+        const { trade_status: pickKind, ...rest } = prefill ?? {};
+        setValues({ ...remembered(), trade_date: today(), ...rest });
+        setKind(pickKind === 'backtest' ? 'backtest' : 'taken');
         setShots([]);
         setNotes('');
         setStep(0);
@@ -128,7 +130,12 @@ export function QuickLogDialog({
   const canMiss = !!statusOption(/miss/i);
   // A select column gets a new "Open" option from Notion automatically; a status column needs one already.
   const openOption = statusOption(/^(open|running|in progress|active|still open)/i) ?? (props?.trade_status?.nativeType === 'select' ? 'Open' : null);
-  const kinds: (keyof typeof KIND_LABEL)[] = ['taken', ...(canMiss ? (['missed'] as const) : [])];
+  // A select column can take a new "Backtest" option; a Notion status column can't.
+  // A Backtests database needs no status: everything in it is a backtest.
+  const testDb = /back.?test/i.test(datasets.find((d) => d.id === datasetId)?.name ?? '');
+  const testOption = statusOption(/back.?test|^test/i) ?? (props?.trade_status?.nativeType === 'select' ? 'Backtest' : null);
+  const noTest = kind === 'backtest' && !testOption && !testDb;
+  const kinds: (keyof typeof KIND_LABEL)[] = ['taken', ...(canMiss ? (['missed'] as const) : []), ...(kind === 'backtest' || statusOption(/back.?test|^test/i) ? (['backtest'] as const) : [])];
   // A taken trade with no P/L yet is logged as open (when the journal has an Open status) and closed later from the Journal.
   const plOptional = kind === 'taken' && !!openOption;
   const closed = kind === 'taken' && !(plOptional && (values.profit_loss_percentage === undefined || values.profit_loss_percentage === null));
@@ -151,9 +158,9 @@ export function QuickLogDialog({
 
   const submit = () => {
     const ds = datasets.find((d) => d.id === datasetId);
-    if (!ds || !props || missing.length) return;
+    if (!ds || !props || missing.length || noTest) return;
     const extra: Record<string, TradeFieldValue> = {};
-    const status = kind === 'missed' ? statusOption(/miss/i) : closed ? statusOption(/taken/i) : openOption;
+    const status = kind === 'missed' ? statusOption(/miss/i) : kind === 'backtest' ? testOption : closed ? statusOption(/taken/i) : openOption;
     if (status) extra.trade_status = status;
     if (props.review_status && closed) extra.review_status = 'Pending review';
     // Notes go in the journal's Notes column when it has one (Tradelens shows them there), else in the page itself.
@@ -309,14 +316,15 @@ export function QuickLogDialog({
               Cancel
             </button>
           )}
+          {noTest && props && <span className="small muted quick-log__missing">This journal can't mark a backtest: pick a Backtests database, or add a Backtest option to its Status.</span>}
           {missing.length > 0 && props && <span className="small muted quick-log__missing">Needs {missing.map((k) => DEF.get(k)!.label.toLowerCase()).join(', ')}</span>}
           {!current?.last && props && (
-            <button className="btn btn--ghost btn--appear" onClick={submit} disabled={missing.length > 0}>
+            <button className="btn btn--ghost btn--appear" onClick={submit} disabled={missing.length > 0 || noTest}>
               Log now
             </button>
           )}
           {current?.last || !props ? (
-            <button data-magnetic className="btn btn--primary" onClick={submit} disabled={!props || missing.length > 0}>
+            <button data-magnetic className="btn btn--primary" onClick={submit} disabled={!props || missing.length > 0 || noTest}>
               Log trade
             </button>
           ) : (
