@@ -317,7 +317,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
               history.replaceState(null, '', a === 'tests' ? '#/lab?tab=tests' : '#/lab');
             }}
           >
-            {a === 'lessons' ? 'Lessons' : 'Tests'} <span className="muted">{a === 'lessons' ? lessons.length : tests.length}</span>
+            {a === 'lessons' ? 'Lessons' : 'Testing'}
           </button>
         ))}
       </div>

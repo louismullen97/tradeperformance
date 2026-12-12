@@ -1854,7 +1854,8 @@ button.highlight:hover {
 /* Plans: commitments / focus areas / objectives */
 .plan-cols {
   display: grid;
-  grid-template-columns: 3fr 2fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: var(--space-5);
   padding: 0 var(--space-5) var(--space-5);
 }
@@ -4897,3 +4898,74 @@ button.tp-more:hover {
   align-items: center;
   gap: 6px;
 }
+
+/* Weekly review: a missed skip can become a missed trade */
+.decision__log {
+  margin-left: auto;
+}
+
+/* Pair picker: search box, pairs as buttons under it (as in the Journal filter) */
+.pair-picker {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.pair-picker__search {
+  max-width: 280px;
+  height: 32px;
+  text-transform: uppercase;
+}
+.pair-picker__search::placeholder {
+  text-transform: none;
+}
+.pair-picker__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.moment-page__pair {
+  flex-basis: 100%;
+}
+.quick-log__grid > .quick-log__pair {
+  grid-column: 1 / -1;
+}
+
+/* A trade as a pop-out page */
+.trade-window__facts,
+.trade-window__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: baseline;
+}
+.trade-window__group {
+  display: grid;
+  gap: 6px;
+  margin-top: var(--space-4);
+}
+.trade-window__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.trade-window__notes {
+  margin-top: var(--space-4);
+  white-space: pre-wrap;
+}
+.trade-window__links {
+  margin-top: var(--space-4);
+}
+.tplan__list button.tplan__row {
+  gap: var(--space-3);
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tplan__list button.tplan__row:hover .small:first-child { text-decoration: underline; }

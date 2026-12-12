@@ -20,7 +20,7 @@ function ScoreChip({ label, value }: { label: string; value: number | null }) {
 }
 
 /** Week view: one card per trading day. */
-export function DaySummaries({ rows, today }: { rows: DayRow[]; today: string }) {
+export function DaySummaries({ rows, today, onOpen }: { rows: DayRow[]; today: string; onOpen?: (date: string) => void }) {
   return (
     <section className="panel">
       <header className="panel__head">
@@ -33,7 +33,15 @@ export function DaySummaries({ rows, today }: { rows: DayRow[]; today: string })
         {rows.map((d) => {
           const future = d.date > today;
           return (
-            <a key={d.date} href={`#/review/day/${d.date}`} className={`day-card ${future ? 'is-future' : ''} ${d.stats.netR > 0 ? 'day-card--gain' : d.stats.netR < 0 ? 'day-card--loss' : ''}`}>
+            <a
+              key={d.date}
+              href={`#/review/day/${d.date}`}
+              onClick={(e) => {
+                if (!onOpen || e.metaKey || e.ctrlKey) return;
+                e.preventDefault();
+                onOpen(d.date);
+              }}
+              className={`day-card ${future ? 'is-future' : ''} ${d.stats.netR > 0 ? 'day-card--gain' : d.stats.netR < 0 ? 'day-card--loss' : ''}`}>
               <span className="day-card__date">{fmtDay(d.date)}</span>
               <span className={`day-card__r ${signTone(d.stats.netR)}`}>{d.trades.length ? fmtR(d.stats.netR) : future ? '' : 'No trades'}</span>
               <span className="day-card__scores">
@@ -384,10 +392,13 @@ export function PlanPanel({
   onNextChange,
   syncNote,
   onCarry,
+  heading,
 }: {
   syncNote?: React.ReactNode;
   /** Weekly objectives: assess each one and carry it into next week. Turns on the objective details. */
   onCarry?: (id: string) => void;
+  /** The panel's heading, e.g. "Objectives"; `title` and `nextTitle` head the two columns. */
+  heading: string;
   title: string;
   hint: string;
   items: PlanItem[];
@@ -400,7 +411,7 @@ export function PlanPanel({
     <section className="panel" id="review-objectives">
       <header className="panel__head">
         <div>
-          <h2 className="section-title">{title}</h2>
+          <h2 className="section-title">{heading}</h2>
           <p className="section-sub">
             {hint}
             {syncNote && <> {syncNote}</>}
@@ -413,7 +424,10 @@ export function PlanPanel({
         )}
       </header>
       <div className="plan-cols">
-        <PlanList items={items} onChange={onChange} withStatus placeholder={`Add to ${title.toLowerCase()}…`} detail={onCarry && ((i, set) => <Assessment item={i} set={set} onCarry={() => onCarry(i.id)} />)} />
+        <div>
+          <h3 className="label">{title}</h3>
+          <PlanList items={items} onChange={onChange} withStatus placeholder={`Add to ${title.toLowerCase()}…`} detail={onCarry && ((i, set) => <Assessment item={i} set={set} onCarry={() => onCarry(i.id)} />)} />
+        </div>
         <div>
           <h3 className="label">{nextTitle}</h3>
           <PlanList

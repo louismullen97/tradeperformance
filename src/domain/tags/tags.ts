@@ -64,6 +64,9 @@ const BAD_WORDS = /\b(poor|weak|against|early|late|bad|missed|outside|chas\w*|pr
 const GOOD_WORDS = /\b(calm\w*|patien\w*|confiden\w*|disciplin\w*|followed|accept\w*|focus\w*|good|strong|clean|clear)\b/i;
 
 /** Tone of a psychology tag: good habits and states, mistakes, or neither. */
+/** A known feeling (Calm, FOMO…), wherever it was tagged: keeps feelings out of technical lists. */
+export const isFeeling = (tag: string) => PSYCH_GOOD.has(norm(tag)) || PSYCH_BAD.has(norm(tag));
+
 export function psychologyTone(tag: string): TagTone {
   const k = norm(tag);
   if (PSYCH_GOOD.has(k)) return 'good';

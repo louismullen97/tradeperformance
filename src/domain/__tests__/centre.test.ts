@@ -119,3 +119,18 @@ describe('winsToMistakes', () => {
     expect([winsToMistakes(7, 1), winsToMistakes(7, 2), winsToMistakes(4, 0), winsToMistakes(0, 0)]).toEqual(['7:1', '3.5:1', '4:0', '—']);
   });
 });
+
+describe('weekly review page', () => {
+  it('follows the five review steps in order', async () => {
+    const { buildAsr } = await import('../review/asr');
+    const doc = buildAsr({
+      period: 'week', range: week, taken: trades, prevTaken: [], missed: [t('2026-11-18', 2)], daily: reviews, today: '2026-11-22',
+      plan: [{ id: 'p', text: 'Wait for the close', status: 'kept' } as never], reflection: {},
+    });
+    const steps = doc.blocks.flatMap((b) => (b.type === 'heading' && b.level === 2 ? [b.text] : []));
+    expect(steps).toEqual(['1. Trades', '2. Skips', '3. The week', '4. Reflect', '5. Next week']);
+    const text = JSON.stringify(doc.blocks);
+    expect(text.indexOf('Missed trades')).toBeLessThan(text.indexOf('Scorecard'));
+    expect(text.indexOf('Objectives this week')).toBeGreaterThan(text.indexOf('4. Reflect'));
+  });
+});

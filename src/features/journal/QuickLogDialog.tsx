@@ -2,6 +2,7 @@ import { RatingCircles } from '../../ui/RatingCircles';
 import { useSlide } from '../../ui/motion';
 import { useEffect, useRef, useState } from 'react';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
+import { PairPicker } from '../../ui/PairPicker';
 import type { DataSourceConnector, SourceProperty } from '../../domain/source/types';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import type { TradeSync } from '../../domain/trades/writeback';
@@ -47,9 +48,7 @@ const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percenta
 const KIND_LABEL = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');
-const squash = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
-/** "gbpjpy" or "GBP JPY" becomes the journal's own spelling ("GBP/JPY") once it matches one; anything else is kept as typed. */
-export const matchPair = (typed: string, options: string[]) => options.find((o) => squash(o) === squash(typed) && squash(typed)) ?? typed;
+export { matchPair } from '../../ui/PairPicker';
 
 /** "Log trade": the pre-trade basics, written straight to a new page in the Notion journal. */
 export function QuickLogDialog({
@@ -94,7 +93,7 @@ export function QuickLogDialog({
         // A test's "+ Log result" prefills trade_status: backtest, which picks the Backtest button instead.
         const { trade_status: pickKind, ...rest } = prefill ?? {};
         setValues({ ...remembered(), trade_date: today(), ...rest });
-        setKind(pickKind === 'backtest' ? 'backtest' : 'taken');
+        setKind(pickKind === 'backtest' || pickKind === 'missed' ? pickKind : 'taken');
         setShots([]);
         setNotes('');
         setStep(0);
@@ -138,6 +137,10 @@ export function QuickLogDialog({
   const testOption = statusOption(/back.?test|^test/i) ?? (props?.trade_status?.nativeType === 'select' ? 'Backtest' : null);
   const noTest = kind === 'backtest' && !testOption && !testDb;
   const kinds: (keyof typeof KIND_LABEL)[] = ['taken', ...(canMiss ? (['missed'] as const) : []), ...(kind === 'backtest' || statusOption(/back.?test|^test/i) ? (['backtest'] as const) : [])];
+  // A prefilled Missed (from a settled skip) falls back to Taken in a journal with no Missed status.
+  useEffect(() => {
+    if (props && kind === 'missed' && !canMiss) setKind('taken');
+  }, [props, kind, canMiss]);
   // A taken trade with no P/L yet is logged as open (when the journal has an Open status) and closed later from the Journal.
   const plOptional = kind === 'taken' && !!openOption;
   const closed = kind === 'taken' && !(plOptional && (values.profit_loss_percentage === undefined || values.profit_loss_percentage === null));
@@ -213,25 +216,13 @@ export function QuickLogDialog({
           </span>
         </div>
       );
-    // Pairs are typed in full ("gbpjpy"); a select would jump on the first letter only.
+    // Pairs: a search box with the journal's pairs as buttons, as in the Journal filter.
     if (k === 'currency_pair' && prop.options?.length)
       return (
-        <label key={k} className="field">
+        <div key={k} className="field quick-log__pair">
           <span className="label">{label}</span>
-          <input
-            className="quick-log__input"
-            list="quick-log-pairs"
-            autoComplete="off"
-            autoCapitalize="characters"
-            value={typeof v === 'string' ? v : ''}
-            onChange={(e) => set(k, matchPair(e.target.value, prop.options!))}
-          />
-          <datalist id="quick-log-pairs">
-            {prop.options.map((o) => (
-              <option key={o} value={o} />
-            ))}
-          </datalist>
-        </label>
+          <PairPicker label={label} value={typeof v === 'string' ? v : ''} options={prop.options} onChange={(x) => set(k, x || null)} />
+        </div>
       );
     if (def.valueKind === 'string' && prop.options?.length)
       return (

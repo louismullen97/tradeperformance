@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { decisionSummary, momentDay, momentLabel, momentTime, MOMENT_OUTCOMES, settleable, type Moment } from '../../domain/moments/moments';
 import { plainError } from '../../domain/plainError';
 import { fmtDate, Icon, Spinner } from '../../ui/primitives';
 import { saveMoment, type MomentServices } from './saveMoment';
+import { LessonsContext } from '../lab/saveLesson';
 
 const OUTCOME_TONE: Record<string, string> = { 'Good skip': 'gain', Missed: 'loss', "Didn't trigger": 'neutral' };
 
@@ -12,6 +13,8 @@ const OUTCOME_TONE: Record<string, string> = { 'Good skip': 'gain', Missed: 'los
  */
 export function DecisionsPanel({ services, start, end, onOpen, onChange }: { services: MomentServices; start: string; end: string; onOpen: (m: Moment) => void; onChange: (list: Moment[]) => void }) {
   const [list, setList] = useState<Moment[] | null>(null);
+  // Log trade, for turning a missed skip into a missed trade with its would-be P/L.
+  const lab = useContext(LessonsContext);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showSettled, setShowSettled] = useState(false);
@@ -95,6 +98,11 @@ export function DecisionsPanel({ services, start, end, onOpen, onChange }: { ser
           />
           <span className="muted">R (optional)</span>
         </label>
+      )}
+      {m.outcome === 'Missed' && lab?.log && (
+        <button type="button" className="btn btn--sm btn--ghost decision__log" onClick={() => lab.log!({ trade_status: 'missed', currency_pair: m.pair, setup: m.setup, trade_date: momentDay(m) })}>
+          Add to missed trades
+        </button>
       )}
     </li>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { applyFilter, PERIODS, presetRange, MIN_TAG_SAMPLE, type RangePreset } from '../../domain/analytics/analytics';
 import { getDimension } from '../../domain/analytics/dimensions';
-import { availableTagGroups, tagMatrix } from '../../domain/analytics/edge';
+import { availableTagGroups, tagGaps, tagMatrix } from '../../domain/analytics/edge';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { takenOnly } from '../../domain/trades/status';
 import type { TradeSummary } from '../../domain/trades/summary';
@@ -9,7 +9,7 @@ import type { StandardTrade } from '../../domain/trades/types';
 import { fmtR, fmtWinRate, Icon } from '../../ui/primitives';
 import { PerformanceTabs } from './PerformanceTabs';
 
-const ROW_KEYS = ['setup', 'strategy', 'timeframe', 'currency_pair', 'trading_session', 'management_style'];
+const ROW_KEYS = ['analysed_as', 'setup', 'strategy', 'timeframe', 'currency_pair', 'trading_session', 'management_style'];
 
 type Metric = 'avgR' | 'winRate' | 'netR' | 'count';
 const METRICS: { key: Metric; label: string }[] = [
@@ -59,6 +59,7 @@ export function TagsPerformance({ trades: repo }: { trades: TradeRepository }) {
   const rowDim = rowDims.find((d) => d.key === rowKey) ?? rowDims[0];
   const matrix = useMemo(() => (group && rowDim ? tagMatrix(trades, rowDim, group) : null), [trades, rowDim, group]);
 
+  const gaps = useMemo(() => tagGaps(trades).slice(0, 8), [trades]);
   if (!all) return null;
 
   const cells = matrix ? matrix.rows.flatMap((r) => matrix.cols.map((c) => ({ r, c, s: matrix.cell(r, c).stats }))) : [];
@@ -71,6 +72,42 @@ export function TagsPerformance({ trades: repo }: { trades: TradeRepository }) {
   return (
     <div className="page">
       <PerformanceTabs active="tags" />
+      {gaps.length > 0 && (
+        <section className="panel">
+          <header className="panel__head">
+            <div>
+              <h2 className="section-title">Winning conditions you take least</h2>
+              <p className="section-sub">Common on your winning missed and backtested trades, rare on the trades you take: where your edge goes untaken.</p>
+            </div>
+          </header>
+          <div className="table-wrap">
+            <table className="preview-table">
+              <thead>
+                <tr>
+                  <th>Tag</th>
+                  <th className="num">On winning missed / backtests</th>
+                  <th className="num">Avg R there</th>
+                  <th className="num">On taken trades</th>
+                </tr>
+              </thead>
+              <tbody>
+                {gaps.map((g) => (
+                  <tr key={g.group + g.tag}>
+                    <td>
+                      <span className="strong">{g.tag}</span> <span className="small muted">{g.group}</span>
+                    </td>
+                    <td className="num">
+                      {Math.round(g.offShare * 100)}% <span className="muted small">· {g.offCount}</span>
+                    </td>
+                    <td className="num num-gain">{fmtR(g.offAvgR)}</td>
+                    <td className="num">{Math.round(g.takenShare * 100)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {groups.length === 0 ? (
         <div className="empty-state panel">

@@ -24,6 +24,7 @@ import { fmtDate, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../u
 import { BreakdownTable } from '../performance/BreakdownTable';
 import { AsrDialog, type AsrChart } from './AsrDialog';
 import { DailyReviewPage } from './DailyReviewPage';
+import { PageWindow } from '../../ui/PageWindow';
 import { WeekEquity } from './WeekEquity';
 import { DaySummaries, DisciplinePanel, GapsPanel, MonthByMonth, PatternsPanel, PlanPanel, RepeatableTagsPanel, ScoreTrend, SubPanels, type FocusCandidate } from './CentreSections';
 import { FocusAreas } from './FocusAreas';
@@ -194,6 +195,8 @@ function PeriodReview({
   const [anchor, setAnchor] = useState<string | null>(null);
   const [flow, setFlow] = useState<FlowEntry[]>([]);
   const [asrOpen, setAsrOpen] = useState(false);
+  // A day's review opens over the week, like the other pop-out pages.
+  const [openDay, setOpenDay] = useState<string | null>(null);
   const equityRef = useRef<HTMLDivElement>(null);
   const oldYouRef = useRef<HTMLDivElement>(null);
 
@@ -402,7 +405,7 @@ function PeriodReview({
     ),
     subs: (
       <>
-        {period === 'week' && <DaySummaries rows={rows} today={today} />}
+        {period === 'week' && <DaySummaries rows={rows} today={today} onOpen={setOpenDay} />}
         {period === 'month' && <SubPanels title="Weeks" panels={panels} />}
         {period === 'month' && <MonthByMonth panels={months} current={range.start} onPick={setAnchor} />}
         {period === 'quarter' && <SubPanels title="Months" panels={panels} />}
@@ -523,6 +526,7 @@ function PeriodReview({
     ),
     plan: (
       <PlanPanel
+        heading={PLAN_LABEL[period]}
         title={`${PLAN_LABEL[period]} this ${noun}`}
         hint={PLAN_HINT[period]}
         items={planItems}
@@ -588,6 +592,16 @@ function PeriodReview({
         )}
       </div>
 
+      <PageWindow
+        open={!!openDay}
+        title="Daily review"
+        onClose={() => {
+          setOpenDay(null);
+          void dailyRepo.list().then(setReviews);
+        }}
+      >
+        {openDay && <DailyReviewPage key={openDay} trades={repo} flow={flowRepo} daily={dailyRepo} publishing={publishing} date={openDay} moments={moments} forecasts={forecasts} />}
+      </PageWindow>
       <AsrDialog
         open={asrOpen}
         onClose={() => setAsrOpen(false)}
