@@ -1,5 +1,5 @@
 import { Icon, Spinner } from '../ui/primitives';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadCentre } from '../domain/centre/settings';
 import type { AutoSyncResult, SyncRow } from '../domain/centre/sync';
 import { FirstRun, type FirstRunState } from './FirstRun';
@@ -30,6 +30,8 @@ import { SettingsPage } from '../features/settings/SettingsPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { MomentDialog } from '../features/moments/MomentDialog';
 import { LabPage } from '../features/lab/LabPage';
+// Phase 0 editor trial: loaded only when opened, so the editor stays out of the main bundle.
+const EditorTrial = lazy(() => import('../features/lab/EditorTrial').then((m) => ({ default: m.EditorTrial })));
 import { LessonsContext } from '../features/lab/saveLesson';
 import type { Lesson } from '../domain/lessons/lessons';
 import type { StrategyTest } from '../domain/tests/tests';
@@ -52,6 +54,8 @@ interface Route {
   /** Daily review date (#/review/day/2026-11-24). */
   date?: string;
   psych: 'overview' | 'flow';
+  /** #/lab/editor: the Phase 0 page editor trial. */
+  editor?: boolean;
   /** Strategy page setup key (#/strategy/3%20touch). */
   setup?: string;
 }
@@ -77,6 +81,7 @@ function routeFromHash(fallback: View): Route {
     period: sub === 'month' || sub === 'week' || sub === 'quarter' ? sub : 'day',
     date: sub === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(extra ?? '') ? extra : undefined,
     setup: (head === 'strategy' || head === 'plan') && sub ? safeDecode(sub) : undefined,
+    editor: head === 'lab' && sub === 'editor',
   };
 }
 
@@ -278,7 +283,7 @@ export function App({
   const analysed = useMemo(() => analysedView(trades, analyseSel, tests), [analyseMode, trades, tests]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => void trades.list().then((l) => setAnalyseCounts({ taken: takenOnly(l).length, missed: missedOnly(l).length, backtest: backtestOnly(l).length })), [trades, route.view]);
 
-  const { view, sub, period, psych, date, setup } = route;
+  const { view, sub, period, psych, date, setup, editor } = route;
   const crumb =
     view === 'performance' && sub !== 'overview' ? SUB_LABEL[sub] : view === 'review' ? SUB_LABEL[period] : view === 'psychology' && psych === 'flow' ? SUB_LABEL.flow : undefined;
   return (
@@ -400,7 +405,12 @@ export function App({
         {view === 'psychology' && psych === 'overview' && <PsychologyPage key={analyseMode} trades={analysed} flow={flow} moments={moments} />}
         {view === 'psychology' && psych === 'flow' && <FlowZonePage key={analyseMode} trades={analysed} flow={flow} />}
         {view === 'missed' && <MissedTradesPage trades={trades} />}
-        {view === 'lab' && <LabPage trades={trades} services={lessonServices} />}
+        {view === 'lab' && !editor && <LabPage trades={trades} services={lessonServices} />}
+        {view === 'lab' && editor && (
+          <Suspense fallback={<Spinner />}>
+            <EditorTrial trades={trades} />
+          </Suspense>
+        )}
         {view === 'imports' && <ImportWizard services={services} />}
         {view === 'settings' && <SettingsPage services={services} trades={trades} live={!demo} />}
         {view === 'accounts' && <AccountsPage trades={trades} accounts={accounts} services={services} send={sendEdit ?? null} onSaved={() => void runSync(true)} />}

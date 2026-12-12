@@ -4969,3 +4969,11 @@ button.tp-more:hover {
   cursor: pointer;
 }
 .tplan__list button.tplan__row:hover .small:first-child { text-decoration: underline; }
+
+/* Phase 0 page editor trial */
+.editor-trial__sheet { padding: var(--space-5, 24px); display: grid; gap: 8px; }
+.editor-trial__title { margin: 8px 0 0; font-size: 24px; }
+.editor-trial .bn-container { margin-inline: -8px; }
+.editor-trial .bn-editor { padding-inline: 8px; min-height: 320px; background: transparent; }
+.editor-trial__status { min-height: 1.4em; }
+@media (max-width: 640px) { .editor-trial__sheet { padding: 16px; } }

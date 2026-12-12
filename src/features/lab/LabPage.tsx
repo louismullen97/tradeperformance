@@ -321,6 +321,9 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
           </button>
         ))}
       </div>
+      <a className="link small" href="#/lab/editor">
+        Try the new page editor (trial)
+      </a>
       {note && <p className="small muted" role="status">{note}</p>}
       {area === 'tests' ? (
         <TestsView
