@@ -17,11 +17,14 @@ export const STATUS_LABEL: Record<TradeStatus, string> = { taken: 'Live', missed
 export const MIN_TAG_SAMPLE = 10;
 
 /** "3 touch", "3 Touch" and "3-Touch" are the same setup; so are "V-Shape" and "V-Shapes". */
+const NUMBER_WORDS: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10' };
+
 export function setupKey(name: string): string {
   return name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/g, (w) => NUMBER_WORDS[w]) // "Three touch" is "3 Touch"
     .replace(/(\w{3,})s\b/g, '$1');
 }
 
