@@ -1,0 +1,318 @@
+import { pulse } from '../../ui/motion';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import type { LocalStorageRows } from '../../domain/centre/playbook';
+import type { Forecast } from '../../domain/forecast/forecast';
+import { journalLink } from '../../domain/journal/journalQuery';
+import { momentLabel, momentsOn, momentTime, type Moment } from '../../domain/moments/moments';
+import { DAILY_TAGS, emptyDaily, hasContent, type DailyRepository, type DailyReview } from '../../domain/review/daily';
+import { dayChecklist, needsReflection, type DayRow } from '../../domain/review/today';
+import type { StandardTrade } from '../../domain/trades/types';
+import { fmtR, signTone } from '../../ui/primitives';
+import type { ForecastAccess } from '../forecast/ForecastDialog';
+import { saveDaily } from '../review/DailyReviewPage';
+
+type Group = 'wins' | 'mistakes' | 'emotions';
+const GROUPS: Group[] = ['wins', 'mistakes', 'emotions'];
+const CACHE = 'tradelens.today.forecast.v1';
+const cached = (today: string): Forecast | null | undefined => {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE) ?? 'null');
+    return c?.date === today ? c.forecast : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const ICONS = {
+  forecast: 'M3 17l5-5 4 4 8-9M15 7h5v5',
+  moment: 'M12 20a8 8 0 100-16 8 8 0 000 16zM12 8v4l2.5 2',
+  review: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3',
+  trade: 'M12 5v14M5 12h14',
+};
+
+/**
+ * The day at a glance: Forecast, Moment, Review day and Log trade. A row opens its page; the chevron
+ * shows a glimpse inside. Amber = still to do, a tick = done, green = a trade is open.
+ */
+export function TodayPanel({
+  today,
+  taken,
+  open,
+  daily,
+  moments,
+  forecasts,
+  onLogTrade,
+  openObjectives,
+  publishing,
+}: {
+  today: string;
+  taken: StandardTrade[];
+  open: StandardTrade[];
+  daily?: DailyRepository;
+  moments?: { repo: LocalStorageRows<Moment>; open: (m: Moment) => void; create: () => void };
+  forecasts?: ForecastAccess;
+  onLogTrade?: () => void;
+  openObjectives: number;
+  publishing: { live: boolean; apiBase: string };
+}) {
+  // Stale-while-revalidate: today's last-known forecast shows at once, then Notion's answer replaces it.
+  const [forecast, setForecast] = useState<Forecast | null | undefined>(() => cached(today));
+  useEffect(() => {
+    let live = true;
+    forecasts?.store.list(today, today, true).then(
+      (l) => {
+        if (!live) return;
+        setForecast(l[0] ?? null);
+        try {
+          // Notion's chart links expire, so the cache keeps the pairs only.
+          localStorage.setItem(CACHE, JSON.stringify({ date: today, forecast: l[0] ? { ...l[0], day: undefined } : null }));
+        } catch {
+          /* private mode: no instant forecast next time */
+        }
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [forecasts?.store, forecasts?.version, today]);
+
+  const [dayMoments, setMoments] = useState<Moment[]>([]);
+  useEffect(() => void moments?.repo.list().then((all) => setMoments(momentsOn(all, today))), [moments?.repo, today]);
+
+  const [review, setReview] = useState<DailyReview | null>(null);
+  const [usage, setUsage] = useState<Map<string, number> | null>(null);
+  useEffect(() => {
+    void daily?.get(today).then((d) => setReview(d ?? emptyDaily(today)));
+    void daily?.list().then((all) => {
+      const n = new Map<string, number>();
+      for (const d of all) for (const g of GROUPS) for (const t of d[g]) n.set(`${g}:${t}`, (n.get(`${g}:${t}`) ?? 0) + 1);
+      setUsage(n);
+    }, () => setUsage(new Map()));
+  }, [daily, today]);
+
+  const [toast, setToast] = useState<{ text: string; undo?: () => void; at?: number } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const say = (text: string, undo?: () => void) => {
+    setToast({ text, undo, at: Date.now() });
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 5000);
+  };
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  // Optimistic: the tag flips now and saves behind it; a failed save puts it back.
+  const saving = useRef(Promise.resolve());
+  const setTags = (next: DailyReview, before: DailyReview) => {
+    setReview(next);
+    saving.current = saving.current.then(() =>
+      saveDaily(daily!, next, publishing).catch(() => {
+        setReview(before);
+        say('Could not save the tag');
+      }),
+    );
+  };
+  const toggle = (g: Group, tag: string) => {
+    if (!review) return;
+    const on = review[g].includes(tag);
+    const next = { ...review, [g]: on ? review[g].filter((t) => t !== tag) : [...review[g], tag] };
+    setTags(next, review);
+    // Undo puts the tag back with a pulse, so you see where it went.
+    if (on) say(`Removed ${tag}`, () => (setTags(review, next), requestAnimationFrame(() => void pulse(document.querySelector(`[data-tag="${CSS.escape(`${g}:${tag}`)}"]`)))));
+  };
+
+  const list = forecast?.pairs ?? [];
+  const rows = dayChecklist(today, {
+    taken,
+    open,
+    moments: dayMoments,
+    forecastPairs: forecasts ? (forecast === undefined ? undefined : forecast ? list.length : null) : undefined,
+    dailyLogged: !daily || (!!review && hasContent(review)),
+    openObjectives,
+  });
+  const todays = taken.filter((t) => t.trade_date === today);
+
+  const dayTags = review ? GROUPS.flatMap((g) => review[g].map((t) => ({ g, t }))) : [];
+  const suggest = GROUPS.flatMap((g) => DAILY_TAGS[g].map((t) => ({ g, t })))
+    .filter(({ g, t }) => !review?.[g].includes(t))
+    .sort((a, b) => (usage?.get(`${b.g}:${b.t}`) ?? 0) - (usage?.get(`${a.g}:${a.t}`) ?? 0))
+    .slice(0, 6);
+  // Tags stay in place while you tick them, so the row doesn't jump under your finger or lose an unticked tag.
+  const shown = useRef<{ g: Group; t: string }[]>([]);
+  if (review && usage) for (const x of [...dayTags, ...suggest]) if (!shown.current.some((s) => s.g === x.g && s.t === x.t)) shown.current.push(x);
+
+  const [peek, setPeek] = useState<Set<string>>(() => new Set(['forecast']));
+  const flip = (k: string) => setPeek((p) => (p.has(k) ? new Set([...p].filter((x) => x !== k)) : new Set([...p, k])));
+  const [scrolled, setScrolled] = useState(false);
+
+  return (
+    <section className="panel today-panel" aria-label="Today">
+      <header className="today-panel__head">
+        <h2 className="today-panel__title">Today</h2>
+        <span className={`today-panel__left ${rows.left ? '' : 'is-done'}`}>{rows.left ? `${rows.left} to do` : 'All done'}</span>
+      </header>
+
+      {forecasts && (
+        <Row k="forecast" label="Forecast" row={rows.forecast} onOpen={() => forecasts.open(today)} peek={peek} flip={flip}>
+          {list.length > 0 && (
+            <div className={`tp-chips ${scrolled ? 'is-scrolled' : ''}`} tabIndex={0} aria-label="Forecast pairs" onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 4)}>
+              {list.map((p) => (
+                <span key={p.pair} className="tp-chip">
+                  <b>{p.pair}</b>
+                  {p.bias && <span className={p.bias === 'Short' ? 'num--neg' : p.bias === 'Long' ? 'num--pos' : ''}> · {p.bias}</span>}
+                  {p.setups.length > 0 && ` · ${p.setups.join(', ')}`}
+                </span>
+              ))}
+            </div>
+          )}
+        </Row>
+      )}
+
+      {moments && (
+        <Row k="moment" label="Moment" row={rows.moment} onOpen={moments.create} peek={peek} flip={flip}>
+          {dayMoments.map((m) => (
+            <button key={m.id} type="button" className="tp-line" onClick={() => moments.open(m)}>
+              <time className="num">{momentTime(m) ?? '—'}</time>
+              <span>
+                <b>{m.type}</b> · {momentLabel(m)}
+              </span>
+              {needsReflection(m) ? <span className="tp-pill tp-pill--amber">Reflect now</span> : m.emotions[0] && <span className="tp-pill">{m.emotions[0]}</span>}
+            </button>
+          ))}
+        </Row>
+      )}
+
+      {daily && (
+        <Row k="review" label="Review day" row={rows.review} href={`#/review/day/${today}`} peek={peek} flip={flip}>
+          {(rows.toAssess > 0 || openObjectives > 0) && (
+            <div className="tp-links">
+              {rows.toAssess > 0 && <a href={journalLink({ review: 'pending', from: rows.assessFrom })}>{rows.toAssess} {rows.toAssess === 1 ? 'trade' : 'trades'} to assess</a>}
+              {openObjectives > 0 && <a href="#/review/week">{openObjectives} {openObjectives === 1 ? 'objective' : 'objectives'} this week</a>}
+            </div>
+          )}
+          <div className="tp-tags" role="group" aria-label="Tags for today">
+            {shown.current.map(({ g, t }) => {
+              const on = !!review?.[g].includes(t);
+              return (
+                <button key={`${g}:${t}`} data-tag={`${g}:${t}`} type="button" className={`tp-tag ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => toggle(g, t)}>
+                  {t}
+                </button>
+              );
+            })}
+            <a className="tp-tag tp-tag--all" href={`#/review/day/${today}`}>
+              All tags
+            </a>
+          </div>
+        </Row>
+      )}
+
+      <Row k="trade" label="Log trade" row={rows.trade} onOpen={onLogTrade} href={onLogTrade ? undefined : '#/journal'} peek={peek} flip={flip}>
+        {[...open, ...todays].map((t) => (
+          <a key={t.id} className="tp-line" href={journalLink({ from: t.trade_date, to: t.trade_date })}>
+            <time className="num">{t.trade_date === today ? 'Today' : t.trade_date.slice(5)}</time>
+            <span>
+              <b>{t.currency_pair}</b>
+              {typeof t.optional.direction === 'string' && ` ${t.optional.direction}`} · {t.setup}
+            </span>
+            {open.includes(t) ? <span className="tp-pill tp-pill--live">Open</span> : <span className={`tp-pill num ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</span>}
+          </a>
+        ))}
+      </Row>
+
+      {createPortal(
+      <div className={`toast ${toast ? 'is-on' : ''}`} role="status">
+        <span>{toast?.text}</span>
+        {/* Runs down while Undo still works; restarts with each new toast. */}
+        {toast?.undo && <span key={toast.at} className="toast__timer" aria-hidden="true" />}
+        {toast?.undo && (
+          <button
+            type="button"
+            onClick={() => {
+              toast.undo!();
+              setToast(null);
+            }}
+          >
+            Undo
+          </button>
+        )}
+      </div>,
+        document.body,
+      )}
+    </section>
+  );
+}
+
+function Row({
+  k,
+  label,
+  row,
+  onOpen,
+  href,
+  peek,
+  flip,
+  children,
+}: {
+  k: keyof typeof ICONS;
+  label: string;
+  row: DayRow;
+  onOpen?: () => void;
+  href?: string;
+  peek: Set<string>;
+  flip: (k: string) => void;
+  children: ReactNode;
+}) {
+  const inside = (Array.isArray(children) ? children : [children]).flat().some(Boolean);
+  const isOpen = inside && peek.has(k);
+  const body = (
+    <>
+      <span className="tp-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d={ICONS[k]} />
+        </svg>
+      </span>
+      <span className="tp-text">
+        <span className="tp-label">{label}</span>
+        <span className="tp-sum">{row.summary || ' '}</span>
+      </span>
+    </>
+  );
+  return (
+    <div className={`tp-row ${isOpen ? 'is-open' : ''}`}>
+      <div className="tp-head">
+        {href ? (
+          <a className="tp-open" href={href}>
+            {body}
+          </a>
+        ) : (
+          <button type="button" className="tp-open" onClick={onOpen}>
+            {body}
+          </button>
+        )}
+        <span className="tp-mark" role="img" aria-label={row.need ? 'Needs doing' : row.live ? 'Trade open' : row.done ? 'Done' : 'Nothing yet'}>
+          <span className={`tp-dot ${row.need ? '' : 'is-out'}`} />
+          {row.live ? (
+            <span className="tp-dot tp-dot--live" />
+          ) : (
+            <svg className={`tp-tick ${row.done ? '' : 'is-out'}`} viewBox="0 0 24 24">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          )}
+        </span>
+        {inside ? (
+          <button type="button" className="tp-more" aria-expanded={isOpen} aria-label={`Glimpse inside ${label}`} onClick={() => flip(k)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+        ) : (
+          <span className="tp-more" aria-hidden="true" />
+        )}
+      </div>
+      <div className="tp-peek" inert={!isOpen}>
+        <div>
+          <div className="tp-peek__in">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}

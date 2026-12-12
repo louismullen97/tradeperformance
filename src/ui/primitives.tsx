@@ -9,6 +9,7 @@ const PATHS = {
   alert: 'M8 5v3.5M8 11h.01M7.1 2.6L1.8 12a1 1 0 00.9 1.5h10.6a1 1 0 00.9-1.5L8.9 2.6a1 1 0 00-1.8 0z',
   x: 'M4 4l8 8M12 4l-8 8',
   minus: 'M4 8h8',
+  plus: 'M8 3.5v9M3.5 8h9',
   arrowRight: 'M3 8h10M9 4l4 4-4 4',
   arrowLeft: 'M13 8H3M7 4L3 8l4 4',
   chevronDown: 'M4 6l4 4 4-4',
@@ -154,7 +155,7 @@ export function Stat({
     <div className={`metric ${tone ? `metric--${tone}` : ''}`} data-flip={flip}>
       <div className="metric__label">{label}</div>
       <div className="metric__value">
-        <CountUp value={value} />
+        <CountUp value={value} id={label} />
         {unit && <span className="metric__unit">{unit}</span>}
       </div>
       {foot && <div className="metric__foot">{foot}</div>}

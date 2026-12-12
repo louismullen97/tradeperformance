@@ -1,6 +1,5 @@
-import { hasContent, planKey, type DailyRepository, type PlanRepository } from '../../domain/review/daily';
+import { planKey, type DailyRepository, type PlanRepository } from '../../domain/review/daily';
 import { periodRange } from '../../domain/analytics/review';
-import { todayTasks } from '../../domain/review/today';
 import { journalLink } from '../../domain/journal/journalQuery';
 import { activeFocusAreas } from '../../domain/review/focus';
 import { FocusAreas } from '../review/FocusAreas';
@@ -11,11 +10,12 @@ import { dailyStats, performance } from '../../domain/analytics/analytics';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { openOnly, takenOnly } from '../../domain/trades/status';
 import { AccountsPanel } from '../accounts/AccountsPanel';
-import { TodayTimeline } from '../moments/TodayTimeline';
+import { TodayPanel } from './TodayPanel';
 import type { LocalStorageRows } from '../../domain/centre/playbook';
 import type { Moment } from '../../domain/moments/moments';
 import type { AccountRepository } from '../../domain/accounts/accounts';
-import { amountOf } from '../../domain/trades/summary';
+import { amountOf, cumulativeR } from '../../domain/trades/summary';
+import { EquityCurve } from '../../ui/charts/EquityCurve';
 import { DEFAULT_BOXES, loadBoxes, saveBoxes, STAT_BOXES } from '../../domain/dashboard/statBoxes';
 import type { StandardTrade } from '../../domain/trades/types';
 import { groupByLocalDate, type NewsEvent } from '../../domain/news/types';
@@ -49,6 +49,7 @@ export function OverviewPage({
   moments,
   forecasts,
   onLogTrade,
+  live = false,
 }: {
   trades: TradeRepository;
   plans?: PlanRepository;
@@ -58,12 +59,14 @@ export function OverviewPage({
   forecasts?: ForecastAccess;
   /** Opens Log trade; absent in demo mode or before a journal is connected. */
   onLogTrade?: () => void;
+  /** Saves day tags to Notion too; false in demo mode. */
+  live?: boolean;
 }) {
   const [allTrades, setTrades] = useState<StandardTrade[] | null>(null);
   const [account, setAccount] = useState('');
-  const [openTrades, setOpenTrades] = useState(0);
+  const [openTrades, setOpenTrades] = useState<StandardTrade[]>([]);
   const accountNames = useMemo(() => [...new Set((allTrades ?? []).flatMap(accountsOf))].sort((a, b) => a.localeCompare(b)), [allTrades]);
-  // The switcher drives the boxes, calendar and day panel; the to-do strip and accounts stay across all accounts.
+  // The switcher drives the boxes, calendar and day panel; Today and accounts stay across all accounts.
   const trades = useMemo(() => (account && allTrades ? allTrades.filter((t) => accountsOf(t).includes(account)) : allTrades), [allTrades, account]);
   const [boxes, setBoxesState] = useState(loadBoxes);
   const [editing, setEditing] = useState(false);
@@ -79,11 +82,6 @@ export function OverviewPage({
   const [news, setNews] = useState<Map<string, NewsEvent[]>>(new Map());
   const [newsError, setNewsError] = useState<string | undefined>();
   const [forecastDays, setForecastDays] = useState<Set<string>>(new Set());
-  // False once we know today has no forecast (unknown or failed lookups show nothing).
-  const [todayForecast, setTodayForecast] = useState<boolean | null>(null);
-  useEffect(() => void forecasts?.store.list(todayIso(), todayIso()).then((l) => setTodayForecast(l.length > 0), () => {}), [forecasts?.store, forecasts?.version]);
-  const [dailyLogged, setDailyLogged] = useState(true);
-  useEffect(() => void daily?.get(todayIso()).then((d) => setDailyLogged(!!d && hasContent(d))), [daily]);
 
   // High-impact economic news for the visible month (optional — empty on failure).
   useEffect(() => {
@@ -104,7 +102,7 @@ export function OverviewPage({
 
   useEffect(() => {
     void repo.list().then((all) => {
-      setOpenTrades(openOnly(all).length);
+      setOpenTrades(openOnly(all));
       const list = takenOnly(all);
       setTrades(list);
       setYm(initialMonth(list));
@@ -115,6 +113,10 @@ export function OverviewPage({
 
   const days = useMemo(() => dailyStats(trades ?? []), [trades]);
   const perf = useMemo(() => performance(trades ?? []), [trades]);
+  const equity = useMemo(() => {
+    const sorted = [...(trades ?? [])].sort((a, b) => a.trade_date.localeCompare(b.trade_date));
+    return cumulativeR(sorted).map((p, i) => ({ ...p, tradeR: sorted[i].result_r, label: `${sorted[i].currency_pair} ${sorted[i].setup}` }));
+  }, [trades]);
   const hasAmount = (trades ?? []).some((t) => amountOf(t) !== null);
 
   if (!trades || !ym) return null;
@@ -140,7 +142,6 @@ export function OverviewPage({
   const day = selected ? days.get(selected) : undefined;
   const week = periodRange('week', todayIso());
   const openObjectives = plans ? plans.get(planKey('week', week.start)).filter((i) => i.text.trim() && i.status === 'open').length : 0;
-  const tasks = todayTasks(allTrades!, todayIso(), { dailyLogged: !daily || dailyLogged, openObjectives, openTrades, forecastDue: todayForecast === false });
   const moveMonth = (delta: number) => {
     const d = new Date(Date.UTC(ym.year, ym.month + delta, 1));
     setYm({ year: d.getUTCFullYear(), month: d.getUTCMonth() });
@@ -151,7 +152,7 @@ export function OverviewPage({
       <PageHead onCustomise={() => setEditing((e) => !e)} />
 
       {accountNames.length > 1 && (
-        <div className="segmented" role="radiogroup" aria-label="Account">
+        <div className="segmented segmented--pills" role="radiogroup" aria-label="Account">
           {['', ...accountNames].map((a) => (
             <button key={a || 'all'} type="button" role="radio" aria-checked={account === a} className={account === a ? 'is-active' : ''} onClick={() => setAccount(a)}>
               {a || 'All accounts'}
@@ -160,36 +161,6 @@ export function OverviewPage({
         </div>
       )}
 
-      <nav className="today" aria-label="To do">
-        <span className="today__title">To do</span>
-        {tasks.length === 0 ? (
-          <span className="today__done">
-            <Icon name="check" size={14} /> All caught up
-          </span>
-        ) : (
-          tasks.map((t) => (
-            <a key={t.key} className="today__task" href={t.href} onClick={t.key === 'forecast' ? (e) => (e.preventDefault(), forecasts?.open(todayIso())) : undefined}>
-              {t.label} <Icon name="arrowRight" size={12} />
-            </a>
-          ))
-        )}
-      </nav>
-
-      {moments && (
-        <TodayTimeline
-          repo={moments.repo}
-          trades={allTrades!}
-          today={todayIso()}
-          onOpen={moments.open}
-          onNew={moments.create}
-          quick={[
-            ...(forecasts ? [{ label: '+ Forecast', onClick: () => forecasts.open(todayIso()) }] : []),
-            { label: '+ Moment', onClick: moments.create },
-            { label: 'Review day', href: `#/review/day/${todayIso()}` },
-            ...(onLogTrade ? [{ label: 'Log trade', onClick: onLogTrade, primary: true }] : []),
-          ]}
-        />
-      )}
 
       {boxes.length > 0 && (
         <div ref={metricsRef} className="metrics metrics--fit" style={{ '--n': fitColumns(boxes.length) } as CSSProperties}>
@@ -220,6 +191,7 @@ export function OverviewPage({
       )}
       {editing && <BoxPicker boxes={boxes} onChange={setBoxes} onDone={() => setEditing(false)} />}
 
+      <div className="dash-top">
       <TradeCalendar
         year={ym.year}
         month={ym.month}
@@ -240,6 +212,34 @@ export function OverviewPage({
         newsError={newsError}
         onMetricChange={setMetric}
       />
+        <TodayPanel
+          today={todayIso()}
+          taken={allTrades!}
+          open={openTrades}
+          daily={daily}
+          moments={moments}
+          forecasts={forecasts}
+          onLogTrade={onLogTrade}
+          openObjectives={openObjectives}
+          publishing={{ live, apiBase: '/api/notion' }}
+        />
+      </div>
+
+
+      <div className="dash-row">
+        <section className="panel">
+          <header className="panel__head">
+            <h3 className="section-title">Equity</h3>
+            <span className="panel__aside muted num">
+              {trades.length} trades · {fmtR(perf.netR)}
+            </span>
+          </header>
+          <div className="panel__body">
+            <EquityCurve points={equity} height={260} ariaLabel={`Cumulative R for all trades, ending at ${fmtR(perf.netR)}`} />
+          </div>
+        </section>
+        {accounts && <AccountsPanel trades={allTrades!} repo={accounts} today={todayIso()} />}
+      </div>
 
         <section className="panel">
           <header className="panel__head">
@@ -292,8 +292,6 @@ export function OverviewPage({
             </a>
           </footer>
         </section>
-
-      {accounts && <AccountsPanel trades={allTrades!} repo={accounts} today={todayIso()} />}
 
       {plans && activeFocusAreas(plans.entries()).length > 0 && <FocusAreas entries={activeFocusAreas(plans.entries())} trades={trades} today={todayIso()} compact />}
     </div>

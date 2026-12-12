@@ -158,6 +158,8 @@ describe('screenshots on a new page', () => {
 describe('relation values', () => {
   it('writes page ids as a relation and skips anything else', async () => {
     const { toNotionValue } = await import('./trade');
+    expect(toNotionValue('url', 'https://example.com/webinar')).toEqual({ url: 'https://example.com/webinar' });
+    expect(toNotionValue('url', null)).toEqual({ url: null });
     expect(toNotionValue('relation', '2a1b3c4d-0000-1111-2222-333344445555')).toEqual({ relation: [{ id: '2a1b3c4d-0000-1111-2222-333344445555' }] });
     expect(toNotionValue('relation', 'aaaaaaaa-0000-1111-2222-333344445555,bbbbbbbb-0000-1111-2222-333344445555')).toEqual({ relation: [{ id: 'aaaaaaaa-0000-1111-2222-333344445555' }, { id: 'bbbbbbbb-0000-1111-2222-333344445555' }] });
     expect(toNotionValue('relation', null)).toEqual({ relation: [] });

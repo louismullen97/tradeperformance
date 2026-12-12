@@ -83,7 +83,7 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
       {(
         [
           ['motion', 'Animations', 'Buttons that bounce and pulse when saved, sliding tabs, rows that glide when sorted.'],
-          ['countUp', 'Count up numbers', 'Dashboard and review figures count up to their new value.'],
+          ['countUp', 'Count up numbers', 'A figure counts up to its new value when it changes, e.g. after a trade closes.'],
         ] as const
       ).map(([key, title, sub]) => (
         <section key={key} className="panel">

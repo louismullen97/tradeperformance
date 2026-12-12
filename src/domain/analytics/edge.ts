@@ -191,3 +191,38 @@ export function tagsBySetup(trades: StandardTrade[], opts: { minTags?: number; l
     .filter((s) => s.best.length || s.worst.length)
     .sort((a, b) => b.stats.count - a.stats.count);
 }
+
+export interface TagGap {
+  group: string;
+  tag: string;
+  /** Share of the winning missed / backtested trades carrying the tag, and their average R. */
+  offShare: number;
+  offAvgR: number;
+  offCount: number;
+  /** Share of taken trades carrying it. */
+  takenShare: number;
+}
+
+/**
+ * Where an edge goes untaken: tags common on winning missed or backtested trades but rare on the
+ * trades you take. Needs Analyse to mix them (each trade's kind is in analysed_as). Biggest gap first.
+ */
+export function tagGaps(trades: StandardTrade[], minCount = 3): TagGap[] {
+  const kind = (t: StandardTrade) => t.optional.analysed_as;
+  const taken = trades.filter((t) => kind(t) === 'Taken');
+  const offWins = trades.filter((t) => (kind(t) === 'Missed' || kind(t) === 'Backtest') && t.result_r > 0);
+  if (!taken.length || !offWins.length) return [];
+  const out: TagGap[] = [];
+  for (const g of tagGroups(trades)) {
+    for (const tag of new Set(offWins.flatMap((t) => g.values(t)))) {
+      const off = offWins.filter((t) => g.values(t).includes(tag));
+      if (off.length < minCount) continue;
+      const offShare = off.length / offWins.length;
+      const takenShare = taken.filter((t) => g.values(t).includes(tag)).length / taken.length;
+      // A real gap: taken trades carry it at most 60% as often (Positioning on 80% vs 100% is no gap).
+      if (takenShare > offShare * 0.6) continue;
+      out.push({ group: g.label, tag, offShare, offCount: off.length, offAvgR: off.reduce((a, t) => a + t.result_r, 0) / off.length, takenShare });
+    }
+  }
+  return out.sort((a, b) => b.offShare - b.takenShare - (a.offShare - a.takenShare) || b.offAvgR - a.offAvgR);
+}

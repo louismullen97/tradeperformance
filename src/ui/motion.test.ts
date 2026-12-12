@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatLike, parseFigure } from './motion';
+import { formatLike, lastFigure, parseFigure, rememberFigure } from './motion';
 
 describe('count-up figures', () => {
   it('keeps sign, decimals, commas and units while counting', () => {
@@ -14,5 +14,17 @@ describe('count-up figures', () => {
     expect(formatLike(parseFigure('65%')!, 32.4)).toBe('32%');
     expect(parseFigure('—')).toBeNull();
     expect(parseFigure('1.8 : 1')).toMatchObject({ n: 1.8, after: ' : 1' });
+  });
+});
+
+describe('count-up memory', () => {
+  it('remembers the last figure per stat, so an unchanged one does not count again', () => {
+    const m = new Map<string, string>();
+    globalThis.localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } as Storage;
+    expect(lastFigure('#/overview|Net R')).toBeUndefined();
+    rememberFigure('#/overview|Net R', 12.5);
+    rememberFigure('#/journal|Net R', 3);
+    expect(lastFigure('#/overview|Net R')).toBe(12.5);
+    expect(lastFigure('#/journal|Net R')).toBe(3);
   });
 });

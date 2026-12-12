@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Icon, relativeTime, Spinner, type IconName } from '../ui/primitives';
 
-export type View = 'overview' | 'journal' | 'performance' | 'strategy' | 'plan' | 'review' | 'psychology' | 'missed' | 'imports' | 'accounts' | 'settings';
+export type View = 'overview' | 'journal' | 'performance' | 'strategy' | 'plan' | 'review' | 'psychology' | 'missed' | 'lab' | 'imports' | 'accounts' | 'settings';
 
 /** Six destinations; the views folded into one (e.g. Missed under Journal) light up their parent. */
 const NAV: { label: string; icon: IconName; view: View; also?: View[] }[] = [
@@ -10,6 +10,7 @@ const NAV: { label: string; icon: IconName; view: View; also?: View[] }[] = [
   { label: 'Review', icon: 'refresh', view: 'review' },
   { label: 'Analyse', icon: 'chart', view: 'performance', also: ['strategy', 'psychology'] },
   { label: 'Trading plan', icon: 'target', view: 'plan' },
+  { label: 'Lab', icon: 'sparkle', view: 'lab' },
   { label: 'Settings', icon: 'settings', view: 'settings', also: ['imports', 'accounts'] },
 ];
 
@@ -21,6 +22,7 @@ const CRUMBS: Record<View, string[]> = {
   performance: ['Analyse'],
   strategy: ['Analyse', 'Setups'],
   plan: ['Trading plan'],
+  lab: ['Lab'],
   psychology: ['Analyse', 'Psychology'],
   accounts: ['Settings', 'Accounts'],
   settings: ['Settings'],
@@ -60,7 +62,25 @@ export interface ConnectionInfo {
   sync?: SyncStatus;
 }
 
-export function AppShell({ children, connection, view, sub, action }: { children: ReactNode; connection: ConnectionInfo; view: View; sub?: string; action?: ReactNode }) {
+/** Phones: the four everyday places plus Log in the middle; the rest stays in the menu. */
+const TABS = [NAV[0], NAV[1], NAV[2], NAV[3]];
+
+export function AppShell({
+  children,
+  connection,
+  view,
+  sub,
+  action,
+  onLog,
+}: {
+  children: ReactNode;
+  connection: ConnectionInfo;
+  view: View;
+  sub?: string;
+  action?: ReactNode;
+  /** The big middle button of the phone tab bar: log a trade, or a Moment before any trades exist. */
+  onLog?: { label: string; run: () => void };
+}) {
   const [open, setOpen] = useState(false);
   const crumbs = sub ? [...CRUMBS[view], sub] : CRUMBS[view];
 
@@ -124,6 +144,26 @@ export function AppShell({ children, connection, view, sub, action }: { children
         </header>
         <main className="content">{children}</main>
       </div>
+      <nav className="tabbar" aria-label="Main">
+        {TABS.slice(0, 2).map((t) => tab(t, view))}
+        {onLog && (
+          <button type="button" className="tabbar__log" onClick={onLog.run}>
+            <Icon name="plus" size={20} />
+            <span>{onLog.label}</span>
+          </button>
+        )}
+        {TABS.slice(2).map((t) => tab(t, view))}
+      </nav>
     </div>
+  );
+}
+
+function tab(item: (typeof NAV)[number], view: View) {
+  const active = item.view === view || !!item.also?.includes(view);
+  return (
+    <a key={item.label} href={`#/${item.view}`} className={`tabbar__item ${active ? 'is-active' : ''}`} aria-current={active ? 'page' : undefined}>
+      <Icon name={item.icon} size={20} />
+      <span>{item.label === 'Dashboard' ? 'Today' : item.label}</span>
+    </a>
   );
 }

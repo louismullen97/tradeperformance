@@ -13,9 +13,9 @@ const read = (k: string) => {
 };
 const MOTION_KEY = 'tradelens.motion';
 const COUNT_KEY = 'tradelens.countUp';
-/** Settings: all animations (on unless turned off), and counting numbers up (off unless turned on). */
+/** Settings: all animations, and counting numbers up to a changed figure (both on unless turned off). */
 export const motionOn = () => read(MOTION_KEY) !== 'off';
-export const countUpOn = () => read(COUNT_KEY) === 'on';
+export const countUpOn = () => read(COUNT_KEY) !== 'off';
 export function setMotionPref(key: 'motion' | 'countUp', on: boolean) {
   try {
     localStorage.setItem(key === 'motion' ? MOTION_KEY : COUNT_KEY, on ? 'on' : 'off');
@@ -61,15 +61,20 @@ const offsetOf = (el: HTMLElement) => {
  * dragged): FLIP. Positions are relative to the container, so scrolling doesn't count. Other layout
  * changes (a card opening) just re-measure, so keepPlace can hold the page still.
  */
+const FLIP_MAX = 100;
+
 export function useFlip(ref: RefObject<HTMLElement | null>, order: string) {
   const last = useRef(new Map<string, { x: number; y: number }>());
   const lastOrder = useRef(order);
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box) return;
+    const items = box.querySelectorAll<HTMLElement>('[data-flip]');
+    // Measuring every row forces a layout per row; past ~100 that costs more than the glide is worth.
+    if (items.length > FLIP_MAX) return void last.current.clear();
     const origin = box.getBoundingClientRect();
     const next = new Map<string, { x: number; y: number }>();
-    for (const el of box.querySelectorAll<HTMLElement>('[data-flip]')) {
+    for (const el of items) {
       const id = el.dataset.flip!;
       // Where it is now, mid-glide included, before the old glide stops.
       const now = offsetOf(el);
@@ -124,19 +129,41 @@ export function formatLike(f: NonNullable<ReturnType<typeof parseFigure>>, n: nu
   return `${f.before}${n < 0 && !zero ? '−' : f.plus && !zero ? '+' : ''}${abs}${f.after}`;
 }
 
-/** Counts up (or down) to a new figure, from whatever it shows right now. Anything that isn't a number shows as is. */
-export function CountUp({ value }: { value: ReactNode }) {
+const LAST_KEY = 'tradelens.countUp.last';
+/** The figure each stat last showed (by page and label), so opening a page doesn't replay the count. */
+export function lastFigure(id: string): number | undefined {
+  try {
+    return (JSON.parse(read(LAST_KEY) ?? '{}') as Record<string, number>)[id];
+  } catch {
+    return undefined;
+  }
+}
+export function rememberFigure(id: string, n: number) {
+  try {
+    localStorage.setItem(LAST_KEY, JSON.stringify({ ...(JSON.parse(read(LAST_KEY) ?? '{}') as Record<string, number>), [id]: n }));
+  } catch {
+    // Private mode: it just won't count next time.
+  }
+}
+
+/**
+ * Counts up (or down) to a figure that changed since this stat last showed it, e.g. after a trade closes.
+ * The same figure as last time, or a first sighting, shows still. Anything that isn't a number shows as is.
+ */
+export function CountUp({ value, id }: { value: ReactNode; id?: string }) {
   const text = typeof value === 'string' || typeof value === 'number' ? String(value) : null;
   const fig = text === null ? null : parseFigure(text);
   const ref = useRef<HTMLSpanElement>(null);
-  const shown = useRef(0);
+  const key = id && `${location.hash.split('?')[0]}|${id}`;
+  const shown = useRef<number | undefined>(key ? lastFigure(key) : undefined);
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node || !fig || text === null) return;
     // A text node React doesn't own: updating it every frame doesn't fight React or wake observers.
     const tn = (node.firstChild as Text | null) ?? node.appendChild(document.createTextNode(''));
     const from = shown.current;
-    if (reduced() || from === fig.n) {
+    if (key) rememberFigure(key, fig.n);
+    if (reduced() || from === undefined || from === fig.n) {
       shown.current = fig.n;
       tn.nodeValue = text;
       return;

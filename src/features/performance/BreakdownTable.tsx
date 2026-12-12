@@ -1,4 +1,7 @@
-import { MIN_TAG_SAMPLE, type BreakdownRow } from '../../domain/analytics/analytics';
+import type { BreakdownRow } from '../../domain/analytics/analytics';
+
+/** A setup or session needs this many trades before its win rate and profit factor mean much. */
+export const MIN_SAMPLE = 10;
 import { fmtPct, fmtR, fmtWinRate, signTone } from '../../ui/primitives';
 
 /** Horizontal bar growing left (loss) or right (gain) from a shared zero line. */
@@ -50,14 +53,14 @@ export function BreakdownTable({
           {rows.map((r) => (
             <tr
               key={r.value}
-              className={`${onSelect ? 'is-clickable' : ''} ${selected === r.value ? 'is-selected' : ''}`}
+              className={`${onSelect ? 'is-clickable' : ''} ${selected === r.value ? 'is-selected' : ''} ${lowSample && r.stats.count < MIN_SAMPLE ? 'is-low' : ''}`}
               onClick={onSelect ? () => onSelect(r.value) : undefined}
             >
               <td className="strong">
                 {r.value}
-                {lowSample && r.stats.count < MIN_TAG_SAMPLE && (
-                  <span className="low-sample" title={`Fewer than ${MIN_TAG_SAMPLE} trades — treat as anecdotal`}>
-                    Low sample
+                {lowSample && r.stats.count < MIN_SAMPLE && (
+                  <span className="low-sample" title={`Only ${r.stats.count} trade${r.stats.count === 1 ? '' : 's'}: too few to rely on`}>
+                    {r.stats.count} trade{r.stats.count === 1 ? '' : 's'}
                   </span>
                 )}
               </td>
@@ -77,7 +80,7 @@ export function BreakdownTable({
               </td>
               <td className={`num ${signTone(r.stats.avgR)}`}>{fmtR(r.stats.avgR)}</td>
               <td className={`num ${signTone(r.stats.netPl)}`}>{fmtPct(r.stats.netPl)}</td>
-              <td className="num">{r.stats.profitFactor === null ? (r.stats.losses === 0 && r.stats.wins > 0 ? '∞' : '—') : r.stats.profitFactor.toFixed(2)}</td>
+              <td className="num">{r.stats.profitFactor === null ? (r.stats.losses === 0 && r.stats.wins > 0 ? 'No losses' : '—') : r.stats.profitFactor.toFixed(2)}</td>
             </tr>
           ))}
         </tbody>

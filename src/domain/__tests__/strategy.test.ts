@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasTags, mainRuleCandidates, onPlan, planTagRefs, setupKey, strategySetups, strategyTrades, suggestedTags, tagResults } from '../analytics/strategy';
+import { hasTags, mainRuleCandidates, onPlan, planTagRefs, planOptions, feelingOptions, setupKey, strategySetups, strategyTrades, suggestedTags, tagResults } from '../analytics/strategy';
 import { TRADE_FIELDS } from '../fields/registry';
 import { coerceValue } from '../validation/coerce';
 import { backtestOnly, isTaken, takenOnly, tradeStatus } from '../trades/status';
@@ -103,5 +103,19 @@ describe('trading plan', () => {
     const field = TRADE_FIELDS.find((f) => f.key === 'trading_plan')!;
     expect(coerceValue({ kind: 'checkbox', checked: true }, { id: 'p', name: 'Trading plan', type: 'checkbox' } as never, field)).toMatchObject({ value: 'Yes' });
     expect(coerceValue({ kind: 'checkbox', checked: false }, { id: 'p', name: 'Trading plan', type: 'checkbox' } as never, field).status).toBe('empty');
+  });
+});
+
+describe('feelings in the trading plan', () => {
+  const f = (pre_positive_tags: string[], pre_psychology_tags: string[]) =>
+    ({ id: Math.random().toString(36), trade_date: '2026-09-01', setup: '3 Touch', result_r: 1, optional: { pre_positive_tags, pre_psychology_tags } }) as unknown as StandardTrade;
+  const trades = Array.from({ length: 4 }, () => f(['Positioning', 'Patient'], ['Felt calm', 'FOMO']));
+  it('keeps feelings out of setup points, even typed in a technical column', () => {
+    expect(planOptions(trades).map((r) => r.tag)).toEqual(['Positioning']);
+  });
+  it('offers good feelings for main rules and counts them', () => {
+    expect(feelingOptions(trades).map((r) => r.tag).sort()).toEqual(['Felt calm', 'Patient']);
+    expect(planTagRefs(trades, ['Felt calm'], true)).toHaveLength(1);
+    expect(planTagRefs(trades, ['Felt calm'])).toHaveLength(0);
   });
 });

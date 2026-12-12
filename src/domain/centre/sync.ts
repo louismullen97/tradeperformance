@@ -78,7 +78,7 @@ export type AutoSyncResult = 'synced' | 'recent' | 'unsent_edits' | 'nothing_fou
 export async function autoSync(
   services: { connector: DataSourceConnector; mappings: MappingConfigRepository; targets: ImportTarget[] },
   edits: { flush(): Promise<void>; pending(): { state: string }[] },
-  { now = Date.now(), lastSync = loadCentre().lastSync, minGapMs = 5 * 60_000 } = {},
+  { now = Date.now(), lastSync = loadCentre().lastSync, minGapMs = 5 * 60_000, onProgress }: { now?: number; lastSync?: string; minGapMs?: number; onProgress?: (rows: SyncRow[]) => void } = {},
 ): Promise<AutoSyncResult> {
   if (lastSync && now - Date.parse(lastSync) < minGapMs) return 'recent';
   await edits.flush();
@@ -86,6 +86,22 @@ export async function autoSync(
   if (edits.pending().some((e) => e.state !== 'conflict')) return 'unsent_edits';
   const detections = await detectCentre(services.connector, services.targets);
   if (!detections.some((d) => d.role)) return 'nothing_found';
-  await syncCentre(detections, services);
+  let rows: SyncRow[] = detections.filter((d) => d.role).map((d) => ({ id: d.dataset.id, name: d.dataset.name, state: 'waiting' }));
+  onProgress?.(rows);
+  await syncCentre(detections, services, (id, o) => {
+    rows = rows.map((r) => (r.id === id ? { ...r, ...rowState(o) } : r));
+    onProgress?.(rows);
+  });
   return 'synced';
 }
+
+/** One database's line in the first-run progress list. */
+export interface SyncRow {
+  id: string;
+  name: string;
+  state: 'waiting' | 'syncing' | 'done' | 'skipped' | 'error';
+  count?: number;
+}
+
+const rowState = (o: SyncOutcome | 'syncing'): Pick<SyncRow, 'state' | 'count'> =>
+  o === 'syncing' ? { state: 'syncing' } : o.status === 'synced' ? { state: 'done', count: o.result.imported } : o.status === 'error' || o.status === 'needs_mapping' ? { state: 'error' } : { state: 'skipped' };

@@ -28,6 +28,8 @@ export function toNotionValue(type: string, v: TradeFieldValue): unknown {
       return { title: rich(v) };
     case 'date':
       return { date: text(v) ? { start: text(v) } : null };
+    case 'url':
+      return { url: text(v) || null };
     case 'checkbox':
       return { checkbox: !!text(v) && text(v) !== 'No' };
     case 'relation':

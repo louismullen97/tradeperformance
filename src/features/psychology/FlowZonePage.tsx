@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChartExport } from '../../ui/ChartExport';
-import { presetRange, type RangePreset } from '../../domain/analytics/analytics';
+import { PERIODS, presetRange, type RangePreset } from '../../domain/analytics/analytics';
 import {
   dailyFlow,
   flowByDayOutcome,
@@ -18,14 +18,6 @@ import { LineChart } from '../../ui/charts/LineChart';
 import { fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 import { PsychologyTabs } from './PsychologyTabs';
 
-const PRESETS: { key: RangePreset; label: string }[] = [
-  { key: '7d', label: '7 days' },
-  { key: '30d', label: '30 days' },
-  { key: '90d', label: '90 days' },
-  { key: '180d', label: '180 days' },
-  { key: '360d', label: '360 days' },
-  { key: 'all', label: 'All time' },
-];
 
 function describeCorrelation(r: number) {
   const a = Math.abs(r);
@@ -113,7 +105,7 @@ export function FlowZonePage({ trades: tradeRepo, flow: flowRepo }: { trades: Tr
         <>
           <div className="filter-bar">
             <div className="segmented" role="radiogroup" aria-label="Date range">
-              {PRESETS.map((p) => (
+              {PERIODS.map((p) => (
                 <button key={p.key} role="radio" aria-checked={preset === p.key} className={preset === p.key ? 'is-active' : ''} onClick={() => setPreset(p.key)}>
                   {p.label}
                 </button>

@@ -2,6 +2,7 @@ import { RatingCircles } from '../../ui/RatingCircles';
 import { useSlide } from '../../ui/motion';
 import { useEffect, useRef, useState } from 'react';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
+import { PairPicker } from '../../ui/PairPicker';
 import type { DataSourceConnector, SourceProperty } from '../../domain/source/types';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import type { TradeSync } from '../../domain/trades/writeback';
@@ -16,7 +17,7 @@ import { centreTarget } from '../../domain/centre/settings';
 /** Everything you log at the time of the trade, in one list. Post-trade fields are filled in later, in the weekly review. */
 /** Three short steps instead of one long sheet; you can log from any step once the trade's basics are in. */
 const STEPS = [
-  { title: 'The trade', fields: ['currency_pair', 'direction', 'setup', 'trade_date', 'account', 'risk_percentage', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style'] },
+  { title: 'The trade', fields: ['currency_pair', 'setup', 'direction', 'risk_percentage', 'trade_date', 'account', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style'] },
   { title: 'Why you took it', fields: ['pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'execution_rating'] },
   { title: 'Notes & photos', fields: [] },
 ];
@@ -41,13 +42,13 @@ function remember(values: Record<string, TradeFieldValue>) {
     // Storage unavailable: the next log just starts blank.
   }
 }
+/** Step 1 shows these first; the rest of the step folds under "More details". */
+const MAIN = ['currency_pair', 'setup', 'direction', 'risk_percentage', 'trade_date', 'account'];
 const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percentage', 'profit_loss_percentage']);
-const KIND_LABEL = { taken: 'Taken', missed: 'Missed' };
+const KIND_LABEL = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');
-const squash = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
-/** "gbpjpy" or "GBP JPY" becomes the journal's own spelling ("GBP/JPY") once it matches one; anything else is kept as typed. */
-export const matchPair = (typed: string, options: string[]) => options.find((o) => squash(o) === squash(typed) && squash(typed)) ?? typed;
+export { matchPair } from '../../ui/PairPicker';
 
 /** "Log trade": the pre-trade basics, written straight to a new page in the Notion journal. */
 export function QuickLogDialog({
@@ -79,7 +80,7 @@ export function QuickLogDialog({
   useSlide(stepsRef, String(step));
   // Why the last background save failed, shown when the window reopens with that trade.
   const failed = useRef<string | null>(null);
-  const [kind, setKind] = useState<'taken' | 'missed'>('taken');
+  const [kind, setKind] = useState<keyof typeof KIND_LABEL>('taken');
   const [shots, setShots] = useState<Shot[]>([]);
   const [notes, setNotes] = useState('');
   const missedTrade = kind === 'missed';
@@ -89,8 +90,10 @@ export function QuickLogDialog({
   useEffect(() => {
     if (open) {
       if (!keep.current || prefill) {
-        setValues({ ...remembered(), trade_date: today(), ...prefill });
-        setKind('taken');
+        // A test's "+ Log result" prefills trade_status: backtest, which picks the Backtest button instead.
+        const { trade_status: pickKind, ...rest } = prefill ?? {};
+        setValues({ ...remembered(), trade_date: today(), ...rest });
+        setKind(pickKind === 'backtest' || pickKind === 'missed' ? pickKind : 'taken');
         setShots([]);
         setNotes('');
         setStep(0);
@@ -128,7 +131,16 @@ export function QuickLogDialog({
   const canMiss = !!statusOption(/miss/i);
   // A select column gets a new "Open" option from Notion automatically; a status column needs one already.
   const openOption = statusOption(/^(open|running|in progress|active|still open)/i) ?? (props?.trade_status?.nativeType === 'select' ? 'Open' : null);
-  const kinds: (keyof typeof KIND_LABEL)[] = ['taken', ...(canMiss ? (['missed'] as const) : [])];
+  // A select column can take a new "Backtest" option; a Notion status column can't.
+  // A Backtests database needs no status: everything in it is a backtest.
+  const testDb = /back.?test/i.test(datasets.find((d) => d.id === datasetId)?.name ?? '');
+  const testOption = statusOption(/back.?test|^test/i) ?? (props?.trade_status?.nativeType === 'select' ? 'Backtest' : null);
+  const noTest = kind === 'backtest' && !testOption && !testDb;
+  const kinds: (keyof typeof KIND_LABEL)[] = ['taken', ...(canMiss ? (['missed'] as const) : []), ...(kind === 'backtest' || statusOption(/back.?test|^test/i) ? (['backtest'] as const) : [])];
+  // A prefilled Missed (from a settled skip) falls back to Taken in a journal with no Missed status.
+  useEffect(() => {
+    if (props && kind === 'missed' && !canMiss) setKind('taken');
+  }, [props, kind, canMiss]);
   // A taken trade with no P/L yet is logged as open (when the journal has an Open status) and closed later from the Journal.
   const plOptional = kind === 'taken' && !!openOption;
   const closed = kind === 'taken' && !(plOptional && (values.profit_loss_percentage === undefined || values.profit_loss_percentage === null));
@@ -151,9 +163,9 @@ export function QuickLogDialog({
 
   const submit = () => {
     const ds = datasets.find((d) => d.id === datasetId);
-    if (!ds || !props || missing.length) return;
+    if (!ds || !props || missing.length || noTest) return;
     const extra: Record<string, TradeFieldValue> = {};
-    const status = kind === 'missed' ? statusOption(/miss/i) : closed ? statusOption(/taken/i) : openOption;
+    const status = kind === 'missed' ? statusOption(/miss/i) : kind === 'backtest' ? testOption : closed ? statusOption(/taken/i) : openOption;
     if (status) extra.trade_status = status;
     if (props.review_status && closed) extra.review_status = 'Pending review';
     // Notes go in the journal's Notes column when it has one (Tradelens shows them there), else in the page itself.
@@ -190,25 +202,27 @@ export function QuickLogDialog({
           <RatingCircles label="Rating at the time" value={typeof v === 'number' ? v : null} onChange={(x) => set(k, x)} />
         </div>
       );
-    // Pairs are typed in full ("gbpjpy"); a select would jump on the first letter only.
+    // Two choices: one tap each, not a menu.
+    if (k === 'direction' && prop.options?.length && prop.options.length <= 3)
+      return (
+        <div key={k} className="field">
+          <span className="label" id="quick-log-direction">{label}</span>
+          <span className="segmented segmented--pills" role="radiogroup" aria-labelledby="quick-log-direction">
+            {prop.options.map((o) => (
+              <button key={o} type="button" role="radio" aria-checked={v === o} className={v === o ? 'is-active' : ''} onClick={() => set(k, v === o ? null : o)}>
+                {o}
+              </button>
+            ))}
+          </span>
+        </div>
+      );
+    // Pairs: a search box with the journal's pairs as buttons, as in the Journal filter.
     if (k === 'currency_pair' && prop.options?.length)
       return (
-        <label key={k} className="field">
+        <div key={k} className="field quick-log__pair">
           <span className="label">{label}</span>
-          <input
-            className="quick-log__input"
-            list="quick-log-pairs"
-            autoComplete="off"
-            autoCapitalize="characters"
-            value={typeof v === 'string' ? v : ''}
-            onChange={(e) => set(k, matchPair(e.target.value, prop.options!))}
-          />
-          <datalist id="quick-log-pairs">
-            {prop.options.map((o) => (
-              <option key={o} value={o} />
-            ))}
-          </datalist>
-        </label>
+          <PairPicker label={label} value={typeof v === 'string' ? v : ''} options={prop.options} onChange={(x) => set(k, x || null)} />
+        </div>
       );
     if (def.valueKind === 'string' && prop.options?.length)
       return (
@@ -244,6 +258,9 @@ export function QuickLogDialog({
     );
   };
 
+  // Up front: the basics and a P/L that's required (missed and backtest trades).
+  const up = (k: string) => MAIN.includes(k) || (k === 'profit_loss_percentage' && !plOptional) || (k === 'missed_reason' && missedTrade);
+  const moreSet = (current?.fields ?? []).filter((k) => !up(k) && values[k] !== null && values[k] !== undefined && values[k] !== '').map((k) => String(values[k]));
   const pair = typeof values.currency_pair === 'string' ? values.currency_pair : '';
   const date = typeof values.trade_date === 'string' && values.trade_date ? values.trade_date : today();
   return (
@@ -287,7 +304,22 @@ export function QuickLogDialog({
                 ))}
               </nav>
               <div className="quick-log__body">
-                {current.fields.length > 0 && <div className="quick-log__grid">{current.fields.map(input)}</div>}
+                {at === 0 ? (
+                  <>
+                    <div className="quick-log__grid">{current.fields.filter(up).map(input)}</div>
+                    {current.fields.some((k) => !up(k)) && (
+                      <details className="quick-log__more">
+                        <summary>
+                          More details
+                          {moreSet.length > 0 && <span className="muted"> · {moreSet.join(' · ')}</span>}
+                        </summary>
+                        <div className="quick-log__grid">{current.fields.filter((k) => !up(k)).map(input)}</div>
+                      </details>
+                    )}
+                  </>
+                ) : (
+                  current.fields.length > 0 && <div className="quick-log__grid">{current.fields.map(input)}</div>
+                )}
                 {current.last && (
                   <>
                     <h3>Notes</h3>
@@ -309,14 +341,15 @@ export function QuickLogDialog({
               Cancel
             </button>
           )}
+          {noTest && props && <span className="small muted quick-log__missing">This journal can't mark a backtest: pick a Backtests database, or add a Backtest option to its Status.</span>}
           {missing.length > 0 && props && <span className="small muted quick-log__missing">Needs {missing.map((k) => DEF.get(k)!.label.toLowerCase()).join(', ')}</span>}
           {!current?.last && props && (
-            <button className="btn btn--ghost btn--appear" onClick={submit} disabled={missing.length > 0}>
+            <button className="btn btn--ghost btn--appear" onClick={submit} disabled={missing.length > 0 || noTest}>
               Log now
             </button>
           )}
           {current?.last || !props ? (
-            <button data-magnetic className="btn btn--primary" onClick={submit} disabled={!props || missing.length > 0}>
+            <button data-magnetic className="btn btn--primary" onClick={submit} disabled={!props || missing.length > 0 || noTest}>
               Log trade
             </button>
           ) : (

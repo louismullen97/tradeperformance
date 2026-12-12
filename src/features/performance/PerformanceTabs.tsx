@@ -1,6 +1,10 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { TradeRepository } from '../../domain/trades/repository';
-import { missedOnly } from '../../domain/trades/status';
+import { backtestOnly, tradeStatus, type TradeStatus } from '../../domain/trades/status';
+import type { StandardTrade } from '../../domain/trades/types';
+import { testQuery, type StrategyTest } from '../../domain/tests/tests';
+import { filterTrades } from '../../domain/journal/journalQuery';
+import { LessonsContext } from '../lab/saveLesson';
 import { PageHeader } from '../../ui/PageHeader';
 
 export type PerformanceSub = 'overview' | 'tags';
@@ -15,72 +19,147 @@ const TABS = [
   { key: 'flow', label: 'Flow', href: '#/psychology/flow' },
 ];
 
-// Analyse either your taken trades or your missed ones; remembered between visits.
+// Analyse taken, missed and backtested trades, alone or together; remembered between visits.
+export type AnalyseMode = TradeStatus;
+export interface AnalyseSelection {
+  modes: AnalyseMode[];
+  /** Backtest projects (Lab tests) to include; empty means every backtest. */
+  tests: string[];
+}
+const MODES: { key: AnalyseMode; label: string }[] = [
+  { key: 'taken', label: 'Taken' },
+  { key: 'missed', label: 'Missed' },
+  { key: 'backtest', label: 'Backtests' },
+];
+const TYPE_LABEL: Record<AnalyseMode, string> = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
 const KEY = 'tradelens.analyse.v1';
 const EVENT = 'tradelens:analyse';
-const readMissed = () => {
+const TAKEN: AnalyseSelection = { modes: ['taken'], tests: [] };
+/** Reads the saved choice; the old single value ("missed") still works. */
+export function parseSelection(raw: string | null): AnalyseSelection {
+  if (raw === 'missed' || raw === 'backtest') return { modes: [raw], tests: [] };
   try {
-    return localStorage.getItem(KEY) === 'missed';
+    const v = JSON.parse(raw ?? '');
+    const modes = MODES.map((m) => m.key).filter((k) => Array.isArray(v?.modes) && v.modes.includes(k));
+    return modes.length ? { modes, tests: Array.isArray(v.tests) ? v.tests.filter((t: unknown) => typeof t === 'string') : [] } : TAKEN;
   } catch {
-    return false;
+    return TAKEN;
+  }
+}
+const readSelection = (): AnalyseSelection => {
+  try {
+    return parseSelection(localStorage.getItem(KEY));
+  } catch {
+    return TAKEN;
   }
 };
-export function setMissed(missed: boolean) {
+/** Which trades Analyse reads; `tests` narrows the backtests to those projects (empty = all). */
+export function setAnalyseMode(modes: AnalyseMode[], tests: string[] = []) {
   try {
-    localStorage.setItem(KEY, missed ? 'missed' : 'taken');
+    localStorage.setItem(KEY, JSON.stringify({ modes: modes.length ? modes : ['taken'], tests }));
   } catch {
     /* optional */
   }
   dispatchEvent(new Event(EVENT));
 }
-export function useAnalyseMissed() {
-  const [missed, set] = useState(readMissed);
+export function useAnalyseMode() {
+  const [sel, set] = useState(readSelection);
   useEffect(() => {
-    const on = () => set(readMissed());
+    const on = () => set(readSelection());
     addEventListener(EVENT, on);
     return () => removeEventListener(EVENT, on);
   }, []);
-  return missed;
+  return sel;
 }
+export const selectionKey = (s: AnalyseSelection) => `${s.modes.join('+')}:${s.tests.join('+')}`;
 
 // Trades per mode for the switch labels; App counts them from the full list.
-let counts: { taken?: number; missed?: number } = {};
+let counts: Partial<Record<AnalyseMode, number>> = {};
 const listeners = new Set<() => void>();
-export function setAnalyseCounts(c: { taken: number; missed: number }) {
+export function setAnalyseCounts(c: Record<AnalyseMode, number>) {
   counts = c;
   listeners.forEach((l) => l());
 }
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 
-/** Missed trades dressed as taken, so every Analyse page reads them as if you'd taken them. */
-export function missedView(repo: TradeRepository): TradeRepository {
-  const list = async () => missedOnly(await repo.list()).map((t) => ({ ...t, optional: { ...t.optional, trade_status: null } }));
+/**
+ * The chosen kinds of trade, dressed as taken so every Analyse page reads them alike. Each keeps
+ * its kind as "Trade type" (analysed_as), so a breakdown by it compares backtests with taken trades.
+ */
+export function analysedTrades(all: StandardTrade[], sel: AnalyseSelection, tests: StrategyTest[]): StandardTrade[] {
+  const chosen = tests.filter((t) => sel.tests.includes(t.id));
+  const inTests = chosen.length ? new Set(chosen.flatMap((t) => filterTrades(backtestOnly(all), testQuery(t.filter)).map((x) => x.id))) : null;
+  return all
+    .filter((t) => {
+      const s = tradeStatus(t);
+      return s !== 'open' && sel.modes.includes(s) && (s !== 'backtest' || !inTests || inTests.has(t.id));
+    })
+    .map((t) => ({ ...t, optional: { ...t.optional, trade_status: null, analysed_as: TYPE_LABEL[tradeStatus(t) as AnalyseMode] } }));
+}
+
+export function analysedView(repo: TradeRepository, sel: AnalyseSelection, tests: { list(): Promise<StrategyTest[]> }): TradeRepository {
+  // Taken alone reads the journal as it is (Psychology still compares the missed trades in it).
+  if (sel.modes.length === 1 && sel.modes[0] === 'taken') return repo;
+  const list = async () => analysedTrades(await repo.list(), sel, await tests.list());
   return { list, count: async () => (await list()).length, upsertMany: (t) => repo.upsertMany(t), removeDataset: (id) => repo.removeDataset(id), remove: (id) => repo.remove(id) };
 }
 
+function describe(sel: AnalyseSelection): string | undefined {
+  if (sel.modes.length === 1 && sel.modes[0] === 'taken') return undefined;
+  const names = sel.modes.map((m) => ({ taken: 'taken trades', missed: 'missed trades', backtest: 'backtests' })[m]);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+  return names.length > 1
+    ? `Your ${list} together. Break them down by Trade type to compare them.`
+    : `Your ${list}, analysed as if you had taken them.`;
+}
+
 export function PerformanceTabs({ active, description, actions }: { active: AnalyseTab; description?: ReactNode; actions?: ReactNode }) {
-  const missed = useAnalyseMissed();
+  const sel = useAnalyseMode();
   const n = useSyncExternalStore(subscribe, () => counts);
+  const lab = useContext(LessonsContext);
+  const [tests, setTests] = useState<StrategyTest[]>([]);
+  useEffect(() => void lab?.tests.list().then(setTests), [lab]);
+  // At least one kind stays on.
+  const toggle = (m: AnalyseMode) => setAnalyseMode(sel.modes.includes(m) ? sel.modes.filter((x) => x !== m) : MODES.map((x) => x.key).filter((k) => k === m || sel.modes.includes(k)), sel.tests);
+  const toggleTest = (id: string) => setAnalyseMode(sel.modes, sel.tests.includes(id) ? sel.tests.filter((x) => x !== id) : [...sel.tests, id]);
   return (
-    <PageHeader
-      title="Analyse"
-      className="page-header--analyse"
-      description={missed ? 'Your missed trades, analysed as if you had taken them.' : (description ?? 'How your trades perform across setups, tags and conditions.')}
-      tabs={TABS}
-      activeTab={active}
-      actions={
-        <>
-          {actions}
-          <div className="segmented" role="group" aria-label="Trades to analyse">
-            <button className={missed ? '' : 'is-active'} aria-pressed={!missed} onClick={() => setMissed(false)}>
-              Taken{n.taken !== undefined && <span className="small"> {n.taken}</span>}
+    <>
+      <PageHeader
+        title="Analyse"
+        className="page-header--analyse"
+        description={describe(sel) ?? description ?? 'How your trades perform across setups, tags and conditions.'}
+        tabs={TABS}
+        activeTab={active}
+        actions={
+          <>
+            {actions}
+            <div className="pills" role="group" aria-label="Trades to analyse (choose one or more)">
+              {MODES.map((m) => {
+                const on = sel.modes.includes(m.key);
+                return (
+                  <button key={m.key} className={`pill ${on ? 'is-active' : ''}`} aria-pressed={on} disabled={on && sel.modes.length === 1} onClick={() => toggle(m.key)}>
+                    {m.label}
+                    {n[m.key] !== undefined && <span className="small"> {n[m.key]}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        }
+      />
+      {sel.modes.includes('backtest') && tests.length > 1 && (
+        <div className="analyse-tests" role="group" aria-label="Backtest projects">
+          <span className="small muted">Backtests from</span>
+          <button className={`pill ${sel.tests.length === 0 ? 'is-active' : ''}`} aria-pressed={sel.tests.length === 0} onClick={() => setAnalyseMode(sel.modes, [])}>
+            All tests
+          </button>
+          {tests.map((t) => (
+            <button key={t.id} className={`pill ${sel.tests.includes(t.id) ? 'is-active' : ''}`} aria-pressed={sel.tests.includes(t.id)} onClick={() => toggleTest(t.id)}>
+              {t.title}
             </button>
-            <button className={missed ? 'is-active' : ''} aria-pressed={missed} onClick={() => setMissed(true)}>
-              Missed{n.missed !== undefined && <span className="small"> {n.missed}</span>}
-            </button>
-          </div>
-        </>
-      }
-    />
+          ))}
+        </div>
+      )}
+    </>
   );
 }

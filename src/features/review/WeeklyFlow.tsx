@@ -3,25 +3,21 @@ import { loadReflection, saveReflection, type Reflection } from '../../domain/re
 import { Icon } from '../../ui/primitives';
 
 export interface WeekStep {
-  /** Section id to scroll to. */
-  target: string;
   label: string;
   done: boolean;
   /** Short progress, e.g. "3 of 7". */
   detail?: string;
 }
 
-const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-
-/** The weekly review as a sequence: each step scrolls to its section; Publish turns primary once the work is done. */
-export function WeekChecklist({ steps, published, onPublish }: { steps: WeekStep[]; published: boolean; onPublish: () => void }) {
+/** The weekly review as five steps, one shown at a time; Create review page turns primary once the work is done. */
+export function WeekChecklist({ steps, active, onPick, published, onPublish }: { steps: WeekStep[]; active: number; onPick: (i: number) => void; published: boolean; onPublish: () => void }) {
   const ready = steps.every((s) => s.done);
   return (
-    <nav className="panel week-steps" aria-label="Weekly review steps">
+    <nav className="panel week-steps" aria-label="Weekly review steps" id="week-steps">
       <ol className="week-steps__list">
         {steps.map((s, i) => (
           <li key={s.label}>
-            <button className={`week-steps__step ${s.done ? 'is-done' : ''}`} onClick={() => scrollTo(s.target)}>
+            <button className={`week-steps__step ${s.done ? 'is-done' : ''} ${i === active ? 'is-active' : ''}`} aria-current={i === active ? 'step' : undefined} onClick={() => onPick(i)}>
               <span className="week-steps__mark" aria-hidden="true">
                 {s.done ? <Icon name="check" size={12} /> : i + 1}
               </span>
@@ -35,7 +31,7 @@ export function WeekChecklist({ steps, published, onPublish }: { steps: WeekStep
         ))}
       </ol>
       <button className={`btn btn--sm ${ready && !published ? 'btn--primary' : 'btn--ghost'}`} onClick={onPublish}>
-        <Icon name={published ? 'check' : 'send'} size={14} /> {published ? 'Report generated · again' : 'Generate report'}
+        <Icon name={published ? 'check' : 'send'} size={14} /> {published ? 'Review page created · again' : 'Create review page'}
       </button>
     </nav>
   );

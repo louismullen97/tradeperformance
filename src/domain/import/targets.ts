@@ -5,6 +5,8 @@ import { DAILY_FIELDS, PLAN_FIELDS, periodOfKind, planKey, type DailyRepository,
 import { periodRange } from '../analytics/review';
 import { PLAYBOOK_FIELDS, type LocalStorageRows, type PlaybookEntry, type PlaybookRepository } from '../centre/playbook';
 import { MOMENT_FIELDS, momentType, type Moment } from '../moments/moments';
+import { LESSON_FIELDS, lessonStage, type Lesson } from '../lessons/lessons';
+import { DEFAULT_GOAL, markBacktests, TEST_FIELDS, testVerdict, type StrategyTest } from '../tests/tests';
 import { TRADE_FIELDS } from '../fields/registry';
 import { isExcluded, setExcluded } from '../centre/settings';
 import type { MappingConfig } from '../mapping/types';
@@ -17,7 +19,7 @@ import { buildImportBatch, canInclude, defaultDecision, type RecordDecision, typ
  * What an import produces. The same mapping/validation pipeline feeds every
  * target; only the field registry, preview and final write differ.
  */
-export type ImportTargetKey = 'trades' | 'flow' | 'daily' | 'plans' | 'playbook' | 'accounts' | 'moments';
+export type ImportTargetKey = 'trades' | 'flow' | 'daily' | 'plans' | 'playbook' | 'accounts' | 'moments' | 'lessons' | 'tests';
 
 export interface PreviewColumn {
   key: string;
@@ -70,7 +72,7 @@ export function createTradeTarget(repo: TradeRepository): ImportTarget {
       const batch = buildImportBatch(report, decisions, dataset, config, TRADE_FIELDS);
       // Importing a database by hand switches it back on if it had been turned off.
       if (isExcluded(dataset.id)) setExcluded(dataset.id, false);
-      await repo.upsertMany(batch.trades);
+      await repo.upsertMany(markBacktests(batch.trades, dataset.name));
       return {
         id: batch.id,
         createdAt: batch.createdAt,
@@ -161,7 +163,7 @@ export function dailyReviewFrom(r: RecordValidation, dataset: SourceDataset): Da
 export function createDailyTarget(repo: DailyRepository): ImportTarget {
   return {
     key: 'daily',
-    label: 'Daily ASR',
+    label: 'Daily reviews',
     description: 'One review per trading day: performance and flow scores, wins, mistakes, emotions and notes.',
     noun: 'daily reviews',
     fields: DAILY_FIELDS,
@@ -371,6 +373,78 @@ export function createMomentTarget(repo: LocalStorageRows<Moment>): ImportTarget
             outcomeR: numOrNull(v.outcome_r),
             updates: textOrNull(v.updates),
             tradeId: textOrNull(v.trade),
+            source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
+          };
+        },
+        (rows) => repo.replaceDataset(dataset.id, rows),
+      ),
+  };
+}
+
+export function createLessonTarget(repo: LocalStorageRows<Lesson>): ImportTarget {
+  return {
+    key: 'lessons',
+    label: 'Lessons',
+    description: 'Lessons from your trades and from webinars, from note to draft to rule.',
+    noun: 'lessons',
+    fields: LESSON_FIELDS,
+    preview: [
+      { key: 'title', label: 'Lesson', format: 'text' },
+      { key: 'stage', label: 'Stage', format: 'text' },
+      { key: 'setup', label: 'Setup', format: 'text' },
+    ],
+    destination: { label: 'See lessons', href: '#/lab' },
+    commit: (report, decisions, dataset) =>
+      commitRows(
+        report,
+        decisions,
+        (r): Lesson => {
+          const v = r.values;
+          return {
+            id: `${dataset.kind}:${dataset.id}:${r.record.id}`,
+            title: String(v.title),
+            stage: lessonStage(v.stage),
+            setup: textOrNull(v.setup),
+            rule: textOrNull(v.rule),
+            from: textOrNull(v.from),
+            link: textOrNull(v.link),
+            notes: textOrNull(v.notes),
+            source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
+          };
+        },
+        (rows) => repo.replaceDataset(dataset.id, rows),
+      ),
+  };
+}
+
+export function createTestTarget(repo: LocalStorageRows<StrategyTest>): ImportTarget {
+  return {
+    key: 'tests',
+    label: 'Tests',
+    description: 'Backtesting questions: which trades to test, how many, and the verdict.',
+    noun: 'tests',
+    fields: TEST_FIELDS,
+    preview: [
+      { key: 'title', label: 'Test', format: 'text' },
+      { key: 'goal', label: 'Goal', format: 'text' },
+      { key: 'verdict', label: 'Verdict', format: 'text' },
+    ],
+    destination: { label: 'See tests', href: '#/lab?tab=tests' },
+    commit: (report, decisions, dataset) =>
+      commitRows(
+        report,
+        decisions,
+        (r): StrategyTest => {
+          const v = r.values;
+          const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+          return {
+            id: `${dataset.kind}:${dataset.id}:${r.record.id}`,
+            title: String(v.title),
+            filter: textOrNull(v.filter) ?? '',
+            goal: num(v.goal) && num(v.goal)! > 0 ? Math.round(num(v.goal)!) : DEFAULT_GOAL,
+            target: num(v.target),
+            verdict: testVerdict(v.verdict),
+            notes: textOrNull(v.notes),
             source: { kind: dataset.kind, datasetId: dataset.id, datasetName: dataset.name, recordId: r.record.id, recordUrl: r.record.url },
           };
         },

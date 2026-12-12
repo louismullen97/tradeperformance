@@ -28,7 +28,7 @@ interface Group {
  * Filters as a row of group buttons (Pair, Setup, Outcome, each tag group…). Pressing one opens its
  * options as outline buttons; several can be picked (any of them matches). Long lists get a search box.
  */
-export function TradeFilters({ trades, filters, onChange, review = true, reason = false }: { trades: StandardTrade[]; filters: Filters; onChange: (f: Filters) => void; review?: boolean; reason?: boolean }) {
+export function TradeFilters({ trades, filters, onChange, review = true, reason = false, outcome = true }: { trades: StandardTrade[]; filters: Filters; onChange: (f: Filters) => void; review?: boolean; reason?: boolean; outcome?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const groups = useMemo<Group[]>(() => {
@@ -41,7 +41,7 @@ export function TradeFilters({ trades, filters, onChange, review = true, reason 
       { id: 'pair', key: 'currency_pair', label: 'Pair', options: uniq(trades.map((t) => t.currency_pair)) },
       { id: 'setup', key: 'setup', label: 'Setup', options: uniq(trades.map((t) => t.setup)) },
       ...(reason ? [{ id: 'reason', key: 'missed_reason', label: 'Reason', options: uniq(trades.map((t) => textOf(t, 'missed_reason'))) }] : []),
-      { id: 'outcome', key: 'outcome', label: 'Outcome', options: ['win', 'loss', 'breakeven'], labels: OUTCOME_LABEL },
+      ...(outcome ? [{ id: 'outcome', key: 'outcome', label: 'Outcome', options: ['win', 'loss', 'breakeven'], labels: OUTCOME_LABEL }] : []),
       ...(review ? [{ id: 'review', key: 'review', label: 'Review', options: ['pending', 'ready', 'reviewed'], labels: REVIEW_LABEL }] : []),
       { id: 'session', key: 'trading_session', label: 'Session', options: uniq(trades.map((t) => textOf(t, 'trading_session'))) },
       { id: 'management', key: 'management_style', label: 'Management', options: uniq(trades.map((t) => textOf(t, 'management_style'))) },
@@ -49,7 +49,7 @@ export function TradeFilters({ trades, filters, onChange, review = true, reason 
       ...(datasets.length > 1 ? [{ id: 'dataset', key: 'dataset', label: 'Journal', options: datasets.map(([id]) => id), labels: Object.fromEntries(datasets) }] : []),
       ...tagSets,
     ].filter((g) => g.options.length);
-  }, [trades, review, reason]);
+  }, [trades, review, reason, outcome]);
 
   const valueOf = (k: string) => (isTop(k) ? filters[k] : filters.dims[k]);
   const picked = (g: Group) => listOf(valueOf(g.key)).filter((v) => g.options.includes(v));

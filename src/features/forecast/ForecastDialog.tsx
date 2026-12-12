@@ -1,3 +1,4 @@
+import { PairPicker } from '../../ui/PairPicker';
 import { useEffect, useRef, useState } from 'react';
 import { pulse } from '../../ui/motion';
 import { BIASES, DAY_HEADING, type Bias, type Forecast, type ForecastImage } from '../../domain/forecast/forecast';
@@ -171,10 +172,9 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
           {cards.map((c, i) => (
             <fieldset key={c.key} className="forecast-page__pair" onFocus={() => setActive(i)} disabled={sending}>
               <div className="forecast-page__tags">
-                <label className="moment-page__input">
-                  <span>Pair</span>
-                  <input list="forecast-pairs" placeholder="EURUSD" value={c.pair} onChange={(e) => edit(i, { pair: e.target.value.toUpperCase() })} />
-                </label>
+                <div className="moment-page__pair">
+                  <PairPicker value={c.pair} options={pairs} onChange={(p) => edit(i, { pair: p.toUpperCase() })} />
+                </div>
                 <span className="moment-page__group" role="radiogroup" aria-label={`Bias for ${c.pair || `pair ${i + 1}`}`}>
                   {BIASES.map((b) => (
                     <button key={b} type="button" role="radio" aria-checked={c.bias === b} className={`tag-toggle tag-toggle--neutral ${c.bias === b ? 'is-active' : ''}`} onClick={() => edit(i, { bias: c.bias === b ? null : b })}>
@@ -204,7 +204,6 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
               <PhotoNotes shots={c.shots} onChange={(shots) => edit(i, { shots })} onFiles={(f) => void addFiles(i, f)} disabled={sending} />
             </fieldset>
           ))}
-          <datalist id="forecast-pairs">{pairs.map((p) => <option key={p} value={p} />)}</datalist>
           <button type="button" className="btn btn--primary btn--sm btn--pill forecast__more" onClick={() => (setCards((cs) => [...cs, blank()]), setActive(cards.length))} disabled={sending}>
             + Add pair
           </button>

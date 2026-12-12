@@ -28,6 +28,8 @@ export interface CleanupStores {
   playbook: { list(): Promise<Sourced[]>; replaceDataset(id: string, entries: never[]): Promise<void> };
   accounts?: { list(): Promise<Sourced[]>; replaceDataset(id: string, entries: never[]): Promise<void> };
   moments?: { list(): Promise<Sourced[]>; replaceDataset(id: string, entries: never[]): Promise<void> };
+  lessons?: { list(): Promise<Sourced[]>; replaceDataset(id: string, entries: never[]): Promise<void> };
+  tests?: { list(): Promise<Sourced[]>; replaceDataset(id: string, entries: never[]): Promise<void> };
 }
 
 /** Returns how many trades were removed. */
@@ -38,6 +40,8 @@ export async function removeForeignData(stores: CleanupStores, liveIds: string[]
   for (const id of foreignDatasets(await stores.daily.list(), liveIds, excluded)) await stores.daily.removeDataset(id);
   for (const id of foreignDatasets(await stores.playbook.list(), liveIds, excluded)) await stores.playbook.replaceDataset(id, []);
   if (stores.moments) for (const id of foreignDatasets(await stores.moments.list(), liveIds, excluded)) await stores.moments.replaceDataset(id, []);
+  if (stores.lessons) for (const id of foreignDatasets(await stores.lessons.list(), liveIds, excluded)) await stores.lessons.replaceDataset(id, []);
+  if (stores.tests) for (const id of foreignDatasets(await stores.tests.list(), liveIds, excluded)) await stores.tests.replaceDataset(id, []);
   if (stores.accounts) for (const id of foreignDatasets(await stores.accounts.list(), liveIds, excluded)) await stores.accounts.replaceDataset(id, []);
   return removedTrades;
 }

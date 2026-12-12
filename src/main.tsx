@@ -5,8 +5,10 @@ import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { installMotion } from './ui/motion';
 import { LocalStorageFlowRepository } from './domain/flow/flow';
-import { createDailyTarget, createFlowTarget, createPlanTarget, createPlaybookTarget, createTradeTarget, createAccountTarget, createMomentTarget } from './domain/import/targets';
+import { createDailyTarget, createFlowTarget, createPlanTarget, createPlaybookTarget, createTradeTarget, createAccountTarget, createMomentTarget, createLessonTarget, createTestTarget } from './domain/import/targets';
 import type { Moment } from './domain/moments/moments';
+import type { Lesson } from './domain/lessons/lessons';
+import type { StrategyTest } from './domain/tests/tests';
 import { LocalStoragePlaybookRepository, LocalStorageRows, withPlaybook } from './domain/centre/playbook';
 import type { AccountProfile } from './domain/accounts/accounts';
 import { removeForeignData } from './domain/centre/cleanup';
@@ -68,12 +70,14 @@ async function main() {
   const playbook = new LocalStoragePlaybookRepository();
   const accounts = new LocalStorageRows<AccountProfile>('tradelens.accounts.v1');
   const moments = new LocalStorageRows<Moment>('tradelens.moments.v1');
+  const lessons = new LocalStorageRows<Lesson>('tradelens.lessons.v1');
+  const tests = new LocalStorageRows<StrategyTest>('tradelens.tests.v1');
   const mappings = demo ? new LocalStorageMappingRepository() : withEmbedSync(new LocalStorageMappingRepository());
   if (!demo) void pushEmbedConfig(mappings);
   const services: ImportServices = {
     connector,
     mappings,
-    targets: [createTradeTarget(trades), createDailyTarget(daily), createFlowTarget(flow), createPlanTarget(plans), createPlaybookTarget(playbook), createAccountTarget(accounts), createMomentTarget(moments)],
+    targets: [createTradeTarget(trades), createDailyTarget(daily), createFlowTarget(flow), createPlanTarget(plans), createPlaybookTarget(playbook), createAccountTarget(accounts), createMomentTarget(moments), createLessonTarget(lessons), createTestTarget(tests)],
     removeTrades: (id) => trades.removeDataset(id),
   };
 
@@ -81,7 +85,7 @@ async function main() {
   if (!demo) {
     try {
       const live = await connector.listDatasets();
-      await removeForeignData({ trades, flow, daily, playbook, accounts, moments }, live.map((d) => d.id), loadCentre().excluded ?? []);
+      await removeForeignData({ trades, flow, daily, playbook, accounts, moments, lessons, tests }, live.map((d) => d.id), loadCentre().excluded ?? []);
     } catch {
       /* Notion unreachable — keep everything rather than guess */
     }
@@ -104,11 +108,13 @@ async function main() {
         daily={daily}
         plans={plans}
         moments={moments}
+        lessons={lessons}
+        tests={tests}
         playbook={playbook}
         status={status}
         demo={demo}
         hasTrades={hasTrades}
-        onSync={demo ? undefined : (force) => autoSync(services, tradeSync, force ? { minGapMs: 0 } : {})}
+        onSync={demo ? undefined : (force, onProgress) => autoSync(services, tradeSync, { ...(force ? { minGapMs: 0 } : {}), onProgress })}
         sendEdit={demo ? undefined : (req) => sendTradeEdit(NOTION_API, req)}
       />
     </StrictMode>,

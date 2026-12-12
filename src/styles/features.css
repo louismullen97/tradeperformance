@@ -422,11 +422,14 @@ button.highlight:hover {
   margin-left: 0;
 }
 .tag-table tr.is-low td,
-.psych-table tr.is-low td {
+.psych-table tr.is-low td,
+.breakdown-table tr.is-low td {
   color: var(--text-2);
 }
 .tag-table tr.is-low .share__fill,
-.psych-table tr.is-low .count-bar__fill {
+.psych-table tr.is-low .count-bar__fill,
+.breakdown-table tr.is-low .winrate__bar,
+.breakdown-table tr.is-low .dbar__fill {
   opacity: 0.55;
 }
 
@@ -1851,7 +1854,8 @@ button.highlight:hover {
 /* Plans: commitments / focus areas / objectives */
 .plan-cols {
   display: grid;
-  grid-template-columns: 3fr 2fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: var(--space-5);
   padding: 0 var(--space-5) var(--space-5);
 }
@@ -2767,44 +2771,6 @@ button.highlight:hover {
 .month-table tr.is-current .month-table__pick {
   color: var(--text-1);
   font-weight: var(--weight-semibold, 600);
-}
-
-/* ── Dashboard: To do strip ──────────────────────────────────────────── */
-.today {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-3) var(--space-5);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  font-size: var(--text-sm);
-}
-.today__title {
-  font-weight: var(--weight-semibold);
-  margin-right: var(--space-2);
-}
-.today__task {
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-full);
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-weight: var(--weight-medium);
-}
-.today__task:hover {
-  background: var(--accent-soft-strong);
-}
-.today__done {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--success);
 }
 
 /* ── Weekly review steps ─────────────────────────────────────────────── */
@@ -3758,31 +3724,406 @@ button.highlight:hover {
   }
 }
 
-/* Today card quick-add buttons: phones only (desktop has them in the top bar). */
-.today-quick {
-  display: none;
+/* Dashboard rows: equity beside Accounts */
+.dash-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+.dash-row > :only-child {
+  grid-column: 1 / -1;
+}
+.dash-row .goal-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 1100px) {
+  .dash-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Dashboard: calendar on the left, Today on the right ── */
+.dash-top {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+/* Narrower calendar column: headline figure, then the other six in two rows of three. */
+.dash-top .calendar__summary {
+  display: grid;
+  grid-template-columns: auto repeat(3, auto);
+  justify-content: start;
+  align-items: start;
+  gap: var(--space-3) var(--space-6);
+}
+.dash-top .calendar__summary-main {
+  grid-row: span 2;
+  align-self: center;
+  margin-right: 0;
+  padding-right: var(--space-6);
+}
+@media (min-width: 1101px) {
+  .today-panel {
+    position: sticky;
+    top: calc(var(--topbar-h, 56px) + var(--space-4));
+  }
+}
+@media (max-width: 1100px) {
+  .dash-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* One column: what to do today comes before the calendar. */
+  .today-panel {
+    order: -1;
+  }
 }
 @media (max-width: 640px) {
-  .today-quick {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2);
-    padding: var(--space-3) var(--space-4) var(--space-4);
-    border-top: var(--border-width) solid var(--divider);
+  .dash-top .calendar__summary {
+    display: flex;
   }
-  .today-quick .btn {
-    justify-content: center;
-    min-height: 44px;
+}
+
+.today-panel {
+  padding-bottom: var(--space-2);
+}
+.today-panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--space-5) var(--space-5) var(--space-2);
+}
+.today-panel__title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+.today-panel__left {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--warning);
+}
+.today-panel__left.is-done {
+  color: var(--text-3);
+}
+.tp-row + .tp-row {
+  border-top: var(--border-width) solid var(--divider);
+}
+.tp-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px 36px;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-5);
+  min-height: 62px;
+}
+.tp-open {
+  all: unset;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.tp-open:focus-visible,
+.tp-more:focus-visible,
+.tp-line:focus-visible,
+.tp-chips:focus-visible {
+  outline: 2px solid var(--accent-ring, var(--accent));
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.tp-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  color: var(--text-1);
+  display: grid;
+  place-items: center;
+  transition: background 0.2s;
+}
+.tp-open:hover .tp-icon {
+  background: var(--surface-pressed);
+}
+/* Icon stroke matches the label's medium weight. */
+.tp-icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tp-text {
+  min-width: 0;
+}
+.tp-label {
+  display: block;
+  font-weight: var(--weight-medium);
+  color: var(--text-1);
+}
+.tp-sum {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.tp-mark {
+  position: relative;
+  width: 20px;
+  height: 20px;
+}
+/* The outgoing mark blurs as it fades, the incoming one sharpens. Transitions, so a quick change reverses mid-way. */
+.tp-mark > * {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  transition: opacity 0.25s var(--ease), filter 0.25s var(--ease), transform 0.25s var(--ease);
+}
+.tp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning-mark);
+  box-shadow: 0 0 0 4px var(--warning-soft);
+}
+.tp-dot--live {
+  background: var(--gain);
+  box-shadow: 0 0 0 4px var(--gain-soft);
+}
+.tp-tick {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--gain);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tp-mark .is-out {
+  opacity: 0;
+  filter: blur(4px);
+  transform: scale(0.6);
+}
+.tp-more {
+  all: unset;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+}
+button.tp-more {
+  cursor: pointer;
+}
+button.tp-more:hover {
+  background: var(--surface-hover);
+}
+.tp-more svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.3s var(--ease);
+}
+.tp-row.is-open .tp-more svg {
+  transform: rotate(180deg);
+}
+/* Glimpse: grid rows animate to the content's own height. */
+.tp-peek {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.3s var(--ease);
+}
+.tp-row.is-open .tp-peek {
+  grid-template-rows: 1fr;
+}
+.tp-peek > div {
+  overflow: hidden;
+}
+.tp-peek__in {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-5) var(--space-4) 66px;
+}
+.tp-chips {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-mask: linear-gradient(90deg, #000 85%, transparent);
+  mask: linear-gradient(90deg, #000 85%, transparent);
+}
+.tp-chips.is-scrolled {
+  -webkit-mask: linear-gradient(90deg, transparent, #000 15% 85%, transparent);
+  mask: linear-gradient(90deg, transparent, #000 15% 85%, transparent);
+}
+.tp-chips::-webkit-scrollbar {
+  display: none;
+}
+.tp-chip {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.tp-chip b {
+  color: var(--text-1);
+  font-weight: var(--weight-semibold);
+}
+.tp-line {
+  all: unset;
+  display: grid;
+  grid-template-columns: 3.2em minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.tp-line > span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-line b {
+  color: var(--text-1);
+  font-weight: var(--weight-medium);
+}
+.tp-line time {
+  color: var(--text-3);
+}
+.tp-line:hover b {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tp-pill {
+  font-size: var(--text-xs);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.tp-pill--amber {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.tp-pill--live {
+  background: var(--gain-soft);
+  color: var(--gain-text);
+}
+.tp-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--text-sm);
+}
+.tp-links a {
+  color: var(--warning);
+  font-weight: var(--weight-medium);
+}
+.tp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tp-tag {
+  border: 1px dashed color-mix(in srgb, var(--text-3) 60%, transparent);
+  background: none;
+  border-radius: var(--radius-full);
+  padding: 3px 10px;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.2s, color 0.2s;
+}
+.tp-tag.is-on {
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: var(--text-inverse);
+}
+.tp-tag--all {
+  border-color: transparent;
+  color: var(--text-3);
+}
+.tp-tag--all:hover {
+  color: var(--text-1);
+}
+@media (max-width: 640px) {
+  .tp-peek__in {
+    padding-left: var(--space-5);
   }
-  .today-quick .btn:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-  .timeline .panel__head .btn {
-    display: none;
+}
+
+/* Undo toast: slides up, gone after a few seconds. */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 10px 10px 10px 16px;
+  border-radius: var(--radius-md);
+  background: var(--text-1);
+  color: var(--surface);
+  font-size: var(--text-sm);
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 16px);
+  transition: opacity 0.25s var(--ease), transform 0.25s var(--ease);
+}
+.toast.is-on {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+.toast button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-mark > *,
+  .tp-peek,
+  .tp-more svg,
+  .toast {
+    transition: none;
   }
 }
 
 /* ── Page window: a page centred over the dimmed app (PageWindow) ─────────── */
+.page-window:focus {
+  outline: none;
+}
+
 .page-window {
   position: fixed;
   top: 50%;
@@ -3899,6 +4240,11 @@ button.highlight:hover {
     border-radius: 16px 16px 0 0;
     transform: none;
     animation-name: page-window-up;
+    transition: transform 0.25s var(--ease);
+  }
+  /* Drag the bar down to close (PageWindow). */
+  .page-window__bar {
+    touch-action: none;
   }
   .page-window.is-max {
     width: 100%;
@@ -4337,3 +4683,289 @@ button.highlight:hover {
 .daily-steps__nav:empty {
   display: none;
 }
+
+/* Lab › Lessons: the list beside the opened lesson; stacked on phones. */
+.lab-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .lab-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.lab-list { display: flex; flex-direction: column; gap: 4px; padding: var(--space-3); }
+.lab-list .segmented { display: flex; margin-bottom: var(--space-2); }
+.lab-list .segmented > button { flex: 1; }
+.lab-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lab-item:hover { background: var(--surface-hover); }
+.lab-item.is-active { background: var(--surface-sunken); }
+.lab-list__empty { margin: var(--space-2) var(--space-2) 0; }
+.lesson { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-6); min-width: 0; }
+.lesson--empty { align-items: center; justify-content: center; min-height: 200px; }
+.lesson__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--space-2) var(--space-4); }
+.lesson__titles { flex: 1 1 18rem; }
+.lesson__titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lesson__title { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-semibold); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.lesson__rule { margin: 0; color: var(--text-2); }
+.lesson__r { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
+@media (max-width: 600px) {
+  .lesson { padding: var(--space-4); }
+  .lesson__r { flex-direction: row; align-items: baseline; gap: var(--space-2); }
+  .lesson__list li > a, .lesson__list li > div { gap: var(--space-2); font-size: var(--text-sm); }
+}
+.lesson__r-n { font-size: 30px; font-weight: var(--weight-semibold); letter-spacing: -0.02em; line-height: 1.1; }
+.lesson__groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.lesson__group { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--surface-subtle); box-shadow: inset 0 0 0 1px var(--border); }
+.lesson__prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 10px 14px; border-radius: 12px; background: var(--surface-subtle); box-shadow: inset 0 0 0 1px var(--border); }
+.lesson__notes { display: flex; flex-direction: column; gap: var(--space-1); }
+.lesson__text { margin: 0; white-space: pre-wrap; line-height: 1.6; }
+.lesson__sub { margin: 0 0 var(--space-2); font-size: var(--text-base); font-weight: var(--weight-semibold); }
+.lesson__list { list-style: none; margin: 0; padding: 0; }
+.lesson__list li > a,
+.lesson__list li > div {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr) auto 4.5em;
+  gap: var(--space-3);
+  align-items: center;
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--border);
+  color: inherit;
+  text-decoration: none;
+}
+.lesson__list li > a:hover { background: var(--surface-hover); }
+.lesson__list .num { text-align: right; }
+.lesson__foot { display: flex; align-items: center; gap: var(--space-3); }
+.lesson-title { width: 100%; border: 0; background: transparent; padding: 0; color: var(--text-1); outline: none; }
+.lesson-title::placeholder { color: var(--text-4); }
+.lesson-source { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-2); }
+
+/* + Lesson on a trade: its lessons as chips, and a small search to add one. */
+.lesson-chip { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: var(--space-2); }
+.lesson-chip__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--radius-full);
+  box-shadow: inset 0 0 0 1px var(--border-strong, var(--border));
+  font-size: var(--text-sm);
+}
+.lesson-chip__tag a { color: inherit; text-decoration: none; }
+.lesson-chip__tag button { width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--text-3); cursor: pointer; }
+.lesson-chip__tag button:hover { background: var(--surface-hover); color: var(--text-1); }
+.lesson-chip__pop {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 340px;
+  max-width: calc(100vw - 48px);
+  padding: var(--space-3);
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px -8px rgba(0, 0, 0, 0.2), 0 0 0 0.5px rgba(0, 0, 0, 0.1);
+}
+.lesson-chip__pop .input { margin-bottom: var(--space-1); }
+.lesson-chip__opt { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; }
+.lesson-chip__opt:hover { background: var(--surface-hover); }
+.tplan__lessons { list-style: none; margin: 0; display: grid; gap: var(--space-2); }
+.tplan__lessons a { color: inherit; text-decoration: none; }
+.tplan__lessons a:hover .strong { text-decoration: underline; }
+
+/* Lab › Tests */
+.lab-area { display: inline-flex; margin-bottom: var(--space-4); }
+.lab-list > .btn { align-self: flex-start; margin-bottom: var(--space-2); }
+.test-item { flex-direction: row; align-items: center; gap: 12px; }
+.test-item__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.test-ring { flex: none; display: inline-flex; }
+.test-ring circle { fill: none; stroke-width: 4; }
+.test-ring__track { stroke: var(--border); }
+.test-ring__fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 0.4s ease; }
+.test-bar { height: 6px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; }
+.test-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.4s ease; }
+.test-table th[scope='row'] { font-weight: var(--weight-medium); color: var(--text-3); }
+.test-verdicts { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
+.lesson-source label { display: flex; flex-direction: column; gap: 4px; }
+@media (prefers-reduced-motion: reduce) { .test-ring__fill, .test-bar > span { transition: none; } }
+
+/* Journal: rows come in pages of 100 */
+.journal-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 0 4px;
+}
+
+/* Journal: the review backlog as one task */
+.backlog {
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+.backlog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* First sync: each database as it's read */
+.first-run {
+  margin-bottom: 16px;
+}
+.first-run__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-5);
+}
+.first-run__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--divider);
+}
+.first-run__row.is-waiting > span:first-child {
+  color: var(--text-2);
+}
+.first-run__done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px var(--space-5) var(--space-5);
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--gain-soft);
+}
+
+/* Log trade step 1: the rest of the trade folds under "More details" */
+.quick-log__more {
+  margin-top: var(--space-4);
+}
+.quick-log__more > summary {
+  padding: 6px 0;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.quick-log__more[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
+/* Weekly review: the step on screen, and Back / Next under it */
+.week-steps__step.is-active {
+  background: var(--text-1);
+  color: var(--surface);
+}
+.week-steps__step.is-active .week-steps__detail {
+  color: inherit;
+  opacity: 0.8;
+}
+.week-empty {
+  padding: var(--space-4) var(--space-5);
+}
+.week-next {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* Analyse: which backtest projects to include */
+.analyse-tests {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Weekly review: a missed skip can become a missed trade */
+.decision__log {
+  margin-left: auto;
+}
+
+/* Pair picker: search box, pairs as buttons under it (as in the Journal filter) */
+.pair-picker {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.pair-picker__search {
+  max-width: 280px;
+  height: 32px;
+  text-transform: uppercase;
+}
+.pair-picker__search::placeholder {
+  text-transform: none;
+}
+.pair-picker__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.moment-page__pair {
+  flex-basis: 100%;
+}
+.quick-log__grid > .quick-log__pair {
+  grid-column: 1 / -1;
+}
+
+/* A trade as a pop-out page */
+.trade-window__facts,
+.trade-window__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: baseline;
+}
+.trade-window__group {
+  display: grid;
+  gap: 6px;
+  margin-top: var(--space-4);
+}
+.trade-window__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.trade-window__notes {
+  margin-top: var(--space-4);
+  white-space: pre-wrap;
+}
+.trade-window__links {
+  margin-top: var(--space-4);
+}
+.tplan__list button.tplan__row {
+  gap: var(--space-3);
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tplan__list button.tplan__row:hover .small:first-child { text-decoration: underline; }

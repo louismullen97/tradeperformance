@@ -39,3 +39,15 @@ export function shiftPeriod(period: ReviewPeriod, anchor: string, delta: number)
 }
 
 export const PERIOD_NOUN: Record<ReviewPeriod, string> = { week: 'week', month: 'month', quarter: 'quarter' };
+
+/**
+ * The prior period cut to the same number of days as the current one so far, so an unfinished
+ * month is compared with the first days of the last one, not all of it. `days` is null when the
+ * current period is over (the whole prior period is used).
+ */
+export function likeForLike(range: PeriodRange, prev: PeriodRange, today: string): PeriodRange & { days: number | null } {
+  if (today < range.start || today >= range.end) return { ...prev, days: null };
+  const days = Math.round((utc(today).getTime() - utc(range.start).getTime()) / 86_400_000) + 1;
+  const end = iso(new Date(utc(prev.start).getTime() + (days - 1) * 86_400_000));
+  return { ...prev, end: end < prev.end ? end : prev.end, days };
+}

@@ -11,9 +11,9 @@ const ORDER = ['trades', 'accounts', 'daily', 'flow', 'plans', 'playbook', 'revi
 
 function outcomeText(o: SyncOutcome | 'syncing' | undefined, d: Detection) {
   if (o === 'syncing') return <><Spinner /> Syncing…</>;
-  if (!o) return d.role === 'reviews' ? <span className="muted">ASR pages are written here</span> : <span className="muted">{d.dataset.recordCount ?? '—'} records</span>;
+  if (!o) return d.role === 'reviews' ? <span className="muted">Review pages are written here</span> : <span className="muted">{d.dataset.recordCount ?? '—'} records</span>;
   if (o.status === 'synced') return <span className="num-gain"><Icon name="check" size={12} /> {o.result.imported} {o.result.imported === 1 ? 'record' : 'records'} synced{o.result.skippedInvalid ? ` · ${o.result.skippedInvalid} skipped` : ''}</span>;
-  if (o.status === 'linked') return <span className="num-gain"><Icon name="check" size={12} /> Linked for ASR pages</span>;
+  if (o.status === 'linked') return <span className="num-gain"><Icon name="check" size={12} /> Linked for review pages</span>;
   if (o.status === 'off') return <span className="muted">Switched off — not synced</span>;
   if (o.status === 'needs_mapping') return <span className="text-warning"><Icon name="alert" size={12} /> {o.message}</span>;
   return <span className="num-loss"><Icon name="alert" size={12} /> {o.message}</span>;
@@ -110,7 +110,7 @@ export function TradingCentreCard({ services, onOpenWizard }: { services: Import
               <span className="centre-row__icon" aria-hidden="true">{ROLE_ICON[d.role!]}</span>
               <span className="centre-row__main">
                 <span className="strong">{d.dataset.name}</span>
-                <span className="centre-row__role">Detected as {d.role === 'daily' ? 'Daily ASR' : ROLE_LABEL[d.role!].toLowerCase()}</span>
+                <span className="centre-row__role">Detected as {d.role === 'daily' ? 'daily reviews' : ROLE_LABEL[d.role!].toLowerCase()}</span>
               </span>
               <span className="centre-row__status small">
                 {excluded.includes(d.dataset.id) ? outcomeText({ status: 'off' }, d) : outcomeText(outcomes[d.dataset.id], d)}

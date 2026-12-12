@@ -14,6 +14,7 @@ import type { TradeEditing } from './useTradeEditing';
 import { TagPicker } from '../../ui/TagPicker';
 import type { StandardTrade } from '../../domain/trades/types';
 import { fmtDate, fmtR, Icon, signTone } from '../../ui/primitives';
+import { LessonChip } from '../lab/LessonChip';
 
 type Tone = 'gain' | 'loss' | 'neutral';
 
@@ -103,6 +104,7 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
             </button>
           </p>
         )}
+        <LessonChip t={t} onEdit={onEdit} />
         {has('review_status') && reviewState(t) !== 'reviewed' && (
           <button
             data-magnetic
@@ -304,6 +306,7 @@ function MissedCard({ t, live, edit }: { t: StandardTrade; live: boolean; edit: 
         ) : (
           <TradeImages trade={t} live={false} inline />
         )}
+        <LessonChip t={t} onEdit={edit.onEdit} />
         {state.error && <p className="notice notice--error" role="alert">{state.error}</p>}
       </div>
     </details>

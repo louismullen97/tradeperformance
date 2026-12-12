@@ -1,7 +1,9 @@
 import { Icon, Spinner } from '../ui/primitives';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadCentre } from '../domain/centre/settings';
-import type { AutoSyncResult } from '../domain/centre/sync';
+import type { AutoSyncResult, SyncRow } from '../domain/centre/sync';
+import { FirstRun, type FirstRunState } from './FirstRun';
+import { summarise } from '../domain/trades/summary';
 import { plainError } from '../domain/plainError';
 import { ImportWizard } from '../features/import-wizard/ImportWizard';
 import type { ImportServices } from '../features/import-wizard/useImportWizard';
@@ -13,7 +15,7 @@ import { PerformanceOverview } from '../features/performance/PerformanceOverview
 import { PsychologyPage } from '../features/psychology/PsychologyPage';
 import { ReviewPage, type ReviewTab } from '../features/review/ReviewPage';
 import type { DailyRepository, PlanRepository } from '../domain/review/daily';
-import { missedView, setAnalyseCounts, useAnalyseMissed, type PerformanceSub } from '../features/performance/PerformanceTabs';
+import { analysedView, selectionKey, setAnalyseCounts, useAnalyseMode, type PerformanceSub } from '../features/performance/PerformanceTabs';
 import type { ConnectionStatus } from '../sources/http/httpConnector';
 import type { FlowRepository } from '../domain/flow/flow';
 import type { TradeRepository } from '../domain/trades/repository';
@@ -26,8 +28,11 @@ import { isMainRules } from '../domain/analytics/strategy';
 import { TradingPlanPage } from '../features/plan/TradingPlanPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
-import { RuleStatus } from '../features/accounts/RuleStatus';
 import { MomentDialog } from '../features/moments/MomentDialog';
+import { LabPage } from '../features/lab/LabPage';
+import { LessonsContext } from '../features/lab/saveLesson';
+import type { Lesson } from '../domain/lessons/lessons';
+import type { StrategyTest } from '../domain/tests/tests';
 import { ForecastDialog, type ForecastAccess } from '../features/forecast/ForecastDialog';
 import { localForecasts, notionForecasts } from '../sources/http/forecasts';
 import type { LocalStorageRows, PlaybookRepository } from '../domain/centre/playbook';
@@ -38,7 +43,7 @@ import type { UpdateTradeRequest } from '../domain/trades/writeback';
 import { AppShell, type SyncStatus, type View } from './AppShell';
 import { ModeBanner } from './ModeBanner';
 import { TestSiteBanner } from './TestSiteBanner';
-import { missedOnly, takenOnly } from '../domain/trades/status';
+import { backtestOnly, missedOnly, takenOnly } from '../domain/trades/status';
 
 interface Route {
   view: View;
@@ -51,7 +56,7 @@ interface Route {
   setup?: string;
 }
 
-const VIEWS: View[] = ['overview', 'journal', 'performance', 'strategy', 'plan', 'review', 'psychology', 'missed', 'imports', 'accounts', 'settings'];
+const VIEWS: View[] = ['overview', 'journal', 'performance', 'strategy', 'plan', 'review', 'psychology', 'missed', 'lab', 'imports', 'accounts', 'settings'];
 
 function safeDecode(s: string): string {
   try {
@@ -93,10 +98,12 @@ export function App({
   daily,
   plans,
   moments,
+  lessons,
+  tests,
   playbook,
   status,
   demo,
-  hasTrades,
+  hasTrades: hadTrades,
   onSync,
   sendEdit,
 }: {
@@ -108,15 +115,20 @@ export function App({
   daily: DailyRepository;
   plans: PlanRepository;
   moments: LocalStorageRows<Moment>;
+  lessons: LocalStorageRows<Lesson>;
+  tests: LocalStorageRows<StrategyTest>;
   playbook?: PlaybookRepository;
   status: ConnectionStatus;
   demo: boolean;
   hasTrades: boolean;
   /** Pull fresh data from Notion; `force` skips the "synced recently" check. */
-  onSync?: (force: boolean) => Promise<AutoSyncResult>;
+  onSync?: (force: boolean, onProgress?: (rows: SyncRow[]) => void) => Promise<AutoSyncResult>;
   /** Write a page to a Notion database (absent in demo mode). */
   sendEdit?: (req: UpdateTradeRequest) => Promise<unknown>;
 }) {
+  // Set again after a sync, so a first sync shows Log trade and the Dashboard without a reload.
+  const [hasTrades, setHasTrades] = useState(hadTrades);
+  const [firstRun, setFirstRun] = useState<FirstRunState | null>(null);
   const fallback: View = hasTrades ? 'overview' : 'settings';
   const [route, setRoute] = useState<Route>(() => routeFromHash(fallback));
 
@@ -144,15 +156,26 @@ export function App({
     async (force: boolean) => {
       if (!onSync) return;
       setSync((s) => ({ ...s, state: 'syncing' }));
+      // The very first sync is shown database by database; later ones stay in the sidebar.
+      const first = !loadCentre().lastSync;
+      if (first) setFirstRun({ rows: [] });
       try {
-        const r = await onSync(force);
-        if (r === 'synced') window.dispatchEvent(new Event(NOTION_SYNCED));
+        const r = await onSync(force, first ? (rows) => setFirstRun({ rows }) : undefined);
+        if (r === 'synced') {
+          const all = await trades.list();
+          setHasTrades(all.length > 0);
+          const taken = takenOnly(all);
+          const s = summarise(taken);
+          if (first) setFirstRun((f) => f && { ...f, done: { trades: taken.length, netR: s.netR, winRate: s.winRate } });
+          window.dispatchEvent(new Event(NOTION_SYNCED));
+        } else if (first) setFirstRun(null);
         setSync({ state: 'idle', lastSync: loadCentre().lastSync, message: r === 'nothing_found' ? 'no Trading Centre databases found' : undefined });
       } catch (e) {
+        if (first) setFirstRun(null);
         setSync((s) => ({ ...s, state: 'error', message: plainError(e, "Couldn't reach Notion.") }));
       }
     },
-    [onSync],
+    [onSync, trades],
   );
   // Keep Tradelens in step with Notion without a manual sync.
   useEffect(() => void runSync(false), [runSync]);
@@ -178,6 +201,9 @@ export function App({
   const [newMoments, setNewMoments] = useState(0);
   const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[]; planned: { pair: string; setup: string | null }[]; mainRules: string[] }>({ pairs: [], setups: [], trades: [], planned: [], mainRules: [] });
   const momentServices = { repo: moments, sync: tradeSync, live: !demo };
+  const logRef = useRef(openLog);
+  logRef.current = openLog;
+  const lessonServices = useMemo(() => ({ repo: lessons, tests, sync: tradeSync, live: !demo, log: demo ? undefined : (p: Record<string, TradeFieldValue>) => void logRef.current(p) }), [lessons, tests, tradeSync, demo]);
   // "Took it": the Moment waiting for its trade to be logged, so the two get linked.
   const [linkMoment, setLinkMoment] = useState<Moment | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -247,25 +273,27 @@ export function App({
     return () => removeEventListener('keydown', onKey);
   });
 
-  const analyseMissed = useAnalyseMissed();
-  const analysed = useMemo(() => (analyseMissed ? missedView(trades) : trades), [analyseMissed, trades]);
-  useEffect(() => void trades.list().then((l) => setAnalyseCounts({ taken: takenOnly(l).length, missed: missedOnly(l).length })), [trades, route.view]);
+  const analyseSel = useAnalyseMode();
+  const analyseMode = selectionKey(analyseSel);
+  const analysed = useMemo(() => analysedView(trades, analyseSel, tests), [analyseMode, trades, tests]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => void trades.list().then((l) => setAnalyseCounts({ taken: takenOnly(l).length, missed: missedOnly(l).length, backtest: backtestOnly(l).length })), [trades, route.view]);
 
   const { view, sub, period, psych, date, setup } = route;
   const crumb =
     view === 'performance' && sub !== 'overview' ? SUB_LABEL[sub] : view === 'review' ? SUB_LABEL[period] : view === 'psychology' && psych === 'flow' ? SUB_LABEL.flow : undefined;
   return (
+    <LessonsContext.Provider value={lessonServices}>
     <AppShell
       view={view}
       sub={crumb}
+      onLog={!demo && hasTrades ? { label: 'Log', run: () => void openLog() } : { label: 'Moment', run: () => openMoment(null) }}
       action={
         <>
-          <RuleStatus key={dataVersion} trades={trades} accounts={accounts} />
-          <button className="btn btn--sm" onClick={() => openMoment(null)} title="New Moment (M)" aria-keyshortcuts="M">
+          <button className="btn btn--sm btn--pill" onClick={() => openMoment(null)} title="New Moment (M)" aria-keyshortcuts="M">
             + Moment
           </button>
           {!demo && hasTrades && (
-            <button className={`btn btn--primary btn--sm ${logSave === 'saved' ? 'is-saved' : ''}`} onClick={() => void openLog()} disabled={logSave === 'saving'} aria-live="polite">
+            <button className={`btn btn--sm btn--pill topbar__log ${logSave === 'saved' ? 'is-saved' : ''}`} onClick={() => void openLog()} disabled={logSave === 'saving'} aria-live="polite">
               {logSave === 'saving' ? (
                 <>
                   <Spinner /> Saving trade…
@@ -357,24 +385,27 @@ export function App({
           </button>
         </p>
       )}
+      {firstRun && <FirstRun state={firstRun} onClose={() => setFirstRun(null)} />}
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
-        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={!demo && hasTrades ? () => void openLog() : undefined} />}
+        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={!demo && hasTrades ? () => void openLog() : undefined} live={!demo} />}
         {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
-        {view === 'performance' && sub === 'overview' && <PerformanceOverview key={String(analyseMissed)} trades={analysed} />}
-        {view === 'performance' && sub === 'tags' && <TagsPerformance key={String(analyseMissed)} trades={analysed} />}
-        {view === 'strategy' && <StrategyPage key={String(analyseMissed)} trades={analysed} setup={setup} />}
+        {view === 'performance' && sub === 'overview' && <PerformanceOverview key={analyseMode} trades={analysed} />}
+        {view === 'performance' && sub === 'tags' && <TagsPerformance key={analyseMode} trades={analysed} />}
+        {view === 'strategy' && <StrategyPage key={analyseMode} trades={analysed} setup={setup} />}
         {view === 'plan' && playbook && <TradingPlanPage trades={trades} playbook={playbook} sync={tradeSync} live={!demo} setup={setup} />}
         {view === 'review' && (
           <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: momentServices, open: openMoment }} forecasts={forecasts} />
         )}
-        {view === 'psychology' && psych === 'overview' && <PsychologyPage key={String(analyseMissed)} trades={analysed} flow={flow} moments={moments} />}
-        {view === 'psychology' && psych === 'flow' && <FlowZonePage key={String(analyseMissed)} trades={analysed} flow={flow} />}
+        {view === 'psychology' && psych === 'overview' && <PsychologyPage key={analyseMode} trades={analysed} flow={flow} moments={moments} />}
+        {view === 'psychology' && psych === 'flow' && <FlowZonePage key={analyseMode} trades={analysed} flow={flow} />}
         {view === 'missed' && <MissedTradesPage trades={trades} />}
+        {view === 'lab' && <LabPage trades={trades} services={lessonServices} />}
         {view === 'imports' && <ImportWizard services={services} />}
         {view === 'settings' && <SettingsPage services={services} trades={trades} live={!demo} />}
         {view === 'accounts' && <AccountsPage trades={trades} accounts={accounts} services={services} send={sendEdit ?? null} onSaved={() => void runSync(true)} />}
       </Fragment>
     </AppShell>
+    </LessonsContext.Provider>
   );
 }

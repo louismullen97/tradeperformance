@@ -236,7 +236,7 @@ function planBlocks(period: ReviewPeriod, items: PlanItem[] | undefined): AsrBlo
 function disciplineBlocks(rows: DayRow[], taken: StandardTrade[], today?: string): AsrBlock[] {
   const d = discipline(rows, today);
   const q = tradeQuality(taken);
-  const items: Rich[] = [[span('Daily ASRs logged: '), span(`${d.logged} of ${d.days} days`, { bold: true })]];
+  const items: Rich[] = [[span('Daily reviews written: '), span(`${d.logged} of ${d.days} days`, { bold: true })]];
   if (d.winsCount || d.mistakesCount) items.push([span('Wins to mistakes: '), span(winsToMistakes(d.winsCount, d.mistakesCount), { bold: true })]);
   if (d.avgPerformance !== null) items.push([span('Average performance score: '), span(`${score(d.avgPerformance)} / 10`, { bold: true })]);
   if (d.performanceOnGreen !== null || d.performanceOnRed !== null)
@@ -296,7 +296,6 @@ function periodSections(input: AsrInput): AsrBlock[] {
       blocks.push({ type: 'bullets', items: lessons.map((d) => [span(`${dayFmtShort.format(new Date(`${d.date}T00:00:00Z`))}: `, { bold: true }), span(d.review!.lesson!)]) });
     }
     blocks.push(...disciplineBlocks(rows, taken, input.today));
-    blocks.push(...planBlocks(period, input.plan));
   }
 
   if (period === 'month' || period === 'quarter') {
@@ -334,7 +333,7 @@ function periodSections(input: AsrInput): AsrBlock[] {
     if (g.costliestMistake) items.push([span('Costliest habit: '), span(g.costliestMistake.tag, { bold: true }), span(` · ${r(g.costliestMistake.netR)} over ${g.costliestMistake.count}`)]);
     for (const leak of g.leaks)
       items.push([span('Leak: '), span(leak.factors.map((f) => f.value).join(' + '), { bold: true }), span(` · ${leak.stats.count} trades · ${r(leak.stats.avgR)} avg`, { color: 'red' })]);
-    if (g.unloggedDays) items.push([span(`${g.unloggedDays} trading day${g.unloggedDays === 1 ? '' : 's'} without a Daily ASR`, { color: 'gray' })]);
+    if (g.unloggedDays) items.push([span(`${g.unloggedDays} trading day${g.unloggedDays === 1 ? '' : 's'} without a daily review`, { color: 'gray' })]);
     if (items.length) blocks.push({ type: 'heading', level: 2, text: 'Opportunity gaps' }, { type: 'bullets', items });
     blocks.push(...planBlocks(period, input.plan));
   }
@@ -367,6 +366,9 @@ export function buildAsr(input: AsrInput): AsrDocument {
   const blocks: AsrBlock[] = [];
 
   blocks.push({ type: 'callout', emoji: perf.netR > 0 ? '📈' : perf.netR < 0 ? '📉' : '📊', rich: headline(perf, noun) });
+  const at: Record<string, number> = {};
+  const mark = (k: string) => (at[k] = blocks.length);
+  mark('week');
 
   // Scorecard
   blocks.push({ type: 'heading', level: 2, text: 'Scorecard' });
@@ -396,7 +398,9 @@ export function buildAsr(input: AsrInput): AsrDocument {
     if (images.has('missed')) blocks.push({ type: 'image', image: 'missed', caption: `Real equity vs equity including missed trades · ${range.label}` });
   }
 
+  mark('skips');
   blocks.push(...momentBlocks(input.moments ?? [], images.has('oldyou'), range.label));
+  mark('week2');
 
   // Setups
   const setups = breakdown(taken, getDimension('setup')).sort((a, b) => b.stats.netR - a.stats.netR);
@@ -498,11 +502,13 @@ export function buildAsr(input: AsrInput): AsrDocument {
 
   // Missed
   // Every trade of the week as a dropdown, before vs after.
+  mark('trades');
   if (period === 'week' && taken.length) {
     blocks.push({ type: 'heading', level: 2, text: 'Trades' });
     blocks.push(...[...taken].sort((a, b) => a.trade_date.localeCompare(b.trade_date)).map(tradeToggle));
   }
 
+  mark('missed');
   if (missed.length) {
     const left = missed.filter((t) => t.result_r > 0).reduce((a, t) => a + t.result_r, 0);
     blocks.push({ type: 'heading', level: 2, text: 'Missed trades' });
@@ -522,6 +528,7 @@ export function buildAsr(input: AsrInput): AsrDocument {
   }
 
   // Reflection prompts
+  mark('reflect');
   blocks.push({ type: 'divider' });
   blocks.push({ type: 'heading', level: 2, text: 'Reflection' });
   for (const q of REFLECTION[period]) {
@@ -529,6 +536,8 @@ export function buildAsr(input: AsrInput): AsrDocument {
     const answer = input.reflection?.[q]?.trim();
     blocks.push({ type: 'paragraph', rich: answer ? [span(answer)] : [] });
   }
+  mark('next');
+  if (period === 'week') blocks.push(...planBlocks(period, input.plan));
   blocks.push({ type: 'heading', level: 3, text: `${PLAN_LABEL[period]} for next ${noun}` });
   const next = (input.nextPlan ?? []).filter((i) => i.text.trim());
   if (next.length) for (const i of next) blocks.push({ type: 'todo', text: i.text });
@@ -546,8 +555,28 @@ export function buildAsr(input: AsrInput): AsrDocument {
       trades: perf.count,
       netPl: Math.round(perf.netPl * 100) / 100,
     },
-    blocks,
+    blocks: period === 'week' ? weekOrder(blocks, at) : blocks,
   };
+}
+
+/** The weekly page follows the review's five steps, each under its own numbered heading. */
+function weekOrder(blocks: AsrBlock[], at: Record<string, number>): AsrBlock[] {
+  const cut = (a: string, b?: string) => blocks.slice(at[a], b ? at[b] : undefined);
+  const demote = (bs: AsrBlock[]) => bs.map((b): AsrBlock => (b.type === 'heading' ? { ...b, level: 3 } : b));
+  const steps: [string, AsrBlock[]][] = [
+    ['Trades', cut('trades', 'missed').slice(1)],
+    ['Skips', demote([...cut('skips', 'week2'), ...cut('missed', 'reflect')])],
+    ['The week', demote([...cut('week', 'skips'), ...cut('week2', 'trades')])],
+    ['Reflect', cut('reflect', 'next').slice(2)],
+    ['Next week', demote(cut('next'))],
+  ];
+  return [
+    ...blocks.slice(0, at.week),
+    ...steps.flatMap(([title, bs], i): AsrBlock[] => [
+      { type: 'heading', level: 2, text: `${i + 1}. ${title}` },
+      ...(bs.length ? bs : [{ type: 'paragraph' as const, rich: [span('Nothing this week.', { color: 'gray' })] }]),
+    ]),
+  ];
 }
 
 /** "You vs old you" and skips by emotion, from the Moments settled in the period. */

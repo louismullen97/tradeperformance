@@ -1,7 +1,8 @@
-import { journalLink } from '../../domain/journal/journalQuery';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { Lesson } from '../../domain/lessons/lessons';
+import { LessonsContext } from '../lab/saveLesson';
 import { pulse } from '../../ui/motion';
-import { isMainRules, MAIN_RULES, mainRuleCandidates, onPlan, planTagRefs, setupKey, STATUSES, STATUS_LABEL, strategySetups, strategyTrades, planOptions, suggestedTags, type SetupInfo, type TagRef } from '../../domain/analytics/strategy';
+import { isMainRules, MAIN_RULES, mainRuleCandidates, onPlan, planTagRefs, setupKey, STATUSES, STATUS_LABEL, strategySetups, strategyTrades, planOptions, feelingOptions, suggestedTags, type SetupInfo, type TagRef } from '../../domain/analytics/strategy';
 import { tradeStatus, type TradeStatus } from '../../domain/trades/status';
 import type { PlaybookEntry, PlaybookRepository } from '../../domain/centre/playbook';
 import { plainError } from '../../domain/plainError';
@@ -13,6 +14,7 @@ import { PageWindow } from '../../ui/PageWindow';
 import { PhotoNotes } from '../../ui/PhotoNotes';
 import { fmtDate, fmtR, fmtWinRate, Icon, signTone, Spinner } from '../../ui/primitives';
 import { TradeImages } from '../journal/TradeImages';
+import { TradeWindow } from '../journal/TradeWindow';
 import { toShot, type Shot } from '../moments/MomentDialog';
 import { PageHeader } from '../../ui/PageHeader';
 import { savePlan } from './savePlan';
@@ -209,9 +211,11 @@ function PlanWindow({
   );
 }
 
-/** Trades with how they did; live ones open in the Journal. */
+/** Trades with how they did; each opens as a pop-out page. */
 function TradeList({ trades }: { trades: StandardTrade[] }) {
   const s = summarise(trades);
+  const [shown, setShown] = useState<StandardTrade | null>(null);
+  const live = useContext(LessonsContext)?.live ?? false;
   const sorted = [...trades].sort((a, b) => b.trade_date.localeCompare(a.trade_date));
   return (
     <>
@@ -230,13 +234,19 @@ function TradeList({ trades }: { trades: StandardTrade[] }) {
                   <span className={`small strong ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</span>
                 </>
               );
-              // The Journal lists live trades only; missed and backtested ones stay as rows.
-              return <li key={t.id}>{tradeStatus(t) === 'taken' ? <a href={journalLink({ trade: t.id })}>{row}</a> : row}</li>;
+              return (
+                <li key={t.id}>
+                  <button type="button" className="tplan__row" onClick={() => setShown(t)}>
+                    {row}
+                  </button>
+                </li>
+              );
             })}
           </ul>
         ) : (
           <p className="small muted">No trades here yet.</p>
         )}
+        <TradeWindow trade={shown} live={live} onClose={() => setShown(null)} />
     </>
   );
 }
@@ -265,6 +275,7 @@ function SetupScreen({ entry, trades, main, live, onEdit }: { entry: PlaybookEnt
       </a>
       <PageHeader title={entry.setup} description={`Every live, missed and backtested ${entry.setup} trade, split by whether it followed the plan.`} />
       <PlanCard entry={entry} trades={trades} main={main} live={live} onEdit={onEdit} screen />
+      <LessonRules setup={entry.setup} />
       <section className="panel tplan">
         <div className="segmented" role="radiogroup" aria-label="Which trades">
           {(['on', 'off', 'all'] as const).map((k) => (
@@ -278,6 +289,34 @@ function SetupScreen({ entry, trades, main, live, onEdit }: { entry: PlaybookEnt
         </div>
       </section>
     </div>
+  );
+}
+
+/** Lessons promoted to rules for this setup, from the Lab. */
+function LessonRules({ setup }: { setup: string }) {
+  const lessons = useContext(LessonsContext);
+  const [rules, setRules] = useState<Lesson[]>([]);
+  useEffect(() => void lessons?.repo.list().then((ls) => setRules(ls.filter((l) => l.stage === 'Rule' && l.setup && setupKey(l.setup) === setupKey(setup)))), [lessons, setup]);
+  if (!rules.length) return null;
+  return (
+    <section className="panel">
+      <header className="panel__head">
+        <div>
+          <h2 className="section-title">Rules from your lessons</h2>
+          <p className="section-sub">Lessons you made rules in the Lab.</p>
+        </div>
+      </header>
+      <ul className="panel__body tplan__lessons">
+        {rules.map((l) => (
+          <li key={l.id}>
+            <a href={`#/lab?lesson=${encodeURIComponent(l.id)}`}>
+              <span className="strong">{l.title}</span>
+              {l.rule && <span className="small muted"> · {l.rule}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -298,8 +337,9 @@ function MainRules({ pool, entry, candidates, onSave, onOpen }: { pool: Standard
       setState({ kind: 'error', message: plainError(e, "Couldn't save your main rules.") });
     }
   };
-  const refs = planTagRefs(pool, rules);
-  const results = planOptions(pool);
+  const refs = planTagRefs(pool, rules, true);
+  // Technical tags plus the good feelings you'd want on every trade, when your journal has them.
+  const results = [...planOptions(pool), ...feelingOptions(pool)];
   const withAll = pool.filter((t) => onPlan(t, [], refs));
   const on = summarise(withAll);
   const off = summarise(pool.filter((t) => !onPlan(t, [], refs)));
@@ -401,7 +441,7 @@ export function TradingPlanPage({ trades: repo, playbook, sync, live, setup }: {
 
   const mainEntry = book.find(isMainRules) ?? null;
   const mainTags = mainEntry?.planTags ?? [];
-  const mainRefs = planTagRefs(pool, mainTags);
+  const mainRefs = planTagRefs(pool, mainTags, true);
   // One card per setup: if Notion holds two rows for a setup, the one edits go to (entryFor) wins.
   const plans = book.filter((e) => e.planTags?.length && !isMainRules(e) && entryFor(book, setupKey(e.setup)) === e);
   const open = (title: string, trades: StandardTrade[]) => setOpened({ title, trades });

@@ -125,7 +125,7 @@ export function AsrDialog({
       <header className="dialog__head">
         <div>
           <h2 id="asr-title" className="section-title">
-            Create ASR in Notion
+            Create review page in Notion
           </h2>
           <p className="section-sub">Advanced Self Review for {periodLabel}</p>
         </div>

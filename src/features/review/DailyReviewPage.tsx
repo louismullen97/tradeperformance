@@ -59,6 +59,14 @@ const write = (k: string, v: string) => {
   }
 };
 
+/** Saves a day's review here, then to Notion when a Daily ASR database is set, as the page's autosave does. */
+export async function saveDaily(repo: DailyRepository, entry: DailyReview, publishing: Pick<ReviewPublishing, 'live' | 'apiBase'>) {
+  const saved: DailyReview = { ...entry, updatedAt: new Date().toISOString() };
+  await repo.save(saved);
+  const dest = publishing.live ? (centreTarget('daily') ?? ((read(SYNC_KEY) ?? '0') === '1' ? (read(TARGET_KEY) ?? '') : '')) : '';
+  if (dest) await syncDailyReview(publishing.apiBase, { dataSourceId: dest, entry: saved });
+}
+
 function ScorePicker({ label, value, onChange, hint }: { label: string; value: number | null; onChange: (v: number | null) => void; hint?: React.ReactNode }) {
   return (
     <div className="daily-field">
@@ -257,7 +265,7 @@ export function DailyReviewPage({
           <button key={r.date} className={`week-strip__day ${r.date === date ? 'is-active' : ''}`} onClick={() => setDate(r.date)}>
             <span className="week-strip__name">{shortFmt.format(new Date(`${r.date}T00:00:00Z`))}</span>
             <span className={`week-strip__r ${signTone(r.stats.netR)}`}>{r.trades.length ? fmtR(r.stats.netR) : '—'}</span>
-            <span className={`week-strip__dot ${r.review && hasContent(r.review) ? 'is-logged' : ''}`} title={r.review ? 'Daily ASR logged' : 'No Daily ASR'} />
+            <span className={`week-strip__dot ${r.review && hasContent(r.review) ? 'is-logged' : ''}`} title={r.review ? 'Daily review written' : 'No daily review'} />
           </button>
         ))}
       </nav>
@@ -281,8 +289,8 @@ export function DailyReviewPage({
         <section className="panel daily-form">
           <header className="panel__head">
             <div>
-              <h2 className="section-title">Daily review (ASR)</h2>
-              <p className="section-sub">Your ASR is the written review of the day: observations, emotions, decisions and behaviour — two minutes at the end of the day.</p>
+              <h2 className="section-title">Daily review</h2>
+              <p className="section-sub">The written review of your day: what you saw, how you felt, what you decided and did. Two minutes at the end of the day.</p>
             </div>
             {entry.source?.recordUrl && (
               <a className="link small" href={entry.source.recordUrl} target="_blank" rel="noreferrer">
@@ -354,7 +362,7 @@ export function DailyReviewPage({
           </div>
           <footer className="daily-form__foot">
             {publishing.live && centreDaily ? (
-              <span className="muted small">Saves automatically to Tradelens and your Daily ASR database in Notion.</span>
+              <span className="muted small">Saves automatically to Tradelens and your Daily reviews database in Notion.</span>
             ) : publishing.live ? (
               <div className="daily-sync">
                 <label className="check">
@@ -370,7 +378,7 @@ export function DailyReviewPage({
                 </label>
                 {toNotion && (
                   <span className="select select--sm">
-                    <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Daily ASR database">
+                    <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Daily reviews database">
                       <option value="">{datasets ? 'Choose database…' : 'Loading…'}</option>
                       {datasets?.map((d) => (
                         <option key={d.id} value={d.id}>
@@ -383,7 +391,7 @@ export function DailyReviewPage({
                 )}
               </div>
             ) : (
-              <span className="muted small">Saves automatically in Tradelens. Connect Notion to also sync to a Daily ASR database.</span>
+              <span className="muted small">Saves automatically in Tradelens. Connect Notion to also sync to a Daily reviews database.</span>
             )}
             <div className="daily-form__actions">
               {forecasts && nextDay >= todayIso() && (

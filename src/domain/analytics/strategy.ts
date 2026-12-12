@@ -1,7 +1,7 @@
 import { isOpen, tradeStatus, type TradeStatus } from '../trades/status';
 import { summarise, type TradeSummary } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
-import { tagGroup, tagGroups } from '../tags/tags';
+import { isFeeling, psychologyTone, tagGroup, tagGroups } from '../tags/tags';
 
 /**
  * Strategy: everything recorded about one setup — trades taken, missed and
@@ -93,14 +93,16 @@ export interface TagResult extends TagRef {
 }
 
 /**
- * How the trades carrying each tag did, best expectancy first. Psychology stays in Psychology;
- * tags on fewer than 3 trades say nothing yet and are left out.
+ * How the trades carrying each tag did, best expectancy first. Psychology stays in Psychology
+ * (`feelings` lists the good feelings instead); tags on fewer than 3 trades say nothing yet.
  */
-export function tagResults(trades: StandardTrade[]): TagResult[] {
+export function tagResults(trades: StandardTrade[], feelings = false): TagResult[] {
   const out: TagResult[] = [];
   for (const g of tagGroups(trades)) {
-    if (g.kind === 'psychology') continue;
     for (const tag of new Set(trades.flatMap((t) => g.values(t)))) {
+      // A feeling counts as one wherever it was tagged, so "Patient" in a technical column stays out of technical lists.
+      const feeling = g.kind === 'psychology' || isFeeling(tag);
+      if (feeling !== feelings || (feelings && psychologyTone(tag) !== 'good')) continue;
       const stats = summarise(trades.filter((t) => g.values(t).includes(tag)));
       if (stats.count >= 3) out.push({ groupKey: g.key, tag, group: g.label, stats, lowSample: stats.count < MIN_TAG_SAMPLE });
     }
@@ -108,9 +110,9 @@ export function tagResults(trades: StandardTrade[]): TagResult[] {
   return out.sort((a, b) => (b.stats.avgR ?? 0) - (a.stats.avgR ?? 0) || b.stats.count - a.stats.count);
 }
 
-/** Plan tags are saved by name; find the group each belongs to (psychology stays out, as in tagResults). */
-export function planTagRefs(trades: StandardTrade[], names: string[]): TagRef[] {
-  const groups = tagGroups(trades).filter((g) => g.kind !== 'psychology');
+/** Plan tags are saved by name; find the group each belongs to. Psychology stays out, except for main rules (`feelings`). */
+export function planTagRefs(trades: StandardTrade[], names: string[], feelings = false): TagRef[] {
+  const groups = tagGroups(trades).filter((g) => feelings || g.kind !== 'psychology');
   return names.flatMap((tag) => {
     const g = groups.find((g) => trades.some((t) => g.values(t).includes(tag)));
     return g ? [{ groupKey: g.key, tag }] : [];
@@ -144,6 +146,9 @@ export function mainRuleCandidates(trades: StandardTrade[], share = 0.8): string
   const tags = new Set(setups.flat().flatMap((t) => g.values(t)));
   return [...tags].filter((tag) => setups.every((w) => w.filter((t) => g.values(t).includes(tag)).length >= share * w.length)).sort();
 }
+
+/** Main rules can also be the feelings every trade needs (Patient, Calm): good feelings on 3+ trades. */
+export const feelingOptions = (trades: StandardTrade[]) => tagResults(trades, true);
 
 /** A plan is built from Technical tags only: the conditions you can see on the chart before entering. */
 export const planOptions = (trades: StandardTrade[]) => tagResults(trades).filter((r) => r.groupKey === 'pre_positive');

@@ -3,6 +3,7 @@ import { Icon } from './primitives';
 
 /** Stacking order shared by every open page: the last one opened is on top. */
 let top = 60;
+const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 type Size = { w: number; h: number };
 const SIZE_KEY = 'tradelens.page.v1';
@@ -51,6 +52,8 @@ export function PageWindow({
   const [resizing, setResizing] = useState(false);
   const [z, setZ] = useState(top);
   const ref = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -58,17 +61,57 @@ export function PageWindow({
     setZ(++top);
   }, [open]);
 
+  // Back closes the page: each open page adds a history entry and closes when it's popped.
+  const id = useRef(Math.random().toString(36).slice(2));
+  const popLater = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!open) return;
+    clearTimeout(popLater.current);
+    const mine = () => (history.state as { pageWindow?: string } | null)?.pageWindow === id.current;
+    if (!mine()) history.pushState({ pageWindow: id.current }, '');
+    const onPop = () => !mine() && onCloseRef.current();
+    addEventListener('popstate', onPop);
+    return () => {
+      removeEventListener('popstate', onPop);
+      // Deferred, so React's dev remount (which re-runs this at once) doesn't step back.
+      popLater.current = setTimeout(() => mine() && history.back());
+    };
+  }, [open]);
+
   useEffect(() => {
     if (open && reveal) setZ(++top);
   }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Focus moves into the page when it opens and back to what opened it when it closes.
   useEffect(() => {
     if (!open) return;
-    // Escape closes only the front page.
+    const opener = document.activeElement as HTMLElement | null;
+    const raf = requestAnimationFrame(() => {
+      const el = ref.current;
+      if (!el || el.contains(document.activeElement)) return;
+      (el.querySelector<HTMLElement>('.page-window__body ' + FOCUSABLE) ?? el).focus();
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    // Escape closes only the front page; Tab stays inside it.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' && e.key !== 'Tab') return;
       const shown = [...document.querySelectorAll<HTMLElement>('.page-window')];
-      if (shown.sort((a, b) => +a.style.zIndex - +b.style.zIndex).pop() === ref.current) onClose();
+      if (shown.sort((a, b) => +a.style.zIndex - +b.style.zIndex).pop() !== ref.current) return;
+      if (e.key === 'Escape') return onClose();
+      const all = [...ref.current!.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null);
+      const i = all.indexOf(document.activeElement as HTMLElement);
+      const next = e.shiftKey ? (i <= 0 ? all.at(-1) : null) : i === -1 || i === all.length - 1 ? all[0] : null;
+      if (next) {
+        e.preventDefault();
+        next.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -98,6 +141,26 @@ export function PageWindow({
     addEventListener('pointerup', up);
   };
 
+  // Phones: drag the title bar down to put the sheet away.
+  const swipe = (e: PointerEvent) => {
+    const el = ref.current;
+    if (!el || !matchMedia('(max-width: 640px)').matches || (e.target as HTMLElement).closest('button')) return;
+    const y0 = e.clientY;
+    el.style.transition = 'none';
+    const move = (ev: globalThis.PointerEvent) => (el.style.transform = `translateY(${Math.max(0, ev.clientY - y0)}px)`);
+    const up = (ev: globalThis.PointerEvent) => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      el.style.transition = '';
+      el.style.transform = '';
+      if (ev.type === 'pointerup' && ev.clientY - y0 > 90) onClose();
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+  };
+
   // Writing at the end of a box: the page glides down so the line you're on stays clear of the bottom.
   const follow = (e: FormEvent) => {
     const t = e.target as HTMLElement;
@@ -125,10 +188,12 @@ export function PageWindow({
         ref={ref}
         className={`page-window ${big ? 'is-max' : ''} ${resizing ? 'is-resizing' : ''}`}
         role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
         aria-label={typeof title === 'string' ? title : 'Page'}
         style={{ zIndex: z * 2, ...(size && ({ '--pw-w': `${size.w}px`, '--pw-h': `${size.h}px` } as CSSProperties)) }}
       >
-        <header className="page-window__bar">
+        <header className="page-window__bar" onPointerDown={swipe}>
           <span className="page-window__title">{title}</span>
           {status && <span className="page-window__status">{status}</span>}
           <span className="page-window__tools">

@@ -1,3 +1,4 @@
+import { PairPicker } from '../../ui/PairPicker';
 import { pulse } from '../../ui/motion';
 import { useRef, useState } from 'react';
 import {
@@ -233,11 +234,9 @@ export function MomentDialog({
 
   const pairSetup = type !== 'Thought' && (
     <>
-      <label className="moment-page__input">
-        <span>Pair</span>
-        <input list="moment-pairs" value={pair} placeholder="None" onChange={(e) => setPair(e.target.value)} disabled={sending} />
-        <datalist id="moment-pairs">{pairs.map((p) => <option key={p} value={p} />)}</datalist>
-      </label>
+      <div className="moment-page__pair">
+        <PairPicker value={pair} options={pairs} onChange={setPair} disabled={sending} />
+      </div>
       <label className="moment-page__input">
         <span>Setup</span>
         <input list="moment-setups" value={setup} placeholder="None" onChange={(e) => setSetup(e.target.value)} disabled={sending} />
