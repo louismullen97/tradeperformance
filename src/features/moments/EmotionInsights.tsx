@@ -1,4 +1,4 @@
-import { DEFAULT_SKIP_R, emotionHeadline, emotionInsights, EMOTION_VERDICT, type Moment } from '../../domain/moments/moments';
+import { DEFAULT_SKIP_R, emotionHeadline, emotionInsights, EMOTION_VERDICT, feelingsByType, type Moment } from '../../domain/moments/moments';
 
 
 /** Skipped setups grouped by the feeling you tagged: is that feeling protecting you or holding you back? */
@@ -38,6 +38,45 @@ export function EmotionInsights({ moments, title = 'Your skips by emotion' }: { 
         })}
       </ul>
       <p className="panel__body small muted">R comes from what you entered when settling; a good skip with no R isn't counted here (the Old you chart assumes {DEFAULT_SKIP_R}R).</p>
+    </section>
+  );
+}
+
+const TYPE_LABEL: Record<string, string> = { Took: 'Taken', Avoided: 'Avoided', Watching: 'Watching', Thought: 'Thoughts' };
+
+/** The feelings you tag most on each kind of Moment: builds up a picture of what sits behind taking, skipping and watching. */
+export function FeelingsByType({ moments }: { moments: Moment[] }) {
+  const rows = feelingsByType(moments);
+  if (rows.length === 0) return null;
+  return (
+    <section className="panel">
+      <header className="panel__head">
+        <div>
+          <h2 className="section-title">Feelings by moment</h2>
+          <p className="section-sub">The feelings you tag most often on each kind of Moment.</p>
+        </div>
+      </header>
+      <div className="feelings-by-type">
+        {rows.map((r) => {
+          const max = r.feelings[0].count;
+          return (
+            <div key={r.type} className="feelings-by-type__col">
+              <h3 className="feelings-by-type__head">
+                {TYPE_LABEL[r.type]} <span className="muted small">{r.total} {r.total === 1 ? "moment" : "moments"}</span>
+              </h3>
+              <ul>
+                {r.feelings.slice(0, 5).map((f) => (
+                  <li key={f.emotion}>
+                    <span>{f.emotion}</span>
+                    <span className="feelings-by-type__bar" aria-hidden="true"><i style={{ width: `${(f.count / max) * 100}%` }} /></span>
+                    <span className="num small">{f.count}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }

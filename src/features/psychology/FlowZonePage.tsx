@@ -19,10 +19,12 @@ import { fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 import { PsychologyTabs } from './PsychologyTabs';
 
 const PRESETS: { key: RangePreset; label: string }[] = [
+  { key: '7d', label: '7 days' },
+  { key: '30d', label: '30 days' },
+  { key: '90d', label: '90 days' },
+  { key: '180d', label: '180 days' },
+  { key: '360d', label: '360 days' },
   { key: 'all', label: 'All time' },
-  { key: 'month', label: 'This month' },
-  { key: '30d', label: '30D' },
-  { key: '90d', label: '90D' },
 ];
 
 function describeCorrelation(r: number) {

@@ -1,3 +1,4 @@
+import { RatingCircles } from '../../ui/RatingCircles';
 import { useSlide } from '../../ui/motion';
 import { useEffect, useRef, useState } from 'react';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
@@ -15,9 +16,9 @@ import { centreTarget } from '../../domain/centre/settings';
 /** Everything you log at the time of the trade, in one list. Post-trade fields are filled in later, in the weekly review. */
 /** Three short steps instead of one long sheet; you can log from any step once the trade's basics are in. */
 const STEPS = [
-  { title: 'The trade', fields: ['currency_pair', 'direction', 'setup', 'trade_date', 'account', 'risk_percentage', 'profit_loss_percentage', 'missed_reason'] },
+  { title: 'The trade', fields: ['currency_pair', 'direction', 'setup', 'trade_date', 'account', 'risk_percentage', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style'] },
   { title: 'Why you took it', fields: ['pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'execution_rating'] },
-  { title: 'Context', fields: ['trading_session', 'timeframe', 'entry_type', 'management_style'] },
+  { title: 'Notes & photos', fields: [] },
 ];
 /** Older tag columns, hidden once the journal has the pre-trade ones. */
 const OLD_PRE = ['technical_tags', 'psychology_tags'];
@@ -186,13 +187,7 @@ export function QuickLogDialog({
       return (
         <div key={k} className="field">
           <span className="label">Rating at the time (optional)</span>
-          <span className="rate-picker" role="radiogroup" aria-label="Rating at the time">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button key={n} type="button" role="radio" aria-checked={v === n} className={`rate-picker__btn ${v === n ? 'is-active' : ''}`} onClick={() => set(k, v === n ? null : n)}>
-                {n}
-              </button>
-            ))}
-          </span>
+          <RatingCircles label="Rating at the time" value={typeof v === 'number' ? v : null} onChange={(x) => set(k, x)} />
         </div>
       );
     // Pairs are typed in full ("gbpjpy"); a select would jump on the first letter only.

@@ -93,6 +93,12 @@ function TextField({ label, placeholder, value, onChange }: { label: string; pla
   );
 }
 
+const ASR_STEPS: { title: string; done: (e: DailyReview) => boolean }[] = [
+  { title: 'Scores', done: (e) => e.performanceScore !== null && e.flowScore !== null },
+  { title: 'Wins & mistakes', done: (e) => e.wins.length + e.mistakes.length + e.emotions.length > 0 },
+  { title: 'Write it down', done: (e) => !!(e.observations || e.decisions || e.lesson) },
+];
+
 type SyncState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; url?: string; local: boolean } | { kind: 'error'; message: string };
 
 export function DailyReviewPage({
@@ -115,6 +121,10 @@ export function DailyReviewPage({
   const [date, setDay] = useState(() => routeDate ?? lastWeekday(todayIso()));
   const navRef = useRef<HTMLDivElement>(null);
   useSlide(navRef, date);
+  // The ASR in three short steps (Miller's law); every change still saves as you go.
+  const [step, setStep] = useState(0);
+  const stepsRef = useRef<HTMLElement>(null);
+  useSlide(stepsRef, String(step));
   // Keep the day in the address, so it survives the page refreshing after a Moment is saved.
   const setDate = (d: string) => {
     setDay(d);
@@ -280,35 +290,67 @@ export function DailyReviewPage({
               </a>
             )}
           </header>
-          <div className="daily-form__body">
-            <div className="daily-scores">
-              <ScorePicker label="Performance score" value={entry.performanceScore} onChange={(v) => update({ performanceScore: v })} hint="How well did you execute your plan — regardless of P/L?" />
-              <ScorePicker
-                label="Daily flow score"
-                value={entry.flowScore}
-                onChange={(v) => update({ flowScore: v })}
-                hint={
-                  flowAvg !== null ? (
-                    <>
-                      Flow Log average today: <strong>{flowAvg}</strong> ({checkins.length} check-in{checkins.length === 1 ? '' : 's'}){' '}
-                      {entry.flowScore === null && (
-                        <button className="link small" onClick={() => update({ flowScore: Math.round(flowAvg) })}>
-                          Use
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    'Overall, how in-flow did you feel today?'
-                  )
-                }
-              />
+          <nav className="quick-log__steps daily-steps" aria-label="Steps" ref={stepsRef}>
+            {ASR_STEPS.map((st, i) => (
+              <button key={st.title} type="button" className={`quick-log__step ${i === step ? 'is-active' : st.done(entry) ? 'is-done' : ''}`} aria-current={i === step ? 'step' : undefined} onClick={() => setStep(i)}>
+                <span className="quick-log__step-n">{i !== step && st.done(entry) ? <Icon name="check" size={12} /> : i + 1}</span>
+                {st.title}
+              </button>
+            ))}
+          </nav>
+          <div className="daily-form__body" data-slide>
+            {step === 0 && (
+              <>
+                    <div className="daily-scores">
+                      <ScorePicker label="Performance score" value={entry.performanceScore} onChange={(v) => update({ performanceScore: v })} hint="How well did you execute your plan — regardless of P/L?" />
+                      <ScorePicker
+                        label="Daily flow score"
+                        value={entry.flowScore}
+                        onChange={(v) => update({ flowScore: v })}
+                        hint={
+                          flowAvg !== null ? (
+                            <>
+                              Flow Log average today: <strong>{flowAvg}</strong> ({checkins.length} check-in{checkins.length === 1 ? '' : 's'}){' '}
+                              {entry.flowScore === null && (
+                                <button className="link small" onClick={() => update({ flowScore: Math.round(flowAvg) })}>
+                                  Use
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            'Overall, how in-flow did you feel today?'
+                          )
+                        }
+                      />
+                    </div>
+              </>
+            )}
+            {step === 1 && (
+              <>
+                    <TagPicker label="Wins" tone="gain" options={usedTags('wins')} value={entry.wins} onChange={(v) => update({ wins: v })} />
+                    <TagPicker label="Mistakes" tone="loss" options={usedTags('mistakes')} value={entry.mistakes} onChange={(v) => update({ mistakes: v })} />
+                    <TagPicker label="Emotions" tone="neutral" options={usedTags('emotions')} value={entry.emotions} onChange={(v) => update({ emotions: v })} />
+              </>
+            )}
+            {step === 2 && (
+              <>
+                    <TextField label="Observations" placeholder="What did you notice in the market — and in yourself?" value={entry.observations} onChange={(v) => update({ observations: v })} />
+                    <TextField label="Decisions" placeholder="Key decisions today and why (including trades you didn't take)." value={entry.decisions} onChange={(v) => update({ decisions: v })} />
+                    <TextField label="Lesson" placeholder="The one thing to carry into tomorrow." value={entry.lesson} onChange={(v) => update({ lesson: v })} />
+              </>
+            )}
+            <div className="daily-steps__nav">
+              {step > 0 && (
+                <button className="btn btn--sm btn--ghost" onClick={() => setStep(step - 1)}>
+                  Back
+                </button>
+              )}
+              {step < ASR_STEPS.length - 1 && (
+                <button className="btn btn--sm" onClick={() => setStep(step + 1)}>
+                  Next: {ASR_STEPS[step + 1].title}
+                </button>
+              )}
             </div>
-            <TagPicker label="Wins" tone="gain" options={usedTags('wins')} value={entry.wins} onChange={(v) => update({ wins: v })} />
-            <TagPicker label="Mistakes" tone="loss" options={usedTags('mistakes')} value={entry.mistakes} onChange={(v) => update({ mistakes: v })} />
-            <TagPicker label="Emotions" tone="neutral" options={usedTags('emotions')} value={entry.emotions} onChange={(v) => update({ emotions: v })} />
-            <TextField label="Observations" placeholder="What did you notice in the market — and in yourself?" value={entry.observations} onChange={(v) => update({ observations: v })} />
-            <TextField label="Decisions" placeholder="Key decisions today and why (including trades you didn't take)." value={entry.decisions} onChange={(v) => update({ decisions: v })} />
-            <TextField label="Lesson" placeholder="The one thing to carry into tomorrow." value={entry.lesson} onChange={(v) => update({ lesson: v })} />
           </div>
           <footer className="daily-form__foot">
             {publishing.live && centreDaily ? (

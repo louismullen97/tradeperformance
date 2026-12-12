@@ -11,6 +11,8 @@ import { PageHeader } from '../../ui/PageHeader';
 import { fmtDate, fmtPct, fmtR, Icon, signTone, Stat } from '../../ui/primitives';
 import { BreakdownTable } from '../performance/BreakdownTable';
 import { JOURNAL_TABS } from '../journal/JournalPage';
+import { TradeFilters } from '../journal/TradeFilters';
+import { filterTrades, journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
 
 const REAL_COLOR = 'var(--series-1)';
 const POTENTIAL_COLOR = 'var(--series-2)';
@@ -20,9 +22,16 @@ export function MissedTradesPage({ trades: repo }: { trades: TradeRepository }) 
   const chartRef = useRef<HTMLDivElement>(null);
   const [groupBy, setGroupBy] = useState<'missed_reason' | 'setup'>('missed_reason');
   useEffect(() => void repo.list().then(setAll), [repo]);
-
-  const taken = useMemo(() => takenOnly(all ?? []), [all]);
-  const missed = useMemo(() => missedOnly(all ?? []), [all]);
+  // Same filters as taken trades, kept in the address so a filtered view can be shared.
+  const [filters, setFiltersState] = useState<JournalQuery>(() => parseJournalQuery(location.hash));
+  const setFilters = (f: JournalQuery) => {
+    setFiltersState(f);
+    history.replaceState(null, '', journalLink(f, '#/missed'));
+  };
+  const allMissed = useMemo(() => missedOnly(all ?? []), [all]);
+  // Filters apply to both sides, so real vs potential compares like with like.
+  const taken = useMemo(() => filterTrades(takenOnly(all ?? []), { ...filters, review: undefined, dims: { ...filters.dims, missed_reason: '' } }), [all, filters]);
+  const missed = useMemo(() => filterTrades(allMissed, filters), [allMissed, filters]);
   const real = useMemo(() => performance(taken), [taken]);
   const potential = useMemo(() => performance([...taken, ...missed]), [taken, missed]);
   const missedWins = missed.filter((t) => outcomeOf(t) === 'win');
@@ -47,7 +56,13 @@ export function MissedTradesPage({ trades: repo }: { trades: TradeRepository }) 
     <div className="page">
       <PageHeader title="Journal" description="Missed trades: valid setups you didn't take, and what they would have done." tabs={JOURNAL_TABS} activeTab="missed" />
 
-      {missed.length === 0 ? (
+      {allMissed.length > 0 && (
+        <section className="panel">
+          <TradeFilters trades={allMissed} filters={filters} onChange={setFilters} review={false} reason />
+        </section>
+      )}
+
+      {allMissed.length === 0 ? (
         <div className="panel empty-state">
           <span className="empty-state__icon">
             <Icon name="search" size={20} />

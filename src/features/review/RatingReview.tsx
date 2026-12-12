@@ -1,3 +1,4 @@
+import { RatingCircles } from '../../ui/RatingCircles';
 import { pulse } from '../../ui/motion';
 import { useState } from 'react';
 import { plainError } from '../../domain/plainError';
@@ -78,13 +79,7 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
         {has('review_rating') && (
           <div className="daily-field">
             <span className="label">Review rating {orig !== null && <span className="muted">(at the time: {orig}/5)</span>}</span>
-            <span className="rate-picker" role="radiogroup" aria-label={`Review rating for ${t.currency_pair} on ${t.trade_date}`}>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button key={n} role="radio" aria-checked={rev === n} className={`rate-picker__btn ${rev === n ? 'is-active' : ''}`} onClick={() => onEdit(t, { review_rating: rev === n ? null : n })}>
-                  {n}
-                </button>
-              ))}
-            </span>
+            <RatingCircles label={`Review rating for ${t.currency_pair} on ${t.trade_date}`} value={rev} onChange={(x) => onEdit(t, { review_rating: x })} />
           </div>
         )}
         {has('lesson') && (

@@ -1,4 +1,4 @@
-import { EmotionInsights } from '../moments/EmotionInsights';
+import { EmotionInsights, FeelingsByType } from '../moments/EmotionInsights';
 import type { LocalStorageRows } from '../../domain/centre/playbook';
 import type { Moment } from '../../domain/moments/moments';
 import { useEffect, useMemo, useState } from 'react';
@@ -79,8 +79,23 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
         </div>
       </div>
 
+      {/* Headline figures first, then the written insights, then feelings, then the detail tables. */}
+      {rows.length > 0 && (
+        <div className="metrics metrics--5">
+          <Stat label="Tagged trades" value={tagged.length} foot={`${Math.round((tagged.length / Math.max(all.length, 1)) * 100)}% of all trades`} />
+          <Stat label="Most frequent" value={frequent?.tag ?? '—'} foot={frequent ? `${frequent.taken + frequent.missed} trades` : undefined} />
+          <Stat label="Best state" value={best?.tag ?? '—'} tone={best && (best.avgR ?? 0) > 0 ? 'positive' : undefined} foot={best ? `${fmtR(best.avgR)} avg · ${fmtWinRate(best.winRate)} win` : undefined} />
+          <Stat label="Costliest state" value={worst?.tag ?? '—'} tone={worst && (worst.avgR ?? 0) < 0 ? 'negative' : undefined} foot={worst ? `${fmtR(worst.avgR)} avg · ${fmtWinRate(worst.winRate)} win` : undefined} />
+          <Stat label="Behind most missed trades" value={missedMost?.tag ?? '—'} foot={missedMost ? `${missedMost.missed} missed · ${Math.round(missedMost.missedShare * 100)}% of its trades` : 'No tagged missed trades'} />
+        </div>
+      )}
       <InsightsPanel trades={taken} flow={flow} />
-      <EmotionInsights moments={moments} />
+      {moments.length > 0 && (
+        <div className="psych-pair">
+          <EmotionInsights moments={moments} />
+          <FeelingsByType moments={moments} />
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <div className="empty-state panel">
@@ -97,13 +112,6 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
         </div>
       ) : (
         <>
-          <div className="metrics metrics--5">
-            <Stat label="Tagged trades" value={tagged.length} foot={`${Math.round((tagged.length / Math.max(all.length, 1)) * 100)}% of all trades`} />
-            <Stat label="Most frequent" value={frequent?.tag ?? '—'} foot={frequent ? `${frequent.taken + frequent.missed} trades` : undefined} />
-            <Stat label="Best state" value={best?.tag ?? '—'} tone={best && (best.avgR ?? 0) > 0 ? 'positive' : undefined} foot={best ? `${fmtR(best.avgR)} avg · ${fmtWinRate(best.winRate)} win` : undefined} />
-            <Stat label="Costliest state" value={worst?.tag ?? '—'} tone={worst && (worst.avgR ?? 0) < 0 ? 'negative' : undefined} foot={worst ? `${fmtR(worst.avgR)} avg · ${fmtWinRate(worst.winRate)} win` : undefined} />
-            <Stat label="Behind most missed trades" value={missedMost?.tag ?? '—'} foot={missedMost ? `${missedMost.missed} missed · ${Math.round(missedMost.missedShare * 100)}% of its trades` : 'No tagged missed trades'} />
-          </div>
 
           {byRows.length > 0 && (
             <section className="panel">

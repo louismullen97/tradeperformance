@@ -226,16 +226,18 @@ export function availableTagSources(trades: StandardTrade[]): TagSource[] {
 
 // ── Date presets ─────────────────────────────────────────────────────
 
-export type RangePreset = 'all' | '30d' | '90d' | 'month' | 'ytd';
+export type RangePreset = 'all' | '7d' | '30d' | '90d' | '180d' | '360d' | 'month' | 'ytd';
 
 export function presetRange(preset: RangePreset, today: Date = new Date()): { from?: string; to?: string } {
   const t = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
   const minus = (days: number) => iso(new Date(t.getTime() - days * 86_400_000));
   switch (preset) {
+    case '7d':
     case '30d':
-      return { from: minus(29) };
     case '90d':
-      return { from: minus(89) };
+    case '180d':
+    case '360d':
+      return { from: minus(parseInt(preset, 10) - 1) };
     case 'month':
       return { from: iso(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1))) };
     case 'ytd':
