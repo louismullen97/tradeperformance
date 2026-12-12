@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { TradeRepository } from '../../domain/trades/repository';
-import { missedOnly } from '../../domain/trades/status';
+import { backtestOnly, missedOnly } from '../../domain/trades/status';
 import { PageHeader } from '../../ui/PageHeader';
 
 export type PerformanceSub = 'overview' | 'tags';
@@ -15,59 +15,72 @@ const TABS = [
   { key: 'flow', label: 'Flow', href: '#/psychology/flow' },
 ];
 
-// Analyse either your taken trades or your missed ones; remembered between visits.
+// Analyse your taken, missed or backtested trades; remembered between visits.
+export type AnalyseMode = 'taken' | 'missed' | 'backtest';
+const MODES: { key: AnalyseMode; label: string }[] = [
+  { key: 'taken', label: 'Taken' },
+  { key: 'missed', label: 'Missed' },
+  { key: 'backtest', label: 'Backtests' },
+];
 const KEY = 'tradelens.analyse.v1';
 const EVENT = 'tradelens:analyse';
-const readMissed = () => {
+const readMode = (): AnalyseMode => {
   try {
-    return localStorage.getItem(KEY) === 'missed';
+    const v = localStorage.getItem(KEY);
+    return v === 'missed' || v === 'backtest' ? v : 'taken';
   } catch {
-    return false;
+    return 'taken';
   }
 };
-function setMissed(missed: boolean) {
+export function setAnalyseMode(mode: AnalyseMode) {
   try {
-    localStorage.setItem(KEY, missed ? 'missed' : 'taken');
+    localStorage.setItem(KEY, mode);
   } catch {
     /* optional */
   }
   dispatchEvent(new Event(EVENT));
 }
-export function useAnalyseMissed() {
-  const [missed, set] = useState(readMissed);
+export function useAnalyseMode() {
+  const [mode, set] = useState(readMode);
   useEffect(() => {
-    const on = () => set(readMissed());
+    const on = () => set(readMode());
     addEventListener(EVENT, on);
     return () => removeEventListener(EVENT, on);
   }, []);
-  return missed;
+  return mode;
 }
 
-/** Missed trades dressed as taken, so every Analyse page reads them as if you'd taken them. */
-export function missedView(repo: TradeRepository): TradeRepository {
-  const list = async () => missedOnly(await repo.list()).map((t) => ({ ...t, optional: { ...t.optional, trade_status: null } }));
+/** Missed trades or backtests dressed as taken, so every Analyse page reads them as if you'd taken them. */
+export function analysedView(repo: TradeRepository, mode: AnalyseMode): TradeRepository {
+  if (mode === 'taken') return repo;
+  const pick = mode === 'missed' ? missedOnly : backtestOnly;
+  const list = async () => pick(await repo.list()).map((t) => ({ ...t, optional: { ...t.optional, trade_status: null } }));
   return { list, count: async () => (await list()).length, upsertMany: (t) => repo.upsertMany(t), removeDataset: (id) => repo.removeDataset(id), remove: (id) => repo.remove(id) };
 }
 
+const DESCRIPTION: Partial<Record<AnalyseMode, string>> = {
+  missed: 'Your missed trades, analysed as if you had taken them.',
+  backtest: 'Your backtests, analysed as if you had taken them.',
+};
+
 export function PerformanceTabs({ active, description, actions }: { active: AnalyseTab; description?: ReactNode; actions?: ReactNode }) {
-  const missed = useAnalyseMissed();
+  const mode = useAnalyseMode();
   return (
     <PageHeader
       title="Analyse"
       className="page-header--analyse"
-      description={missed ? 'Your missed trades, analysed as if you had taken them.' : (description ?? 'How your trades perform across setups, tags and conditions.')}
+      description={DESCRIPTION[mode] ?? description ?? 'How your trades perform across setups, tags and conditions.'}
       tabs={TABS}
       activeTab={active}
       actions={
         <>
           {actions}
           <div className="segmented" role="group" aria-label="Trades to analyse">
-            <button className={missed ? '' : 'is-active'} aria-pressed={!missed} onClick={() => setMissed(false)}>
-              Taken
-            </button>
-            <button className={missed ? 'is-active' : ''} aria-pressed={missed} onClick={() => setMissed(true)}>
-              Missed
-            </button>
+            {MODES.map((m) => (
+              <button key={m.key} className={mode === m.key ? 'is-active' : ''} aria-pressed={mode === m.key} onClick={() => setAnalyseMode(m.key)}>
+                {m.label}
+              </button>
+            ))}
           </div>
         </>
       }

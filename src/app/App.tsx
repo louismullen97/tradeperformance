@@ -13,7 +13,7 @@ import { PerformanceOverview } from '../features/performance/PerformanceOverview
 import { PsychologyPage } from '../features/psychology/PsychologyPage';
 import { ReviewPage, type ReviewTab } from '../features/review/ReviewPage';
 import type { DailyRepository, PlanRepository } from '../domain/review/daily';
-import { missedView, useAnalyseMissed, type PerformanceSub } from '../features/performance/PerformanceTabs';
+import { analysedView, useAnalyseMode, type PerformanceSub } from '../features/performance/PerformanceTabs';
 import type { ConnectionStatus } from '../sources/http/httpConnector';
 import type { FlowRepository } from '../domain/flow/flow';
 import type { TradeRepository } from '../domain/trades/repository';
@@ -256,8 +256,8 @@ export function App({
     return () => removeEventListener('keydown', onKey);
   });
 
-  const analyseMissed = useAnalyseMissed();
-  const analysed = useMemo(() => (analyseMissed ? missedView(trades) : trades), [analyseMissed, trades]);
+  const analyseMode = useAnalyseMode();
+  const analysed = useMemo(() => analysedView(trades, analyseMode), [analyseMode, trades]);
 
   const { view, sub, period, psych, date, setup } = route;
   const crumb =
@@ -369,15 +369,15 @@ export function App({
         {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
         {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={!demo && hasTrades ? () => void openLog() : undefined} live={!demo} />}
         {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
-        {view === 'performance' && sub === 'overview' && <PerformanceOverview key={String(analyseMissed)} trades={analysed} />}
-        {view === 'performance' && sub === 'tags' && <TagsPerformance key={String(analyseMissed)} trades={analysed} />}
-        {view === 'strategy' && <StrategyPage key={String(analyseMissed)} trades={analysed} setup={setup} />}
+        {view === 'performance' && sub === 'overview' && <PerformanceOverview key={analyseMode} trades={analysed} />}
+        {view === 'performance' && sub === 'tags' && <TagsPerformance key={analyseMode} trades={analysed} />}
+        {view === 'strategy' && <StrategyPage key={analyseMode} trades={analysed} setup={setup} />}
         {view === 'plan' && playbook && <TradingPlanPage trades={trades} playbook={playbook} sync={tradeSync} live={!demo} setup={setup} />}
         {view === 'review' && (
           <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: momentServices, open: openMoment }} forecasts={forecasts} />
         )}
-        {view === 'psychology' && psych === 'overview' && <PsychologyPage key={String(analyseMissed)} trades={analysed} flow={flow} moments={moments} />}
-        {view === 'psychology' && psych === 'flow' && <FlowZonePage key={String(analyseMissed)} trades={analysed} flow={flow} />}
+        {view === 'psychology' && psych === 'overview' && <PsychologyPage key={analyseMode} trades={analysed} flow={flow} moments={moments} />}
+        {view === 'psychology' && psych === 'flow' && <FlowZonePage key={analyseMode} trades={analysed} flow={flow} />}
         {view === 'missed' && <MissedTradesPage trades={trades} />}
         {view === 'lab' && <LabPage trades={trades} services={lessonServices} />}
         {view === 'imports' && <ImportWizard services={services} />}

@@ -11,6 +11,7 @@ import { pulse } from '../../ui/motion';
 import { PageWindow } from '../../ui/PageWindow';
 import { fmtDate, fmtR, Icon, signTone, Spinner } from '../../ui/primitives';
 import { TradeFilters } from '../journal/TradeFilters';
+import { setAnalyseMode } from '../performance/PerformanceTabs';
 import { deleteCentreRow, saveCentreRow, saveLesson, type LessonServices } from './saveLesson';
 
 type TestDraft = Omit<StrategyTest, 'id' | 'source'>;
@@ -295,7 +296,7 @@ function TestDetail({ test, trades, services, onEdit, onVerdict, onLesson }: { t
         <button className="btn btn--sm" onClick={onEdit}>
           Edit
         </button>
-        <a className="link small" href={journalLink({ dims: q.dims, from: q.from, to: q.to, tag: q.tag }, '#/performance')}>
+        <a className="link small" href={journalLink({ dims: q.dims, from: q.from, to: q.to, tag: q.tag }, '#/performance')} onClick={() => setAnalyseMode('backtest')}>
           Open in Analyse
         </a>
         {test.source.recordUrl && (
