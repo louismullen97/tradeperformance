@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { breakdown, dailyEquity, dailyStats, performance } from '../../domain/analytics/analytics';
 import { getDimension } from '../../domain/analytics/dimensions';
 import { tagSummary, type TagTone } from '../../domain/tags/tags';
-import { periodRange, shiftPeriod, PERIOD_NOUN, type ReviewPeriod } from '../../domain/analytics/review';
+import { likeForLike, periodRange, shiftPeriod, PERIOD_NOUN, type ReviewPeriod } from '../../domain/analytics/review';
 import type { FlowEntry, FlowRepository } from '../../domain/flow/flow';
 import { buildAsr, PLAN_LABEL, REFLECTION } from '../../domain/review/asr';
 import { loadReflection, reflected } from '../../domain/review/reflection';
@@ -59,13 +59,13 @@ const TABS = [
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-function Delta({ value, unit, invert }: { value: number | null; unit: 'R' | 'pts' | 'count'; invert?: boolean }) {
+function Delta({ value, unit, invert, vs = 'vs prior' }: { value: number | null; unit: 'R' | 'pts' | 'count'; invert?: boolean; vs?: string }) {
   if (value === null) return <span className="delta delta--flat">No prior data</span>;
   const r = Math.round(value * 100) / 100;
   const good = invert ? r < 0 : r > 0;
   const cls = r === 0 ? 'flat' : good ? 'up' : 'down';
-  const text = unit === 'R' ? fmtR(r) : unit === 'pts' ? `${r > 0 ? '+' : ''}${r} pts` : `${r > 0 ? '+' : ''}${r}`;
-  return <span className={`delta delta--${cls}`}>{text} vs prior</span>;
+  const text = unit === 'R' ? fmtR(r) : unit === 'pts' ? `${r > 0 ? '+' : r < 0 ? '\u2212' : ''}${Math.abs(r)} pts` : `${r > 0 ? '+' : r < 0 ? '\u2212' : ''}${Math.abs(r)}`;
+  return <span className={`delta delta--${cls}`}>{text} {vs}</span>;
 }
 
 function TradeList({ title, trades }: { title: string; trades: StandardTrade[] }) {
@@ -128,15 +128,16 @@ const rFormat = (v: number) => (v === 0 ? '0' : `${v > 0 ? '+' : ''}${Number(v.t
 
 const HEADER = {
   title: 'Review',
-  description: 'An ASR is your written review of a day, week, month or quarter. Daily ASRs feed your weekly, monthly and quarterly reviews.',
+  description: 'Your written review of a day, week, month or quarter. Daily reviews feed the weekly, monthly and quarterly ones.',
 };
-const PERIOD_ADJ: Record<ReviewPeriod, string> = {
-  week: 'weekly',
-  month: 'monthly',
-  quarter: 'quarterly',
-};
-/** Weekly: the work first (trades, objectives, reflection), then the reading. */
-const WEEK_ORDER = ['focus', 'metrics', 'equity', 'forecast', 'subs', 'trades', 'decisions', 'plan', 'reflection', 'setups', 'tags', 'missed', 'disc', 'gaps'];
+/** Weekly: five steps, the work first and the reading in the middle, one step on screen at a time. */
+const WEEK_STEPS = [
+  { label: 'Trades', keys: ['trades'] },
+  { label: 'Skips', keys: ['decisions', 'missed'] },
+  { label: 'The week', keys: ['metrics', 'equity', 'forecast', 'subs', 'setups', 'tags', 'disc', 'gaps'] },
+  { label: 'Reflect', keys: ['reflection'] },
+  { label: 'Next week', keys: ['focus', 'plan'] },
+];
 const PERIOD_ORDER = ['metrics', 'subs', 'forecast', 'oldyou', 'focus', 'opps', 'emotions', 'details'];
 /** Month and quarter: the supporting panels, folded under "Details". */
 const DETAIL_ORDER = ['equity', 'disc', 'gaps', 'best', 'setups', 'tags', 'missed'];
@@ -216,11 +217,14 @@ function PeriodReview({
     live: publishing.live,
   });
   const [, setReflectionVersion] = useState(0);
+  const [weekStep, setWeekStep] = useState(0);
+  const [seenWeek, setSeenWeek] = useState('');
 
   const range = anchor ? periodRange(period, anchor) : null;
   const navRef = useRef<HTMLDivElement>(null);
   useSlide(navRef, range?.start ?? '');
-  const prevRange = anchor ? periodRange(period, shiftPeriod(period, anchor, -1)) : null;
+  // An unfinished period is compared with the same number of days of the one before.
+  const prevRange = anchor && range ? likeForLike(range, periodRange(period, shiftPeriod(period, anchor, -1)), todayIso()) : null;
   const inRange = (t: StandardTrade, r: { start: string; end: string }) => t.trade_date >= r.start && t.trade_date <= r.end;
 
   const taken = useMemo(() => (all && range ? all.filter((t) => isTaken(t) && inRange(t, range)) : []), [all, range?.start]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -348,6 +352,7 @@ function PeriodReview({
     .slice(0, 3);
   const missedR = missed.filter((t) => t.result_r > 0).reduce((a, t) => a + t.result_r, 0);
   const noun = PERIOD_NOUN[period];
+  const vs = prevRange?.days ? `vs first ${prevRange.days === 1 ? 'day' : `${prevRange.days} days`} of last ${noun}` : 'vs prior';
   const periodMoments = momentList.filter((m) => momentDay(m) >= range.start && momentDay(m) <= range.end);
   const decisions = decisionSummary(periodMoments.filter(settleable));
   const isCurrent = range.start <= todayIso() && todayIso() <= range.end;
@@ -377,14 +382,14 @@ function PeriodReview({
           label="Net R"
           value={fmtR(perf.netR)}
           tone={perf.netR > 0 ? 'positive' : perf.netR < 0 ? 'negative' : undefined}
-          foot={<Delta value={hasPrev ? perf.netR - prev.netR : null} unit="R" />}
+          foot={<Delta value={hasPrev ? perf.netR - prev.netR : null} unit="R" vs={vs} />}
         />
         <Stat
           label="Win rate"
           value={fmtWinRate(perf.winRate)}
-          foot={<Delta value={hasPrev && perf.winRate !== null && prev.winRate !== null ? Math.round((perf.winRate - prev.winRate) * 100) : null} unit="pts" />}
+          foot={<Delta value={hasPrev && perf.winRate !== null && prev.winRate !== null ? Math.round((perf.winRate - prev.winRate) * 100) : null} unit="pts" vs={vs} />}
         />
-        <Stat label="Trades" value={perf.count} foot={<Delta value={hasPrev ? perf.count - prev.count : null} unit="count" />} />
+        <Stat label="Trades" value={perf.count} foot={<Delta value={hasPrev ? perf.count - prev.count : null} unit="count" vs={vs} />} />
         <Stat label="Profit factor" value={perf.profitFactor === null ? '—' : perf.profitFactor.toFixed(2)} foot={`Prior: ${prev.profitFactor === null ? '—' : prev.profitFactor.toFixed(2)}`} />
         <Stat label="Net P/L" value={fmtPct(perf.netPl)} tone={perf.netPl > 0 ? 'positive' : perf.netPl < 0 ? 'negative' : undefined} foot={`Expectancy ${fmtR(perf.avgR)}`} />
         <Stat
@@ -543,33 +548,19 @@ function PeriodReview({
   const openObjectives = planItems.filter((i) => i.text.trim() && i.status === 'open').length;
   const published = publishedReviews().has(key);
   const weekSteps: WeekStep[] = [
-    {
-      target: 'review-trades',
-      label: 'Assess trades',
-      done: pendingTrades === 0,
-      detail: weekTrades.length ? `${weekTrades.length - pendingTrades} of ${weekTrades.length}` : undefined,
-    },
-    ...(decisions.total
-      ? [{ target: 'review-decisions', label: 'Settle decisions', done: decisions.settled === decisions.total, detail: `${decisions.settled} of ${decisions.total}` }]
-      : []),
-    {
-      target: 'review-objectives',
-      label: 'Review objectives',
-      done: openObjectives === 0,
-      detail: openObjectives ? `${openObjectives} open` : undefined,
-    },
-    {
-      target: 'review-reflection',
-      label: 'Reflect',
-      done: reflected(loadReflection(key)),
-    },
-    {
-      target: 'review-objectives',
-      label: 'Set next week',
-      done: nextItems.some((i) => i.text.trim()),
-      detail: undefined,
-    },
+    { label: 'Trades', done: pendingTrades === 0, detail: weekTrades.length ? `${weekTrades.length - pendingTrades} of ${weekTrades.length}` : undefined },
+    { label: 'Skips', done: decisions.settled === decisions.total, detail: decisions.total ? `${decisions.settled} of ${decisions.total}` : missed.length ? `${missed.length} missed` : undefined },
+    // Nothing to tick here: done once you've looked at it this week.
+    { label: 'The week', done: seenWeek === key || weekStep === 2 },
+    { label: 'Reflect', done: reflected(loadReflection(key)) },
+    { label: 'Next week', done: openObjectives === 0 && nextItems.some((i) => i.text.trim()), detail: openObjectives ? `${openObjectives} open` : undefined },
   ];
+  const step = Math.min(weekStep, WEEK_STEPS.length - 1);
+  const pickStep = (i: number) => {
+    if (step === 2) setSeenWeek(key);
+    setWeekStep(i);
+    document.getElementById('week-steps')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
     <div className="page">
@@ -591,7 +582,7 @@ function PeriodReview({
         {period !== 'week' && (taken.length > 0 || missed.length > 0) && (
           <div className="period-nav__actions">
             <button className="btn btn--sm btn--primary" onClick={() => setAsrOpen(true)}>
-              <Icon name="send" size={14} /> Create {PERIOD_ADJ[period]} ASR
+              <Icon name="send" size={14} /> Create review page
             </button>
           </div>
         )}
@@ -637,8 +628,9 @@ function PeriodReview({
         </>
       ) : (
         <>
-          {period === 'week' && <WeekChecklist steps={weekSteps} published={published} onPublish={() => setAsrOpen(true)} />}
-          {(period === 'week' ? WEEK_ORDER : PERIOD_ORDER).map((k) => (
+          {period === 'week' && <WeekChecklist steps={weekSteps} active={step} onPick={pickStep} published={published} onPublish={() => setAsrOpen(true)} />}
+          {period === 'week' && step === 1 && decisions.total === 0 && missed.length === 0 && <p className="panel muted week-empty">No skipped or missed trades this week.</p>}
+          {(period === 'week' ? WEEK_STEPS[step].keys : PERIOD_ORDER).map((k) => (
             <Fragment key={k}>
               {k === 'focus' ? (
                 focusPanel
@@ -654,14 +646,26 @@ function PeriodReview({
               )}
             </Fragment>
           ))}
-          {period === 'week' && (
+          {period === 'week' && step < WEEK_STEPS.length - 1 && (
+            <div className="week-next">
+              {step > 0 && (
+                <button className="btn btn--ghost" onClick={() => pickStep(step - 1)}>
+                  Back
+                </button>
+              )}
+              <button className="btn btn--primary" onClick={() => pickStep(step + 1)}>
+                Next: {WEEK_STEPS[step + 1].label}
+              </button>
+            </div>
+          )}
+          {period === 'week' && step === WEEK_STEPS.length - 1 && (
             <section className="panel review-generate">
               <div>
-                <h2 className="section-title">Weekly report</h2>
+                <h2 className="section-title">Weekly review page</h2>
                 <p className="section-sub">Every trade and missed trade as a dropdown with its before vs after, plus your stats, objectives and reflection, as one page in Notion.</p>
               </div>
               <button className="btn btn--primary" onClick={() => setAsrOpen(true)}>
-                <Icon name="send" size={14} /> {published ? 'Generate again' : 'Generate report'}
+                <Icon name="send" size={14} /> {published ? 'Create again' : 'Create review page'}
               </button>
             </section>
           )}

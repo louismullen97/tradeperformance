@@ -422,11 +422,14 @@ button.highlight:hover {
   margin-left: 0;
 }
 .tag-table tr.is-low td,
-.psych-table tr.is-low td {
+.psych-table tr.is-low td,
+.breakdown-table tr.is-low td {
   color: var(--text-2);
 }
 .tag-table tr.is-low .share__fill,
-.psych-table tr.is-low .count-bar__fill {
+.psych-table tr.is-low .count-bar__fill,
+.breakdown-table tr.is-low .winrate__bar,
+.breakdown-table tr.is-low .dbar__fill {
   opacity: 0.55;
 }
 
@@ -4116,6 +4119,10 @@ button.tp-more:hover {
 }
 
 /* ── Page window: a page centred over the dimmed app (PageWindow) ─────────── */
+.page-window:focus {
+  outline: none;
+}
+
 .page-window {
   position: fixed;
   top: 50%;
@@ -4796,3 +4803,89 @@ button.tp-more:hover {
 .test-verdicts { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
 .lesson-source label { display: flex; flex-direction: column; gap: 4px; }
 @media (prefers-reduced-motion: reduce) { .test-ring__fill, .test-bar > span { transition: none; } }
+
+/* Journal: rows come in pages of 100 */
+.journal-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 0 4px;
+}
+
+/* Journal: the review backlog as one task */
+.backlog {
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+.backlog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* First sync: each database as it's read */
+.first-run {
+  margin-bottom: 16px;
+}
+.first-run__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-5);
+}
+.first-run__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--divider);
+}
+.first-run__row.is-waiting > span:first-child {
+  color: var(--text-2);
+}
+.first-run__done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px var(--space-5) var(--space-5);
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--gain-soft);
+}
+
+/* Log trade step 1: the rest of the trade folds under "More details" */
+.quick-log__more {
+  margin-top: var(--space-4);
+}
+.quick-log__more > summary {
+  padding: 6px 0;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.quick-log__more[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
+/* Weekly review: the step on screen, and Back / Next under it */
+.week-steps__step.is-active {
+  background: var(--text-1);
+  color: var(--surface);
+}
+.week-steps__step.is-active .week-steps__detail {
+  color: inherit;
+  opacity: 0.8;
+}
+.week-empty {
+  padding: var(--space-4) var(--space-5);
+}
+.week-next {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

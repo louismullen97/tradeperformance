@@ -228,6 +228,16 @@ export function availableTagSources(trades: StandardTrade[]): TagSource[] {
 
 export type RangePreset = 'all' | '7d' | '30d' | '90d' | '180d' | '360d' | 'month' | 'ytd';
 
+/** The one list of periods every page offers, shortest first. */
+export const PERIODS: { key: RangePreset; label: string }[] = [
+  { key: '7d', label: '7D' },
+  { key: '30d', label: '30D' },
+  { key: '90d', label: '90D' },
+  { key: '180d', label: '180D' },
+  { key: '360d', label: '360D' },
+  { key: 'all', label: 'All time' },
+];
+
 export function presetRange(preset: RangePreset, today: Date = new Date()): { from?: string; to?: string } {
   const t = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
   const minus = (days: number) => iso(new Date(t.getTime() - days * 86_400_000));

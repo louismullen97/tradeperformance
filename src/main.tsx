@@ -114,7 +114,7 @@ async function main() {
         status={status}
         demo={demo}
         hasTrades={hasTrades}
-        onSync={demo ? undefined : (force) => autoSync(services, tradeSync, force ? { minGapMs: 0 } : {})}
+        onSync={demo ? undefined : (force, onProgress) => autoSync(services, tradeSync, { ...(force ? { minGapMs: 0 } : {}), onProgress })}
         sendEdit={demo ? undefined : (req) => sendTradeEdit(NOTION_API, req)}
       />
     </StrictMode>,

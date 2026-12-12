@@ -16,7 +16,7 @@ import { centreTarget } from '../../domain/centre/settings';
 /** Everything you log at the time of the trade, in one list. Post-trade fields are filled in later, in the weekly review. */
 /** Three short steps instead of one long sheet; you can log from any step once the trade's basics are in. */
 const STEPS = [
-  { title: 'The trade', fields: ['currency_pair', 'direction', 'setup', 'trade_date', 'account', 'risk_percentage', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style'] },
+  { title: 'The trade', fields: ['currency_pair', 'setup', 'direction', 'risk_percentage', 'trade_date', 'account', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style'] },
   { title: 'Why you took it', fields: ['pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'execution_rating'] },
   { title: 'Notes & photos', fields: [] },
 ];
@@ -41,6 +41,8 @@ function remember(values: Record<string, TradeFieldValue>) {
     // Storage unavailable: the next log just starts blank.
   }
 }
+/** Step 1 shows these first; the rest of the step folds under "More details". */
+const MAIN = ['currency_pair', 'setup', 'direction', 'risk_percentage', 'trade_date', 'account'];
 const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percentage', 'profit_loss_percentage']);
 const KIND_LABEL = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
@@ -197,6 +199,20 @@ export function QuickLogDialog({
           <RatingCircles label="Rating at the time" value={typeof v === 'number' ? v : null} onChange={(x) => set(k, x)} />
         </div>
       );
+    // Two choices: one tap each, not a menu.
+    if (k === 'direction' && prop.options?.length && prop.options.length <= 3)
+      return (
+        <div key={k} className="field">
+          <span className="label" id="quick-log-direction">{label}</span>
+          <span className="segmented segmented--pills" role="radiogroup" aria-labelledby="quick-log-direction">
+            {prop.options.map((o) => (
+              <button key={o} type="button" role="radio" aria-checked={v === o} className={v === o ? 'is-active' : ''} onClick={() => set(k, v === o ? null : o)}>
+                {o}
+              </button>
+            ))}
+          </span>
+        </div>
+      );
     // Pairs are typed in full ("gbpjpy"); a select would jump on the first letter only.
     if (k === 'currency_pair' && prop.options?.length)
       return (
@@ -251,6 +267,9 @@ export function QuickLogDialog({
     );
   };
 
+  // Up front: the basics and a P/L that's required (missed and backtest trades).
+  const up = (k: string) => MAIN.includes(k) || (k === 'profit_loss_percentage' && !plOptional) || (k === 'missed_reason' && missedTrade);
+  const moreSet = (current?.fields ?? []).filter((k) => !up(k) && values[k] !== null && values[k] !== undefined && values[k] !== '').map((k) => String(values[k]));
   const pair = typeof values.currency_pair === 'string' ? values.currency_pair : '';
   const date = typeof values.trade_date === 'string' && values.trade_date ? values.trade_date : today();
   return (
@@ -294,7 +313,22 @@ export function QuickLogDialog({
                 ))}
               </nav>
               <div className="quick-log__body">
-                {current.fields.length > 0 && <div className="quick-log__grid">{current.fields.map(input)}</div>}
+                {at === 0 ? (
+                  <>
+                    <div className="quick-log__grid">{current.fields.filter(up).map(input)}</div>
+                    {current.fields.some((k) => !up(k)) && (
+                      <details className="quick-log__more">
+                        <summary>
+                          More details
+                          {moreSet.length > 0 && <span className="muted"> · {moreSet.join(' · ')}</span>}
+                        </summary>
+                        <div className="quick-log__grid">{current.fields.filter((k) => !up(k)).map(input)}</div>
+                      </details>
+                    )}
+                  </>
+                ) : (
+                  current.fields.length > 0 && <div className="quick-log__grid">{current.fields.map(input)}</div>
+                )}
                 {current.last && (
                   <>
                     <h3>Notes</h3>

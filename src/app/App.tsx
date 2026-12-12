@@ -1,7 +1,9 @@
 import { Icon, Spinner } from '../ui/primitives';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadCentre } from '../domain/centre/settings';
-import type { AutoSyncResult } from '../domain/centre/sync';
+import type { AutoSyncResult, SyncRow } from '../domain/centre/sync';
+import { FirstRun, type FirstRunState } from './FirstRun';
+import { summarise } from '../domain/trades/summary';
 import { plainError } from '../domain/plainError';
 import { ImportWizard } from '../features/import-wizard/ImportWizard';
 import type { ImportServices } from '../features/import-wizard/useImportWizard';
@@ -101,7 +103,7 @@ export function App({
   playbook,
   status,
   demo,
-  hasTrades,
+  hasTrades: hadTrades,
   onSync,
   sendEdit,
 }: {
@@ -120,10 +122,13 @@ export function App({
   demo: boolean;
   hasTrades: boolean;
   /** Pull fresh data from Notion; `force` skips the "synced recently" check. */
-  onSync?: (force: boolean) => Promise<AutoSyncResult>;
+  onSync?: (force: boolean, onProgress?: (rows: SyncRow[]) => void) => Promise<AutoSyncResult>;
   /** Write a page to a Notion database (absent in demo mode). */
   sendEdit?: (req: UpdateTradeRequest) => Promise<unknown>;
 }) {
+  // Set again after a sync, so a first sync shows Log trade and the Dashboard without a reload.
+  const [hasTrades, setHasTrades] = useState(hadTrades);
+  const [firstRun, setFirstRun] = useState<FirstRunState | null>(null);
   const fallback: View = hasTrades ? 'overview' : 'settings';
   const [route, setRoute] = useState<Route>(() => routeFromHash(fallback));
 
@@ -151,15 +156,26 @@ export function App({
     async (force: boolean) => {
       if (!onSync) return;
       setSync((s) => ({ ...s, state: 'syncing' }));
+      // The very first sync is shown database by database; later ones stay in the sidebar.
+      const first = !loadCentre().lastSync;
+      if (first) setFirstRun({ rows: [] });
       try {
-        const r = await onSync(force);
-        if (r === 'synced') window.dispatchEvent(new Event(NOTION_SYNCED));
+        const r = await onSync(force, first ? (rows) => setFirstRun({ rows }) : undefined);
+        if (r === 'synced') {
+          const all = await trades.list();
+          setHasTrades(all.length > 0);
+          const taken = takenOnly(all);
+          const s = summarise(taken);
+          if (first) setFirstRun((f) => f && { ...f, done: { trades: taken.length, netR: s.netR, winRate: s.winRate } });
+          window.dispatchEvent(new Event(NOTION_SYNCED));
+        } else if (first) setFirstRun(null);
         setSync({ state: 'idle', lastSync: loadCentre().lastSync, message: r === 'nothing_found' ? 'no Trading Centre databases found' : undefined });
       } catch (e) {
+        if (first) setFirstRun(null);
         setSync((s) => ({ ...s, state: 'error', message: plainError(e, "Couldn't reach Notion.") }));
       }
     },
-    [onSync],
+    [onSync, trades],
   );
   // Keep Tradelens in step with Notion without a manual sync.
   useEffect(() => void runSync(false), [runSync]);
@@ -269,13 +285,14 @@ export function App({
     <AppShell
       view={view}
       sub={crumb}
+      onLog={!demo && hasTrades ? { label: 'Log', run: () => void openLog() } : { label: 'Moment', run: () => openMoment(null) }}
       action={
         <>
           <button className="btn btn--sm btn--pill" onClick={() => openMoment(null)} title="New Moment (M)" aria-keyshortcuts="M">
             + Moment
           </button>
           {!demo && hasTrades && (
-            <button className={`btn btn--sm btn--pill ${logSave === 'saved' ? 'is-saved' : ''}`} onClick={() => void openLog()} disabled={logSave === 'saving'} aria-live="polite">
+            <button className={`btn btn--sm btn--pill topbar__log ${logSave === 'saved' ? 'is-saved' : ''}`} onClick={() => void openLog()} disabled={logSave === 'saving'} aria-live="polite">
               {logSave === 'saving' ? (
                 <>
                   <Spinner /> Saving trade…
@@ -367,6 +384,7 @@ export function App({
           </button>
         </p>
       )}
+      {firstRun && <FirstRun state={firstRun} onClose={() => setFirstRun(null)} />}
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
         {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={!demo && hasTrades ? () => void openLog() : undefined} live={!demo} />}

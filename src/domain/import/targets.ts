@@ -163,7 +163,7 @@ export function dailyReviewFrom(r: RecordValidation, dataset: SourceDataset): Da
 export function createDailyTarget(repo: DailyRepository): ImportTarget {
   return {
     key: 'daily',
-    label: 'Daily ASR',
+    label: 'Daily reviews',
     description: 'One review per trading day: performance and flow scores, wins, mistakes, emotions and notes.',
     noun: 'daily reviews',
     fields: DAILY_FIELDS,

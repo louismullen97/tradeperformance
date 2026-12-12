@@ -26,7 +26,7 @@ export function DaySummaries({ rows, today }: { rows: DayRow[]; today: string })
       <header className="panel__head">
         <div>
           <h2 className="section-title">Daily summaries</h2>
-          <p className="section-sub">Each day's result next to how you rated it. Click a day to open its Daily ASR.</p>
+          <p className="section-sub">Each day's result next to how you rated it. Click a day to open its daily review.</p>
         </div>
       </header>
       <div className="day-cards">
@@ -56,7 +56,7 @@ export function DaySummaries({ rows, today }: { rows: DayRow[]; today: string })
               ) : (
                 !future && (
                   <span className="day-card__missing">
-                    <Icon name="alert" size={12} /> No Daily ASR
+                    No daily review
                   </span>
                 )
               )}
@@ -87,7 +87,7 @@ export function DisciplinePanel({ d, q }: { d: Discipline; q: TradeQuality }) {
         </div>
       </header>
       <div className="metrics metrics--inset">
-        <Stat label="Daily ASRs logged" value={`${d.logged}/${d.days}`} foot={d.days - d.logged > 0 ? `${d.days - d.logged} day${d.days - d.logged === 1 ? '' : 's'} missing` : 'Every day logged'} />
+        <Stat label="Daily reviews written" value={`${d.logged}/${d.days}`} foot={d.days - d.logged > 0 ? `${d.days - d.logged} day${d.days - d.logged === 1 ? '' : 's'} missing` : 'Every day logged'} />
         <Stat label="Wins to mistakes" value={winsToMistakes(d.winsCount, d.mistakesCount)} foot={`${d.winsCount} positive · ${d.mistakesCount} negative tags`} />
         <Stat label="Avg performance" value={score(d.avgPerformance)} unit="/10" foot={`Green days ${score(d.performanceOnGreen)} · red ${score(d.performanceOnRed)}`} />
         <Stat label="Good trades" value={fmtR(q.good.netR)} tone={q.good.netR > 0 ? 'positive' : q.good.netR < 0 ? 'negative' : undefined} foot={`${q.good.count} trade${q.good.count === 1 ? '' : 's'} with only good behaviour`} />
@@ -294,7 +294,7 @@ export function GapsPanel({ g, onFocus, focused }: { g: OpportunityGaps; onFocus
       text: <>Leak: <strong>{l.factors.map((f) => f.value).join(' + ')}</strong> — {fmtR(l.stats.avgR)} per trade over {l.stats.count} trades.</>,
       focus: { source: l.key, label: l.factors.map((f) => f.value).join(' + '), goal: 'better_r' },
     });
-  if (g.unloggedDays) items.push({ icon: 'info', text: <>{g.unloggedDays} trading day{g.unloggedDays === 1 ? '' : 's'} without a Daily ASR — gaps in the data hide patterns.</> });
+  if (g.unloggedDays) items.push({ icon: 'info', text: <>{g.unloggedDays} trading day{g.unloggedDays === 1 ? '' : 's'} without a daily review. Gaps in the data hide patterns.</> });
   return (
     <section className="panel">
       <header className="panel__head">

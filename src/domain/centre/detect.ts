@@ -12,7 +12,7 @@ export type CentreRole = 'trades' | 'daily' | 'flow' | 'plans' | 'playbook' | 'a
 
 export const ROLE_LABEL: Record<CentreRole, string> = {
   trades: 'Trade journal',
-  daily: 'Daily ASR',
+  daily: 'Daily reviews',
   flow: 'Flow log',
   plans: 'Plans',
   playbook: 'Playbook',

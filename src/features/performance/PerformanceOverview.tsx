@@ -5,6 +5,7 @@ import {
   availableTagSources,
   breakdown,
   performance,
+  PERIODS,
   presetRange,
   tagDifference,
   MIN_TAG_SAMPLE,
@@ -18,19 +19,12 @@ import type { StandardTrade } from '../../domain/trades/types';
 import { EquityCurve } from '../../ui/charts/EquityCurve';
 import { takenOnly } from '../../domain/trades/status';
 import { hasTags, type TagRef } from '../../domain/analytics/strategy';
-import { BreakdownTable } from './BreakdownTable';
+import { BreakdownTable, MIN_SAMPLE } from './BreakdownTable';
 import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
 import { PerformanceTabs } from './PerformanceTabs';
 import { FilterSelect } from '../../ui/FilterSelect';
 import { Badge, fmtDate, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 
-const PRESETS: { key: RangePreset; label: string }[] = [
-  { key: 'all', label: 'All time' },
-  { key: 'month', label: 'This month' },
-  { key: '30d', label: '30D' },
-  { key: '90d', label: '90D' },
-  { key: 'ytd', label: 'YTD' },
-];
 
 /** Dimensions offered as filters, in the order traders think about them. */
 const FILTER_KEYS = ['strategy', 'timeframe', 'management_style', 'trading_session', 'currency_pair', 'direction', 'entry_type', 'account'];
@@ -46,7 +40,7 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
   };
   const dims = query.dims;
   const setDims = (d: Record<string, string>) => setQuery({ ...query, dims: d });
-  const preset = PRESETS.find((p) => {
+  const preset = PERIODS.find((p) => {
     const r = presetRange(p.key);
     return r.from === query.from && r.to === query.to;
   })?.key;
@@ -66,6 +60,7 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
   const filter: TradeFilter = { dims, from: query.from, to: query.to };
   const trades = useMemo(() => applyFilter(all ?? [], filter, dimensions).filter((t) => hasTags(t, tags)), [all, query, dimensions, tags]); // eslint-disable-line react-hooks/exhaustive-deps
   const perf = useMemo(() => performance(trades), [trades]);
+  const few = perf.count > 0 && perf.count < MIN_SAMPLE ? `Only ${perf.count} trade${perf.count === 1 ? '' : 's'}: too few to rely on` : null;
   const equity = useMemo(() => {
     const sorted = [...trades].sort((a, b) => a.trade_date.localeCompare(b.trade_date));
     return cumulativeR(sorted).map((p, i) => ({ ...p, tradeR: sorted[i].result_r, label: `${sorted[i].currency_pair} ${sorted[i].setup}` }));
@@ -102,7 +97,7 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
           {/* One filter row, above everything it affects. */}
           <div className="filter-bar">
             <div className="segmented" role="radiogroup" aria-label="Date range">
-              {PRESETS.map((p) => (
+              {PERIODS.map((p) => (
                 <button key={p.key} role="radio" aria-checked={preset === p.key} className={preset === p.key ? 'is-active' : ''} onClick={() => setPreset(p.key)}>
                   {p.label}
                 </button>
@@ -158,10 +153,10 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
 
           <div className="metrics metrics--6">
             <Stat label={filtered ? 'Trades (filtered)' : 'Trades'} value={perf.count} foot={`${perf.wins}W · ${perf.losses}L · ${perf.breakeven} BE`} />
-            <Stat label="Win rate" value={fmtWinRate(perf.winRate)} foot="Breakevens excluded" />
+            <Stat label="Win rate" value={fmtWinRate(perf.winRate)} foot={few ?? 'Breakevens excluded'} />
             <Stat label="Net R" value={fmtR(perf.netR)} tone={perf.netR > 0 ? 'positive' : perf.netR < 0 ? 'negative' : undefined} foot={`Net ${fmtPct(perf.netPl)}`} />
             <Stat label="Expectancy" value={fmtR(perf.avgR)} foot={`Avg win ${fmtR(perf.avgWinR)} · loss ${fmtR(perf.avgLossR)}`} />
-            <Stat label="Profit factor" value={perf.profitFactor === null ? '—' : perf.profitFactor.toFixed(2)} foot="R won ÷ R lost" />
+            <Stat label="Profit factor" value={perf.profitFactor === null ? '—' : perf.profitFactor.toFixed(2)} foot={few ?? 'R won ÷ R lost'} />
             <Stat label="Max drawdown" value={perf.maxDrawdownR ? `\u2212${perf.maxDrawdownR.toFixed(2)}R` : '0R'} tone={perf.maxDrawdownR ? 'negative' : undefined} foot={`Streaks ${perf.longestWinStreak}W / ${perf.longestLossStreak}L`} />
           </div>
 

@@ -61,15 +61,20 @@ const offsetOf = (el: HTMLElement) => {
  * dragged): FLIP. Positions are relative to the container, so scrolling doesn't count. Other layout
  * changes (a card opening) just re-measure, so keepPlace can hold the page still.
  */
+const FLIP_MAX = 100;
+
 export function useFlip(ref: RefObject<HTMLElement | null>, order: string) {
   const last = useRef(new Map<string, { x: number; y: number }>());
   const lastOrder = useRef(order);
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box) return;
+    const items = box.querySelectorAll<HTMLElement>('[data-flip]');
+    // Measuring every row forces a layout per row; past ~100 that costs more than the glide is worth.
+    if (items.length > FLIP_MAX) return void last.current.clear();
     const origin = box.getBoundingClientRect();
     const next = new Map<string, { x: number; y: number }>();
-    for (const el of box.querySelectorAll<HTMLElement>('[data-flip]')) {
+    for (const el of items) {
       const id = el.dataset.flip!;
       // Where it is now, mid-glide included, before the old glide stops.
       const now = offsetOf(el);

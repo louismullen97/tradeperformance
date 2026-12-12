@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { psychologyBreakdown } from '../analytics/psychology';
-import { periodRange, shiftPeriod } from '../analytics/review';
+import { likeForLike, periodRange, shiftPeriod } from '../analytics/review';
 import type { StandardTrade } from '../trades/types';
 
 let n = 0;
@@ -38,5 +38,19 @@ describe('psychology', () => {
     expect(fear).toMatchObject({ taken: 1, losses: 1, missed: 2 });
     expect(fear.missedShare).toBeCloseTo(2 / 3);
     expect(rows.find((r) => r.tag === 'Felt calm')).toMatchObject({ wins: 2, winRate: 1, avgR: 1.75 });
+  });
+});
+
+describe('likeForLike', () => {
+  const dec = periodRange('month', '2026-12-12');
+  const nov = periodRange('month', '2026-11-01');
+  it('cuts the prior month to the same days while the month is running', () => {
+    expect(likeForLike(dec, nov, '2026-12-12')).toMatchObject({ start: '2026-11-01', end: '2026-11-12', days: 12 });
+  });
+  it('uses the whole prior month once the month is over', () => {
+    expect(likeForLike(nov, periodRange('month', '2026-10-01'), '2026-12-12')).toMatchObject({ end: '2026-10-31', days: null });
+  });
+  it('never runs past the end of a shorter prior month', () => {
+    expect(likeForLike(periodRange('month', '2027-03-01'), periodRange('month', '2027-02-01'), '2027-03-30').end).toBe('2027-02-28');
   });
 });

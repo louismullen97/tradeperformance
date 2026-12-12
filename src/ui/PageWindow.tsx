@@ -3,6 +3,7 @@ import { Icon } from './primitives';
 
 /** Stacking order shared by every open page: the last one opened is on top. */
 let top = 60;
+const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 type Size = { w: number; h: number };
 const SIZE_KEY = 'tradelens.page.v1';
@@ -81,13 +82,36 @@ export function PageWindow({
     if (open && reveal) setZ(++top);
   }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Focus moves into the page when it opens and back to what opened it when it closes.
   useEffect(() => {
     if (!open) return;
-    // Escape closes only the front page.
+    const opener = document.activeElement as HTMLElement | null;
+    const raf = requestAnimationFrame(() => {
+      const el = ref.current;
+      if (!el || el.contains(document.activeElement)) return;
+      (el.querySelector<HTMLElement>('.page-window__body ' + FOCUSABLE) ?? el).focus();
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    // Escape closes only the front page; Tab stays inside it.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' && e.key !== 'Tab') return;
       const shown = [...document.querySelectorAll<HTMLElement>('.page-window')];
-      if (shown.sort((a, b) => +a.style.zIndex - +b.style.zIndex).pop() === ref.current) onClose();
+      if (shown.sort((a, b) => +a.style.zIndex - +b.style.zIndex).pop() !== ref.current) return;
+      if (e.key === 'Escape') return onClose();
+      const all = [...ref.current!.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null);
+      const i = all.indexOf(document.activeElement as HTMLElement);
+      const next = e.shiftKey ? (i <= 0 ? all.at(-1) : null) : i === -1 || i === all.length - 1 ? all[0] : null;
+      if (next) {
+        e.preventDefault();
+        next.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -164,6 +188,8 @@ export function PageWindow({
         ref={ref}
         className={`page-window ${big ? 'is-max' : ''} ${resizing ? 'is-resizing' : ''}`}
         role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
         aria-label={typeof title === 'string' ? title : 'Page'}
         style={{ zIndex: z * 2, ...(size && ({ '--pw-w': `${size.w}px`, '--pw-h': `${size.h}px` } as CSSProperties)) }}
       >

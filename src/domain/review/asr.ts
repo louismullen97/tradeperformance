@@ -236,7 +236,7 @@ function planBlocks(period: ReviewPeriod, items: PlanItem[] | undefined): AsrBlo
 function disciplineBlocks(rows: DayRow[], taken: StandardTrade[], today?: string): AsrBlock[] {
   const d = discipline(rows, today);
   const q = tradeQuality(taken);
-  const items: Rich[] = [[span('Daily ASRs logged: '), span(`${d.logged} of ${d.days} days`, { bold: true })]];
+  const items: Rich[] = [[span('Daily reviews written: '), span(`${d.logged} of ${d.days} days`, { bold: true })]];
   if (d.winsCount || d.mistakesCount) items.push([span('Wins to mistakes: '), span(winsToMistakes(d.winsCount, d.mistakesCount), { bold: true })]);
   if (d.avgPerformance !== null) items.push([span('Average performance score: '), span(`${score(d.avgPerformance)} / 10`, { bold: true })]);
   if (d.performanceOnGreen !== null || d.performanceOnRed !== null)
@@ -334,7 +334,7 @@ function periodSections(input: AsrInput): AsrBlock[] {
     if (g.costliestMistake) items.push([span('Costliest habit: '), span(g.costliestMistake.tag, { bold: true }), span(` · ${r(g.costliestMistake.netR)} over ${g.costliestMistake.count}`)]);
     for (const leak of g.leaks)
       items.push([span('Leak: '), span(leak.factors.map((f) => f.value).join(' + '), { bold: true }), span(` · ${leak.stats.count} trades · ${r(leak.stats.avgR)} avg`, { color: 'red' })]);
-    if (g.unloggedDays) items.push([span(`${g.unloggedDays} trading day${g.unloggedDays === 1 ? '' : 's'} without a Daily ASR`, { color: 'gray' })]);
+    if (g.unloggedDays) items.push([span(`${g.unloggedDays} trading day${g.unloggedDays === 1 ? '' : 's'} without a daily review`, { color: 'gray' })]);
     if (items.length) blocks.push({ type: 'heading', level: 2, text: 'Opportunity gaps' }, { type: 'bullets', items });
     blocks.push(...planBlocks(period, input.plan));
   }

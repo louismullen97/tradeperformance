@@ -62,7 +62,25 @@ export interface ConnectionInfo {
   sync?: SyncStatus;
 }
 
-export function AppShell({ children, connection, view, sub, action }: { children: ReactNode; connection: ConnectionInfo; view: View; sub?: string; action?: ReactNode }) {
+/** Phones: the four everyday places plus Log in the middle; the rest stays in the menu. */
+const TABS = [NAV[0], NAV[1], NAV[2], NAV[3]];
+
+export function AppShell({
+  children,
+  connection,
+  view,
+  sub,
+  action,
+  onLog,
+}: {
+  children: ReactNode;
+  connection: ConnectionInfo;
+  view: View;
+  sub?: string;
+  action?: ReactNode;
+  /** The big middle button of the phone tab bar: log a trade, or a Moment before any trades exist. */
+  onLog?: { label: string; run: () => void };
+}) {
   const [open, setOpen] = useState(false);
   const crumbs = sub ? [...CRUMBS[view], sub] : CRUMBS[view];
 
@@ -126,6 +144,26 @@ export function AppShell({ children, connection, view, sub, action }: { children
         </header>
         <main className="content">{children}</main>
       </div>
+      <nav className="tabbar" aria-label="Main">
+        {TABS.slice(0, 2).map((t) => tab(t, view))}
+        {onLog && (
+          <button type="button" className="tabbar__log" onClick={onLog.run}>
+            <Icon name="plus" size={20} />
+            <span>{onLog.label}</span>
+          </button>
+        )}
+        {TABS.slice(2).map((t) => tab(t, view))}
+      </nav>
     </div>
+  );
+}
+
+function tab(item: (typeof NAV)[number], view: View) {
+  const active = item.view === view || !!item.also?.includes(view);
+  return (
+    <a key={item.label} href={`#/${item.view}`} className={`tabbar__item ${active ? 'is-active' : ''}`} aria-current={active ? 'page' : undefined}>
+      <Icon name={item.icon} size={20} />
+      <span>{item.label === 'Dashboard' ? 'Today' : item.label}</span>
+    </a>
   );
 }

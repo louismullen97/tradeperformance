@@ -196,8 +196,12 @@ export function JournalPage({
 
   const s = useMemo(() => summarise(visible), [visible]);
   const filtered = Object.values(filters.dims).some(Boolean) || Object.entries(filters).some(([k, v]) => k !== 'dims' && v);
+  // Rows in pages of 100: a 1,000-row table froze the page for seconds on every sort.
+  const [shown, setShown] = useState(PAGE);
+  const openAt = expanded ? visible.findIndex((t) => t.id === expanded) : -1;
+  const page = visible.slice(0, Math.max(shown, openAt + 1));
   const rowsRef = useRef<HTMLTableSectionElement>(null);
-  useFlip(rowsRef, useMemo(() => visible.map((t) => t.id).join(), [visible]));
+  useFlip(rowsRef, useMemo(() => page.map((t) => t.id).join(), [page]));
 
   const header = (key: SortKey, label: string) => (
     <th className="num">
@@ -238,6 +242,13 @@ export function JournalPage({
       ].includes(f.key),
   );
   const hasAmount = trades.some((t) => amountOf(t) !== null);
+  // Newest first: the trade you remember best is the quickest to assess.
+  const backlog = trades.filter((t) => reviewState(t) === 'pending').sort((a, b) => b.trade_date.localeCompare(a.trade_date));
+  const reviewNext = (t: StandardTrade) => {
+    if (!visible.includes(t)) setFilters({ dims: {}, review: 'pending' });
+    setExpanded(t.id);
+    requestAnimationFrame(() => document.querySelector(`[data-flip="${CSS.escape(t.id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+  };
 
   return (
     <div className="journal">
@@ -268,6 +279,26 @@ export function JournalPage({
               </li>
             ))}
           </ul>
+        </section>
+      )}
+      {backlog.length > 0 && (
+        <section className="panel backlog">
+          <div>
+            <h2 className="section-title">
+              {backlog.length} trade{backlog.length === 1 ? '' : 's'} to review
+            </h2>
+            <p className="section-sub">Assess each while you still remember it; reviewed trades feed your weekly review.</p>
+          </div>
+          <div className="backlog__actions">
+            {filters.review !== 'pending' && (
+              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setFilters({ ...filters, review: 'pending' })}>
+                Show only these
+              </button>
+            )}
+            <button type="button" className="btn btn--sm btn--primary" onClick={() => reviewNext(backlog[0])}>
+              Review next: {backlog[0].currency_pair}, {fmtDate(backlog[0].trade_date)}
+            </button>
+          </div>
         </section>
       )}
       <CloseTradeDialog trade={closing} sync={sync} connector={connector} onClose={() => setClosing(null)} onClosed={reload} />
@@ -345,7 +376,7 @@ export function JournalPage({
               </tr>
             </thead>
             <tbody ref={rowsRef}>
-              {visible.map((t) => {
+              {page.map((t) => {
                 const open = expanded === t.id;
                 const outcome = outcomeOf(t);
                 const direction = optionalText(t, 'direction');
@@ -368,7 +399,7 @@ export function JournalPage({
                       </td>
                       <td className="journal-table__end">
                         {/* Two states only: amber until assessed, green once reviewed. */}
-                        <span className={`review-dot review-dot--${reviewState(t)}`} title={reviewState(t) === 'reviewed' ? 'Reviewed' : 'Pending review'} aria-label={reviewState(t) === 'reviewed' ? 'Reviewed' : 'Pending review'} />
+                        <span role="img" className={`review-dot review-dot--${reviewState(t)}`} title={reviewState(t) === 'reviewed' ? 'Reviewed' : 'Pending review'} aria-label={reviewState(t) === 'reviewed' ? 'Reviewed' : 'Pending review'} />
                         <button
                           className="icon-btn"
                           aria-expanded={open}
@@ -442,11 +473,21 @@ export function JournalPage({
           </table>
         </div>
         {visible.length === 0 && <p className="empty">No trades match these filters.</p>}
+        {page.length < visible.length && (
+          <div className="journal-more">
+            <span className="muted small">Showing {page.length} of {visible.length}</span>
+            <button type="button" className="btn btn--sm btn--ghost" onClick={() => setShown(page.length + PAGE)}>
+              Show {Math.min(PAGE, visible.length - page.length)} more
+            </button>
+          </div>
+        )}
       </section>
 
     </div>
   );
 }
+
+const PAGE = 100;
 
 export const JOURNAL_TABS = [
   { key: 'taken', label: 'Taken', href: '#/journal' },

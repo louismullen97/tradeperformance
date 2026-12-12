@@ -432,3 +432,61 @@
 .crumbs {
   flex-shrink: 0;
 }
+
+/* Phones: a tab bar at the bottom, in thumb reach */
+.tabbar {
+  display: none;
+}
+@media (max-width: 640px) {
+  .tabbar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: end;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+    background: var(--topbar-bg);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-top: 1px solid var(--divider);
+  }
+  .tabbar__item,
+  .tabbar__log {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-height: 44px;
+    padding: 4px 0;
+    border: 0;
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-size: var(--text-xs);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .tabbar__item.is-active {
+    color: var(--text-1);
+    font-weight: var(--weight-medium);
+  }
+  .tabbar__log svg {
+    box-sizing: content-box;
+    padding: 10px;
+    border-radius: 50%;
+    background: var(--text-1);
+    color: var(--surface);
+  }
+  .tabbar__log {
+    color: var(--text-1);
+    margin-top: -18px;
+  }
+  .content {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+  /* The tab bar's Log replaces the header one; it still shows "Saving trade…" while busy. */
+  .topbar__log:not(:disabled):not(.is-saved) {
+    display: none;
+  }
+}

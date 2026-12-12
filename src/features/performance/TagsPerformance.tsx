@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { applyFilter, presetRange, MIN_TAG_SAMPLE, type RangePreset } from '../../domain/analytics/analytics';
+import { applyFilter, PERIODS, presetRange, MIN_TAG_SAMPLE, type RangePreset } from '../../domain/analytics/analytics';
 import { getDimension } from '../../domain/analytics/dimensions';
 import { availableTagGroups, tagMatrix } from '../../domain/analytics/edge';
 import type { TradeRepository } from '../../domain/trades/repository';
@@ -10,12 +10,6 @@ import { fmtR, fmtWinRate, Icon } from '../../ui/primitives';
 import { PerformanceTabs } from './PerformanceTabs';
 
 const ROW_KEYS = ['setup', 'strategy', 'timeframe', 'currency_pair', 'trading_session', 'management_style'];
-const PRESETS: { key: RangePreset; label: string }[] = [
-  { key: 'all', label: 'All time' },
-  { key: 'month', label: 'This month' },
-  { key: '90d', label: '90D' },
-  { key: 'ytd', label: 'YTD' },
-];
 
 type Metric = 'avgR' | 'winRate' | 'netR' | 'count';
 const METRICS: { key: Metric; label: string }[] = [
@@ -119,7 +113,7 @@ export function TagsPerformance({ trades: repo }: { trades: TradeRepository }) {
               ))}
             </div>
             <div className="segmented" role="radiogroup" aria-label="Date range">
-              {PRESETS.map((p) => (
+              {PERIODS.map((p) => (
                 <button key={p.key} role="radio" aria-checked={preset === p.key} className={preset === p.key ? 'is-active' : ''} onClick={() => setPreset(p.key)}>
                   {p.label}
                 </button>
