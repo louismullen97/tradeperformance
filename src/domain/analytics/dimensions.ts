@@ -40,6 +40,8 @@ export const DIMENSIONS: Dimension[] = [
   { key: 'account', label: 'Account', values: (t) => text(t, 'account') },
   { key: 'missed_reason', label: 'Missed reason', values: (t) => text(t, 'missed_reason') },
   { key: 'weekday', label: 'Day of week', values: (t) => [weekdayOf(t.trade_date)], order: WEEKDAYS },
+  // Only set when Analyse mixes taken, missed and backtested trades.
+  { key: 'analysed_as', label: 'Trade type', values: (t) => text(t, 'analysed_as'), order: ['Taken', 'Missed', 'Backtest'] },
 ];
 
 export function getDimension(key: string): Dimension {

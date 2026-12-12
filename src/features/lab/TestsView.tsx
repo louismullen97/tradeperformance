@@ -296,7 +296,7 @@ function TestDetail({ test, trades, services, onEdit, onVerdict, onLesson }: { t
         <button className="btn btn--sm" onClick={onEdit}>
           Edit
         </button>
-        <a className="link small" href={journalLink({ dims: q.dims, from: q.from, to: q.to, tag: q.tag }, '#/performance')} onClick={() => setAnalyseMode('backtest')}>
+        <a className="link small" href={journalLink({ dims: q.dims, from: q.from, to: q.to, tag: q.tag }, '#/performance')} onClick={() => setAnalyseMode(['backtest'], [test.id])}>
           Open in Analyse
         </a>
         {test.source.recordUrl && (

@@ -5,7 +5,7 @@ import type { TradeStatus } from '../../domain/trades/status';
 import { summarise } from '../../domain/trades/summary';
 import type { StandardTrade } from '../../domain/trades/types';
 import { journalLink } from '../../domain/journal/journalQuery';
-import { PerformanceTabs, setAnalyseMode } from '../performance/PerformanceTabs';
+import { PerformanceTabs, setAnalyseMode, useAnalyseMode } from '../performance/PerformanceTabs';
 import { fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 
 // The Analyse switch picks taken, missed or backtests; missed and backtests arrive here dressed as taken.
@@ -56,6 +56,7 @@ export function StrategyPage({ trades: repo, setup: routeSetup }: { trades: Trad
   const [all, setAll] = useState<StandardTrade[] | null>(null);
   const [year, setYear] = useState<string | null>(null);
   const [chosen, setChosen] = useState<TagRef[]>([]);
+  const sel = useAnalyseMode();
   useEffect(() => void repo.list().then(setAll), [repo]);
 
   const setups = useMemo(
@@ -127,13 +128,13 @@ export function StrategyPage({ trades: repo, setup: routeSetup }: { trades: Trad
           <span className="small muted">
             {active.label} also has {[active.counts.missed && `${active.counts.missed} missed`, active.counts.backtest && `${active.counts.backtest} backtested`].filter(Boolean).join(' and ')}.{' '}
             {active.counts.missed > 0 && (
-              <button className="link small" onClick={() => setAnalyseMode('missed')}>
-                Analyse missed
+              <button className="link small" onClick={() => setAnalyseMode([...sel.modes, 'missed'], sel.tests)}>
+                Include missed
               </button>
             )}{' '}
             {active.counts.backtest > 0 && (
-              <button className="link small" onClick={() => setAnalyseMode('backtest')}>
-                Analyse backtests
+              <button className="link small" onClick={() => setAnalyseMode([...sel.modes, 'backtest'], sel.tests)}>
+                Include backtests
               </button>
             )}
           </span>

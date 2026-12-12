@@ -4889,3 +4889,11 @@ button.tp-more:hover {
   justify-content: flex-end;
   gap: var(--space-2);
 }
+
+/* Analyse: which backtest projects to include */
+.analyse-tests {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

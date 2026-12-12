@@ -15,7 +15,7 @@ import { PerformanceOverview } from '../features/performance/PerformanceOverview
 import { PsychologyPage } from '../features/psychology/PsychologyPage';
 import { ReviewPage, type ReviewTab } from '../features/review/ReviewPage';
 import type { DailyRepository, PlanRepository } from '../domain/review/daily';
-import { analysedView, setAnalyseCounts, useAnalyseMode, type PerformanceSub } from '../features/performance/PerformanceTabs';
+import { analysedView, selectionKey, setAnalyseCounts, useAnalyseMode, type PerformanceSub } from '../features/performance/PerformanceTabs';
 import type { ConnectionStatus } from '../sources/http/httpConnector';
 import type { FlowRepository } from '../domain/flow/flow';
 import type { TradeRepository } from '../domain/trades/repository';
@@ -273,8 +273,9 @@ export function App({
     return () => removeEventListener('keydown', onKey);
   });
 
-  const analyseMode = useAnalyseMode();
-  const analysed = useMemo(() => analysedView(trades, analyseMode), [analyseMode, trades]);
+  const analyseSel = useAnalyseMode();
+  const analyseMode = selectionKey(analyseSel);
+  const analysed = useMemo(() => analysedView(trades, analyseSel, tests), [analyseMode, trades, tests]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => void trades.list().then((l) => setAnalyseCounts({ taken: takenOnly(l).length, missed: missedOnly(l).length, backtest: backtestOnly(l).length })), [trades, route.view]);
 
   const { view, sub, period, psych, date, setup } = route;
