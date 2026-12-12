@@ -15,7 +15,8 @@ import { removeForeignData } from './domain/centre/cleanup';
 import { autoSync } from './domain/centre/sync';
 import { loadCentre } from './domain/centre/settings';
 import { LocalStorageDailyRepository, LocalStoragePlanRepository } from './domain/review/daily';
-import { LocalStorageTradeRepository } from './domain/trades/repository';
+import { LocalStorageTradeRepository, type TradeRepository } from './domain/trades/repository';
+import { DB_TRADES_KEY, pullTrades, pushTrades, readsFromDb } from './sources/http/db';
 import { LocalStorageMappingRepository } from './domain/mapping/repository';
 import type { DataSourceConnector } from './domain/source/types';
 import type { ImportServices } from './features/import-wizard/useImportWizard';
@@ -91,8 +92,23 @@ async function main() {
     }
   }
 
-  const hasTrades = (await trades.count()) > 0;
-  const tradeRepo = withPlaybook(trades, playbook);
+  // Tradelens' own database (Phase 1): optionally read trades from it; Notion still feeds it after every sync.
+  let shown: TradeRepository = trades;
+  if (!demo && readsFromDb()) {
+    const copy = new LocalStorageTradeRepository(undefined, DB_TRADES_KEY);
+    await pullTrades(copy).catch(() => undefined); // offline: the local copy still works
+    if ((await copy.count()) > 0) shown = copy;
+  }
+  const copyToDb = async () => {
+    try {
+      if ((await pushTrades(await trades.list())) !== null && shown !== trades) await pullTrades(shown);
+    } catch {
+      /* the database is a copy for now; Notion keeps working without it */
+    }
+  };
+
+  const hasTrades = (await shown.count()) > 0;
+  const tradeRepo = withPlaybook(shown, playbook);
   const tradeSync = new TradeSync(tradeRepo, mappings, demo ? null : (req) => sendTradeEdit(NOTION_API, req));
   if (!demo) window.addEventListener('online', () => void tradeSync.flush());
 
@@ -114,7 +130,16 @@ async function main() {
         status={status}
         demo={demo}
         hasTrades={hasTrades}
-        onSync={demo ? undefined : (force, onProgress) => autoSync(services, tradeSync, { ...(force ? { minGapMs: 0 } : {}), onProgress })}
+        onSync={
+          demo
+            ? undefined
+            : async (force, onProgress) => {
+                const result = await autoSync(services, tradeSync, { ...(force ? { minGapMs: 0 } : {}), onProgress });
+                if (shown !== trades) await copyToDb();
+                else void copyToDb();
+                return result;
+              }
+        }
         sendEdit={demo ? undefined : (req) => sendTradeEdit(NOTION_API, req)}
       />
     </StrictMode>,

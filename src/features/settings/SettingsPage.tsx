@@ -1,3 +1,4 @@
+import { DatabaseCard } from './DatabaseCard';
 import { useCallback, useEffect, useState } from 'react';
 import { setExcluded } from '../../domain/centre/settings';
 import type { TradeRepository } from '../../domain/trades/repository';
@@ -120,6 +121,8 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
       </section>
 
       <TradingCentreCard services={services} onOpenWizard={() => (location.hash = '#/imports')} />
+
+      {live && <DatabaseCard />}
 
       {datasets.length > 0 && (
         <section className="panel">

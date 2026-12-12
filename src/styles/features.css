@@ -4977,3 +4977,7 @@ button.tp-more:hover {
 .editor-trial .bn-editor { padding-inline: 8px; min-height: 320px; background: transparent; }
 .editor-trial__status { min-height: 1.4em; }
 @media (max-width: 640px) { .editor-trial__sheet { padding: 16px; } }
+
+/* Tradelens database card (Settings) */
+.db-card__body { padding: 0 var(--space-5, 20px) var(--space-5, 20px); display: grid; gap: 10px; }
+.db-card__actions { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -1,0 +1,159 @@
+import type { TradeRow } from '../../src/domain/db/tradeRow';
+import { json } from '../platform/env';
+import { migrate, type Sql } from './sql';
+
+/** Where images are kept: R2 in production, a folder locally. */
+export interface BlobStore {
+  put(key: string, data: ArrayBuffer, contentType: string): Promise<void>;
+  get(key: string): Promise<{ body: ArrayBuffer | ReadableStream; contentType: string } | null>;
+}
+
+// shortcut: one owner behind the shared password; real accounts come with tester sign-in.
+export const OWNER = 'owner';
+
+/** Tables the sync, save and export routes may touch, in dependency order. */
+export const TABLES = ['accounts', 'trades', 'moments', 'playbook', 'daily_log', 'plans', 'property_defs', 'bodies', 'images'] as const;
+type Table = (typeof TABLES)[number];
+const SYSTEM = new Set(['user_id', 'seq', 'version', 'created_at', 'updated_at', 'import_hash']);
+const IMPORT_COLS = ['id', 'notion_id', 'status', 'trade_date', 'currency_pair', 'setup', 'direction', 'timeframe', 'risk_percentage', 'result_r', 'profit_loss_percentage', 'props', 'import_hash'] as const;
+const MAX_IMPORT = 500;
+const MAX_IMAGE = 10 * 1024 * 1024;
+const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|heic|heif)$/;
+
+const err = (status: number, code: string, message: string) => json(status, { error: { code, message } });
+const now = () => new Date().toISOString();
+
+/** Hands out `n` change numbers and returns the last one. */
+async function takeSeq(sql: Sql, n = 1): Promise<number> {
+  await sql.run('INSERT OR IGNORE INTO users (id) VALUES (?)', [OWNER]);
+  const [{ seq }] = await sql.all<{ seq: number }>('UPDATE users SET seq = seq + ? WHERE id = ? RETURNING seq', [n, OWNER]);
+  return seq;
+}
+
+const columns = new Map<string, string[]>();
+async function columnsOf(sql: Sql, table: Table): Promise<string[]> {
+  if (!columns.has(table)) columns.set(table, (await sql.all<{ name: string }>(`PRAGMA table_info(${table})`)).map((c) => c.name));
+  return columns.get(table)!;
+}
+
+/**
+ *   GET  /api/db/status             is the database there, and how many trades
+ *   GET  /api/db/changes?since=N    every row changed after change number N (tombstones included)
+ *   POST /api/db/save               one row with its version; 409 with the current row if it changed meanwhile
+ *   POST /api/db/import/trades      Notion trades, matched on id; unchanged ones are skipped
+ *   GET  /api/db/export             everything, as a JSON download
+ *   POST /api/db/images, GET /api/db/images/:id
+ */
+export async function handleDbApi(request: Request, path: string, sql: Sql | undefined, blobs: BlobStore | undefined): Promise<Response> {
+  if (!sql) return err(503, 'no_database', 'The Tradelens database is not set up on this site yet.');
+  await migrate(sql);
+  const method = request.method;
+
+  if (path === '/status' && method === 'GET') {
+    const [{ trades }] = await sql.all<{ trades: number }>('SELECT COUNT(*) AS trades FROM trades WHERE user_id = ? AND deleted_at IS NULL', [OWNER]);
+    const [user] = await sql.all<{ seq: number }>('SELECT seq FROM users WHERE id = ?', [OWNER]);
+    return json(200, { ok: true, trades, seq: user?.seq ?? 0, images: !!blobs });
+  }
+
+  if (path === '/changes' && method === 'GET') {
+    const params = new URL(request.url).searchParams;
+    const since = Math.max(0, Number(params.get('since')) || 0);
+    const limit = Math.min(2000, Math.max(1, Number(params.get('limit')) || 1000));
+    const out: Record<string, Record<string, unknown>[]> = {};
+    let cut = Infinity;
+    for (const t of TABLES) {
+      out[t] = await sql.all(`SELECT * FROM ${t} WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?`, [OWNER, since, limit]);
+      // A full page may have more behind it: stop every table at the same change number so nothing is skipped.
+      if (out[t].length === limit) cut = Math.min(cut, Number(out[t][limit - 1].seq));
+    }
+    const more = cut !== Infinity;
+    if (more) for (const t of TABLES) out[t] = out[t].filter((r) => Number(r.seq) <= cut);
+    const [user] = await sql.all<{ seq: number }>('SELECT seq FROM users WHERE id = ?', [OWNER]);
+    return json(200, { seq: more ? cut : (user?.seq ?? since), more, changes: out });
+  }
+
+  if (path === '/save' && method === 'POST') {
+    const body = (await request.json().catch(() => null)) as { table?: string; row?: Record<string, unknown>; version?: number | null } | null;
+    const table = TABLES.find((t) => t === body?.table);
+    const row = body?.row;
+    if (!table || table === 'bodies' || table === 'images' || !row || typeof row.id !== 'string' || !row.id) return err(400, 'bad_request', 'Send a table, a row with an id, and its version.');
+    const allowed = (await columnsOf(sql, table)).filter((c) => !SYSTEM.has(c) && c !== 'id' && c in row);
+    const values = allowed.map((c) => (row[c] !== null && typeof row[c] === 'object' ? JSON.stringify(row[c]) : row[c]));
+    const seq = await takeSeq(sql);
+    const at = now();
+    if (body.version == null) {
+      const cols = ['id', 'user_id', 'seq', 'created_at', 'updated_at', ...allowed];
+      const inserted = await sql.run(`INSERT OR IGNORE INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, [row.id, OWNER, seq, at, at, ...values]);
+      if (!inserted) return conflict(sql, table, row.id);
+    } else {
+      const set = [...allowed.map((c) => `${c} = ?`), 'version = version + 1', 'seq = ?', 'updated_at = ?'].join(', ');
+      const changed = await sql.run(`UPDATE ${table} SET ${set} WHERE id = ? AND user_id = ? AND version = ?`, [...values, seq, at, row.id, OWNER, body.version]);
+      if (!changed) return conflict(sql, table, row.id);
+    }
+    const [saved] = await sql.all(`SELECT * FROM ${table} WHERE id = ? AND user_id = ?`, [row.id, OWNER]);
+    return json(200, { row: saved });
+  }
+
+  if (path === '/import/trades' && method === 'POST') {
+    const body = (await request.json().catch(() => null)) as { rows?: TradeRow[]; removed?: string[] } | null;
+    const rows = (body?.rows ?? []).filter((r) => r && typeof r.id === 'string' && typeof r.trade_date === 'string' && typeof r.currency_pair === 'string');
+    const removed = (body?.removed ?? []).filter((id) => typeof id === 'string');
+    if (rows.length + removed.length > MAX_IMPORT) return err(413, 'too_many', `Send at most ${MAX_IMPORT} trades at a time.`);
+    if (!rows.length && !removed.length) return json(200, { written: 0, removed: 0 });
+    let seq = (await takeSeq(sql, rows.length + removed.length)) - rows.length - removed.length;
+    const at = now();
+    const cols = ['user_id', 'seq', 'created_at', 'updated_at', ...IMPORT_COLS];
+    const update = [...IMPORT_COLS.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`), 'seq = excluded.seq', 'updated_at = excluded.updated_at', 'deleted_at = NULL', 'version = trades.version + 1'];
+    const upsert = `INSERT INTO trades (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
+      ON CONFLICT (id) DO UPDATE SET ${update.join(', ')}
+      WHERE trades.user_id = excluded.user_id AND (trades.import_hash IS NOT excluded.import_hash OR trades.deleted_at IS NOT NULL)`;
+    const list: [string, unknown[]][] = [
+      ...rows.map((r): [string, unknown[]] => [upsert, [OWNER, ++seq, at, at, ...IMPORT_COLS.map((c) => r[c] ?? null)]]),
+      ...removed.map((id): [string, unknown[]] => ['UPDATE trades SET deleted_at = ?, seq = ?, updated_at = ?, version = version + 1 WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [at, ++seq, at, id, OWNER]]),
+    ];
+    for (let i = 0; i < list.length; i += 100) await sql.batch(list.slice(i, i + 100));
+    return json(200, { written: rows.length, removed: removed.length });
+  }
+
+  if (path === '/export' && method === 'GET') {
+    const tables: Record<string, unknown[]> = {};
+    for (const t of TABLES) tables[t] = await sql.all(`SELECT * FROM ${t} WHERE user_id = ?`, [OWNER]);
+    return json(200, { exportedAt: now(), app: 'Tradelens', tables }, { 'Content-Disposition': `attachment; filename="tradelens-export-${now().slice(0, 10)}.json"` });
+  }
+
+  if (path === '/images' && method === 'POST') {
+    if (!blobs) return err(503, 'no_images', 'Image storage is not set up on this site yet.');
+    const type = request.headers.get('Content-Type') ?? '';
+    if (!IMAGE_TYPES.test(type)) return err(415, 'bad_type', 'Send a PNG, JPEG, GIF, WebP or HEIC image.');
+    const data = await request.arrayBuffer();
+    if (!data.byteLength || data.byteLength > MAX_IMAGE) return err(413, 'too_big', 'Images can be up to 10 MB.');
+    const id = crypto.randomUUID();
+    const key = `${OWNER}/${id}`;
+    await blobs.put(key, data, type);
+    await sql.run('INSERT INTO images (id, user_id, seq, created_at, r2_key, content_type, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)', [id, OWNER, await takeSeq(sql), now(), key, type, data.byteLength]);
+    return json(200, { id, url: `/api/db/images/${id}` });
+  }
+
+  const image = /^\/images\/([0-9a-f-]{36})$/.exec(path);
+  if (image && method === 'GET') {
+    const [row] = await sql.all<{ r2_key: string }>('SELECT r2_key FROM images WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [image[1], OWNER]);
+    const blob = row && blobs ? await blobs.get(row.r2_key) : null;
+    if (!blob) return err(404, 'not_found', 'No such image.');
+    return new Response(blob.body, { headers: { 'Content-Type': blob.contentType, 'Cache-Control': 'private, max-age=31536000, immutable' } });
+  }
+
+  return err(404, 'not_found', `No route /api/db${path}`);
+}
+
+async function conflict(sql: Sql, table: Table, id: string): Promise<Response> {
+  const [current] = await sql.all(`SELECT * FROM ${table} WHERE id = ? AND user_id = ?`, [id, OWNER]);
+  return json(409, { error: { code: 'conflict', message: current ? 'This was changed somewhere else. Reload it and try again.' : 'No such record.' }, current: current ?? null });
+}
+
+/** Every table as JSON, for the nightly backup. */
+export async function exportAll(sql: Sql): Promise<string> {
+  await migrate(sql);
+  const tables: Record<string, unknown[]> = {};
+  for (const t of TABLES) tables[t] = await sql.all(`SELECT * FROM ${t}`);
+  return JSON.stringify({ exportedAt: now(), app: 'Tradelens', tables });
+}

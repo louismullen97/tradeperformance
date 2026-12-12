@@ -1,0 +1,112 @@
+import { fromTradeRow, toTradeRow, type TradeRow } from '../../domain/db/tradeRow';
+import type { TradeRepository } from '../../domain/trades/repository';
+import type { StandardTrade } from '../../domain/trades/types';
+
+/**
+ * The app's side of Tradelens' own database (Phase 1). Notion stays the source of truth: after each Notion sync
+ * the trades are copied in (only what changed), and with "Read trades from the database" on, the app's trades
+ * come back out through the "what changed" feed into a local copy.
+ */
+const API = '/api/db';
+const SENT = 'tradelens.db.sent.v1';
+const SEQ = 'tradelens.db.seq.v1';
+const READ = 'tradelens.db.read.v1';
+/** The local copy the app reads from when the database is on. */
+export const DB_TRADES_KEY = 'tradelens.db.trades.v1';
+const CHUNK = 500;
+
+const read = <T,>(key: string, fallback: T): T => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+const write = (key: string, value: unknown) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage full: the next copy just sends more */
+  }
+};
+
+export const readsFromDb = () => read(READ, false);
+export function setReadsFromDb(on: boolean) {
+  write(READ, on);
+  if (!on) {
+    // Start the local copy afresh next time it's switched on.
+    localStorage.removeItem(DB_TRADES_KEY);
+    localStorage.removeItem(SEQ);
+  }
+}
+
+export interface DbStatus {
+  ok: boolean;
+  trades?: number;
+  images?: boolean;
+  message?: string;
+}
+
+export async function dbStatus(): Promise<DbStatus> {
+  try {
+    const res = await fetch(`${API}/status`);
+    const body = await res.json();
+    return res.ok ? body : { ok: false, message: body?.error?.message ?? `The database answered ${res.status}.` };
+  } catch {
+    return { ok: false, message: "Couldn't reach the database." };
+  }
+}
+
+/** What would be sent: rows that changed since the last copy, and trades that disappeared from Notion. */
+export function tradeChanges(trades: StandardTrade[], sent: Record<string, string>) {
+  const rows = trades.map(toTradeRow).filter((r) => sent[r.id] !== r.import_hash);
+  const ids = new Set(trades.map((t) => t.id));
+  let removed = Object.keys(sent).filter((id) => !ids.has(id));
+  // An empty or half-empty list usually means storage was cleared, not that trades were deleted in Notion.
+  if (!trades.length || removed.length > Object.keys(sent).length / 2) removed = [];
+  return { rows, removed };
+}
+
+/** Copies Notion trades into the database. Returns how many were written, or null when there's no database. */
+export async function pushTrades(trades: StandardTrade[]): Promise<number | null> {
+  const sent = read<Record<string, string>>(SENT, {});
+  const { rows, removed } = tradeChanges(trades, sent);
+  if (!rows.length && !removed.length) return 0;
+  const items: (TradeRow | string)[] = [...rows, ...removed];
+  for (let i = 0; i < items.length; i += CHUNK) {
+    const part = items.slice(i, i + CHUNK).filter((x): x is TradeRow => typeof x !== 'string');
+    const gone = items.slice(i, i + CHUNK).filter((x): x is string => typeof x === 'string');
+    const res = await fetch(`${API}/import/trades`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: part, removed: gone }) });
+    if (res.status === 503) return null;
+    if (!res.ok) throw new Error(`Copying trades to the database failed (${res.status}).`);
+    for (const r of part) sent[r.id] = r.import_hash;
+    for (const id of gone) delete sent[id];
+    write(SENT, sent);
+  }
+  return rows.length + removed.length;
+}
+
+/** Brings the local copy up to date from the "what changed" feed. Returns the number of trades changed. */
+export async function pullTrades(repo: TradeRepository): Promise<number> {
+  let since = read(SEQ, 0);
+  let changed = 0;
+  for (let page = 0; page < 50; page++) {
+    const res = await fetch(`${API}/changes?since=${since}`);
+    if (!res.ok) throw new Error(`Reading the database failed (${res.status}).`);
+    const body = (await res.json()) as { seq: number; more: boolean; changes: { trades: TradeRow[] } };
+    // The database was rebuilt behind our back: read it all again.
+    if (body.seq < since) {
+      since = 0;
+      continue;
+    }
+    const live = body.changes.trades.filter((r) => !r.deleted_at);
+    if (live.length) await repo.upsertMany(live.map(fromTradeRow));
+    for (const r of body.changes.trades) if (r.deleted_at) await repo.remove(r.id);
+    changed += body.changes.trades.length;
+    since = body.seq;
+    write(SEQ, since);
+    if (!body.more) break;
+  }
+  return changed;
+}

@@ -1,10 +1,16 @@
--- Tradelens' own database (Cloudflare D1 / SQLite). Phase 0 draft: not used by the app yet.
+/**
+ * Database migrations, applied in order by migrate() the first time each Worker instance touches the database.
+ * Never edit one that has run on a real database; add the next one instead.
+ */
+export const MIGRATIONS: string[] = [
+  `
+-- Tradelens' own database (Cloudflare D1 / SQLite).
 --
 -- Six fixed record types share one shape:
 --   id          made in the browser (UUID), so a record logged offline already has its id
 --   user_id     on every row from day one
 --   version     goes up by one on each save; a save carrying an older version is rejected
---   seq         from users.seq at each save; "what changed since N" is `seq > N` on every table
+--   seq         from users.seq at each save; "what changed since N" is "seq > N" on every table
 --   deleted_at  a tombstone, so other devices learn about deletes through the same sync
 --   notion_id   the Notion page it was imported from; re-running the import matches on this
 --   props       custom property values as JSON: {"<property_defs.id>": value}
@@ -29,7 +35,7 @@ CREATE TABLE accounts (
 CREATE TABLE trades (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
   version INTEGER NOT NULL DEFAULT 1, seq INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, notion_id TEXT,
-  status TEXT NOT NULL DEFAULT 'taken' CHECK (status IN ('taken', 'missed', 'backtest')),
+  status TEXT NOT NULL DEFAULT 'taken' CHECK (status IN ('taken', 'missed', 'backtest', 'open')),
   trade_date TEXT NOT NULL,                        -- YYYY-MM-DD
   entry_time TEXT,                                 -- HH:MM, for session and duration
   exit_time TEXT,
@@ -44,6 +50,7 @@ CREATE TABLE trades (
   account_id TEXT REFERENCES accounts(id),
   test_id TEXT,                                    -- backtest project (a Lab test)
   review_status TEXT,
+  import_hash TEXT,                                -- what the last Notion import wrote, so unchanged trades are skipped
   props TEXT NOT NULL DEFAULT '{}'                 -- tags, ratings and any property the user adds
 );
 
@@ -122,7 +129,7 @@ CREATE TABLE images (
 
 CREATE INDEX trades_by_date ON trades (user_id, trade_date);
 CREATE INDEX trades_by_setup ON trades (user_id, setup);
-CREATE UNIQUE INDEX trades_by_notion ON trades (user_id, notion_id) WHERE notion_id IS NOT NULL;
+CREATE INDEX trades_by_notion ON trades (user_id, notion_id);
 CREATE INDEX moments_by_time ON moments (user_id, logged_at);
 CREATE INDEX trades_seq ON trades (user_id, seq);
 CREATE INDEX moments_seq ON moments (user_id, seq);
@@ -133,3 +140,5 @@ CREATE INDEX accounts_seq ON accounts (user_id, seq);
 CREATE INDEX property_defs_seq ON property_defs (user_id, seq);
 CREATE INDEX bodies_seq ON bodies (user_id, seq);
 CREATE INDEX images_seq ON images (user_id, seq);
+`,
+];

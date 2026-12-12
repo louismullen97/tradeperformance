@@ -1,12 +1,12 @@
 // Phase 0 load test: the draft schema with 5,000 trades in SQLite (what D1 runs).
 // Usage: node scripts/phase0-load.mjs [count]. Times are local query cost only; D1 adds network time per request.
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 const N = Number(process.argv[2] ?? 5000);
 const db = new DatabaseSync(':memory:');
-db.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+const { MIGRATIONS } = await import('../server/db/migrations.ts');
+for (const m of MIGRATIONS) db.exec(m);
 
 const PAIRS = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'EURJPY', 'GBPJPY', 'NZDCHF', 'USDCAD'];
 const SETUPS = ['3 Touch', '2 Touch', 'V-Shape', 'Insurance Entry', 'Failed Long'];

@@ -4,7 +4,7 @@ Phase 0 tests three things before any move away from Notion: the database layout
 
 ## 1. Database layout (draft)
 
-`migrations/0001_init.sql`, for Cloudflare D1 (SQLite). `src/domain/__tests__/schema.test.ts` checks that it applies cleanly.
+Now in `server/db/migrations.ts` (see PHASE1.md), for Cloudflare D1 (SQLite). `server/db/handler.test.ts` checks it.
 
 - **Record types:** six tables with fixed core columns: trades, moments, playbook, daily_log, plans and accounts.
 - **Columns every table shares:**

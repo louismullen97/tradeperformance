@@ -61,10 +61,13 @@ export class InMemoryTradeRepository implements TradeRepository {
 const KEY = 'tradelens.trades.v1';
 
 export class LocalStorageTradeRepository extends InMemoryTradeRepository {
-  constructor(private readonly storage: Storage | undefined = globalThis.localStorage) {
+  constructor(
+    private readonly storage: Storage | undefined = globalThis.localStorage,
+    private readonly key = KEY,
+  ) {
     super();
     try {
-      const raw = this.storage?.getItem(KEY);
+      const raw = this.storage?.getItem(this.key);
       const parsed = raw ? (JSON.parse(raw) as StandardTrade[]) : [];
       for (const t of parsed) this.trades.set(t.id, t);
     } catch {
@@ -74,7 +77,7 @@ export class LocalStorageTradeRepository extends InMemoryTradeRepository {
 
   protected override persist() {
     try {
-      this.storage?.setItem(KEY, JSON.stringify([...this.trades.values()]));
+      this.storage?.setItem(this.key, JSON.stringify([...this.trades.values()]));
     } catch {
       /* quota or private mode — trades stay in memory for this session */
     }

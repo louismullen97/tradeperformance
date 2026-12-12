@@ -1,6 +1,7 @@
 import { embedInfo, saveEmbedConfig, serveWidget } from './embed/embed';
 import { handleNewsApi } from './news/handler';
 import { handleNotionApi } from './notion/handler';
+import { handleDbApi } from './db/handler';
 import { isAuthenticated, login, logout } from './platform/auth';
 import { json, type AppEnv } from './platform/env';
 
@@ -12,6 +13,7 @@ import { json, type AppEnv } from './platform/env';
  *   GET  /api/embed/:widget?t=TOKEN       public with the embed secret
  *   everything else                       needs the login (when APP_PASSWORD is set)
  *   /api/notion/*                         Notion proxy (see notion/handler.ts)
+ *   /api/db/*                             Tradelens' own database (see db/handler.ts)
  *   GET  /api/news                        economic calendar
  *   POST /api/embed-config, GET /api/embed-info
  */
@@ -26,6 +28,7 @@ export async function handleApi(request: Request, env: AppEnv): Promise<Response
     if (!(await isAuthenticated(request, env))) return json(401, { error: { code: 'auth', message: 'Please sign in again.' } });
 
     if (pathname.startsWith('/api/notion')) return await handleNotionApi(request, pathname.slice('/api/notion'.length), { token: env.NOTION_TOKEN });
+    if (pathname.startsWith('/api/db/')) return await handleDbApi(request, pathname.slice('/api/db'.length), env.db, env.blobs);
     if (pathname === '/api/news' && request.method === 'GET') return await handleNewsApi(request, env.store);
     if (pathname === '/api/embed-config' && request.method === 'POST') return await saveEmbedConfig(request, env);
     if (pathname === '/api/embed-info' && request.method === 'GET') return embedInfo(env);

@@ -1,4 +1,5 @@
-import { handleEdge, type CloudflareEnv } from '../server/platform/edge';
+import { blobsFor, handleEdge, sqlFor, type CloudflareEnv } from '../server/platform/edge';
+import { exportAll } from '../server/db/handler';
 
 /**
  * Cloudflare Worker entry point. The built app (dist/) is attached as static
@@ -12,5 +13,11 @@ interface Env extends CloudflareEnv {
 export default {
   fetch(request, env) {
     return handleEdge(request, env, () => env.ASSETS.fetch(request));
+  },
+  /** Nightly: a full JSON export of the database into R2 (backups/YYYY-MM-DD.json). */
+  async scheduled(_event, env) {
+    const sql = sqlFor(env.DB);
+    if (!sql || !env.IMAGES) return;
+    await env.IMAGES.put(`backups/${new Date().toISOString().slice(0, 10)}.json`, await exportAll(sql), { httpMetadata: { contentType: 'application/json' } });
   },
 } satisfies ExportedHandler<Env>;

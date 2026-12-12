@@ -9,6 +9,9 @@ export interface KeyValueStore {
   put(key: string, value: string): Promise<void>;
 }
 
+import type { BlobStore } from '../db/handler';
+import type { Sql } from '../db/sql';
+
 export interface AppEnv {
   /** Notion integration token. Server-side only. */
   NOTION_TOKEN?: string;
@@ -17,6 +20,10 @@ export interface AppEnv {
   /** Secret in the Notion embed links. Unset = embeds disabled. */
   EMBED_TOKEN?: string;
   store: KeyValueStore;
+  /** Tradelens' own database (D1 in production). Unset = the /api/db routes answer 503. */
+  db?: Sql;
+  /** Image storage (R2 in production). */
+  blobs?: BlobStore;
 }
 
 export class MemoryStore implements KeyValueStore {
