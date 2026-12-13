@@ -26,7 +26,9 @@ import { AsrDialog, type AsrChart } from './AsrDialog';
 import { DailyReviewPage } from './DailyReviewPage';
 import { PageWindow } from '../../ui/PageWindow';
 import { WeekEquity } from './WeekEquity';
-import { habitScore, loadHabits } from '../../domain/habits/habits';
+import { addHabit, habitScore, habitsOn, loadHabits, saveHabits } from '../../domain/habits/habits';
+import { loadMistakeLog, mistakePatterns } from '../../domain/review/mistakes';
+import { MistakePatterns } from './MistakePatterns';
 import { DaySummaries, DisciplinePanel, GapsPanel, MonthByMonth, PatternsPanel, PlanPanel, RepeatableTagsPanel, ScoreTrend, SubPanels, type FocusCandidate } from './CentreSections';
 import { FocusAreas } from './FocusAreas';
 import { MissedTradeCards, RatingGapsPanel, TradeReviewCards } from './RatingReview';
@@ -140,7 +142,7 @@ const WEEK_STEPS = [
   { label: 'Reflect', keys: ['reflection'] },
   { label: 'Next week', keys: ['focus', 'plan'] },
 ];
-const PERIOD_ORDER = ['metrics', 'subs', 'forecast', 'oldyou', 'focus', 'opps', 'emotions', 'details'];
+const PERIOD_ORDER = ['metrics', 'subs', 'forecast', 'oldyou', 'focus', 'opps', 'mistakes', 'emotions', 'details'];
 /** Month and quarter: the supporting panels, folded under "Details". */
 const DETAIL_ORDER = ['equity', 'disc', 'gaps', 'best', 'setups', 'tags', 'missed'];
 
@@ -382,6 +384,13 @@ function PeriodReview({
       : []),
   ];
 
+  // A repeating mistake made into a Today habit or a line in this period's plan.
+  const habitTitle = (tag: string) => `Avoid: ${tag}`;
+  const planText = (tag: string) => `Fewer: ${tag}`;
+  const mistakes = period !== 'week' && prevRange ? mistakePatterns(loadMistakeLog(), range, prevRange, all) : null;
+  const habitNow = habitsOn(loadHabits(), today).map((h) => h.title);
+  const mistakesDone = new Set(mistakes?.rows.filter((m) => habitNow.includes(habitTitle(m.tag)) || planItems.some((i) => i.text === planText(m.tag))).map((m) => m.tag));
+
   const focusPanel = (focusEntries.length > 0 || period === 'month') && <FocusAreas entries={focusEntries} trades={allTaken} today={today} onClose={closeFocus} />;
   const sections: Record<string, React.ReactNode> = {
     metrics: (
@@ -462,6 +471,18 @@ function PeriodReview({
         {period === 'quarter' && <PatternsPanel {...patterns(taken)} />}
         {period !== 'week' && <RepeatableTagsPanel tags={repeatableTags(taken, rows)} />}
       </>
+    ),
+    mistakes: mistakes && (
+      <MistakePatterns
+        {...mistakes}
+        noun={noun}
+        done={mistakesDone}
+        onHabit={(tag) => {
+          saveHabits(addHabit(loadHabits(), habitTitle(tag), today));
+          setPlanVersion((v) => v + 1);
+        }}
+        onPlan={(tag) => setPlan(key)([...planItems, { id: `p${Date.now().toString(36)}`, text: planText(tag), status: 'open' }])}
+      />
     ),
     opps: period === 'month' && (
       <div id="review-gaps">
@@ -551,7 +572,17 @@ function PeriodReview({
         syncNote={planSync ? <span className="num-loss">Notion sync failed: {planSync}</span> : centreTarget('plans') && publishing.live ? 'Synced to Plans in your Trading Centre.' : undefined}
       />
     ),
-    reflection: period === 'week' ? <ReflectionPanel key={key} planKey={key} questions={REFLECTION.week} onChange={() => setReflectionVersion((v) => v + 1)} /> : null,
+    reflection:
+      period === 'week' ? (
+        <ReflectionPanel
+          key={key}
+          planKey={key}
+          questions={REFLECTION.week}
+          onChange={() => setReflectionVersion((v) => v + 1)}
+          trades={[...weekTrades, ...missed]}
+          fromDaily={reviews.filter((r) => r.date >= range.start && r.date <= range.end).flatMap((r) => r.mistakes)}
+        />
+      ) : null,
   };
   const pendingTrades = weekTrades.filter((t) => reviewState(t) === 'pending').length;
   const openObjectives = planItems.filter((i) => i.text.trim() && i.status === 'open').length;

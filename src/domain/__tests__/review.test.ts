@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { psychologyBreakdown } from '../analytics/psychology';
 import { likeForLike, periodRange, shiftPeriod } from '../analytics/review';
 import type { StandardTrade } from '../trades/types';
+import { mistakePatterns, weeksIn } from '../review/mistakes';
 
 let n = 0;
 const t = (r: number, opt: Record<string, unknown>): StandardTrade => ({
@@ -52,5 +53,27 @@ describe('likeForLike', () => {
   });
   it('never runs past the end of a shorter prior month', () => {
     expect(likeForLike(periodRange('month', '2027-03-01'), periodRange('month', '2027-02-01'), '2027-03-30').end).toBe('2027-02-28');
+  });
+});
+
+describe('mistake patterns', () => {
+  const loss = t(-1, {});
+  const missedWin = t(2.5, { trade_status: 'missed' });
+  const win = t(3, {});
+  const log = {
+    'week:2026-10-26': [{ tag: 'Revenge trade' }],
+    'week:2026-11-02': [{ tag: 'Revenge trade', tradeId: loss.id }, { tag: 'Moved my stop', tradeId: win.id }],
+    'week:2026-11-16': [{ tag: 'Revenge trade' }, { tag: 'Hesitated', tradeId: missedWin.id }],
+    'week:2026-10-05': [{ tag: 'Revenge trade' }, { tag: 'Hesitated' }],
+  };
+  it('lays mistakes out by week with their cost and the change from last period', () => {
+    expect(weeksIn({ start: '2026-11-01', end: '2026-11-30' })).toEqual(['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']);
+    const { weeks, rows } = mistakePatterns(log, { start: '2026-11-01', end: '2026-11-30' }, { start: '2026-10-01', end: '2026-10-31' }, [loss, missedWin, win]);
+    expect(weeks).toHaveLength(6);
+    expect(rows.map((r) => r.tag)).toEqual(['Revenge trade', 'Hesitated', 'Moved my stop']);
+    // The week of 26 Oct overlaps both months: it counts in November and isn't counted again as last period.
+    expect(rows[0]).toMatchObject({ perWeek: [1, 1, 0, 1, 0, 0], total: 3, prevTotal: 1, costR: -1, repeating: true });
+    expect(rows[1]).toMatchObject({ total: 1, prevTotal: 1, costR: -2.5, repeating: false });
+    expect(rows[2]).toMatchObject({ costR: 0 });
   });
 });

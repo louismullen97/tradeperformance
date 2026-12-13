@@ -5209,3 +5209,21 @@ span.page-lessons__chip { cursor: default; }
     transition: none;
   }
 }
+
+/* Weekly review › Reflect: mistakes this week. */
+.week-mistakes { grid-column: 1 / -1; display: grid; gap: var(--space-2); }
+.week-mistakes__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: var(--space-2); align-items: center; }
+.week-mistakes__add { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+@media (max-width: 600px) {
+  .week-mistakes__row { grid-template-columns: minmax(0, 1fr) auto; }
+  .week-mistakes__row select { grid-row: 2; }
+}
+
+/* Month/quarter review › Mistake patterns: mistake × week. */
+.mistake-grid th[scope='row'] { font-weight: var(--weight-medium); color: var(--text-1); white-space: nowrap; }
+.mistake-grid__week { text-align: center !important; white-space: nowrap; }
+.mistake-grid__cell { text-align: center; padding: 4px !important; }
+.mistake-grid__cell span { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: var(--loss-soft); font-size: var(--text-sm); }
+.mistake-grid__cell span.is-on { background: var(--loss); color: #fff; font-weight: var(--weight-medium); }
+.mistake-grid__act { white-space: nowrap; text-align: right; }
+.mistake-grid tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
