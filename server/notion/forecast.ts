@@ -1,4 +1,4 @@
-import { DAY_HEADING, parseForecastDay, parseForecastLines, SETUPS_PREFIX, type Forecast, type ForecastPair } from '../../src/domain/forecast/forecast';
+import { DAY_HEADING, pairKey, parseForecastDay, parseForecastLines, parsePairHeader, SETUPS_PREFIX, type Forecast, type ForecastPair } from '../../src/domain/forecast/forecast';
 import type { UpdateTradeRequest } from '../../src/domain/trades/writeback';
 import type { NotionPropertySchema } from '../../src/sources/notion/types';
 import type { NotionClient } from './client';
@@ -41,7 +41,7 @@ async function queryForecasts(client: NotionClient, dataSourceId: string, from: 
 const plain = (b: Block) => ((b[b.type] as { rich_text?: { plain_text: string }[] })?.rich_text ?? []).map((r) => r.plain_text).join('');
 
 /** A page's top-level blocks as lines (images as "[image] <url>\t<caption>"), up to 300 blocks. */
-async function pageLines(client: NotionClient, pageId: string): Promise<string[]> {
+async function pageLines(client: NotionClient, pageId: string, ids: string[] = []): Promise<string[]> {
   const lines: string[] = [];
   let cursor: string | undefined;
   for (let i = 0; i < 3; i++) {
@@ -49,6 +49,7 @@ async function pageLines(client: NotionClient, pageId: string): Promise<string[]
     for (const b of res.results) {
       const img = b.image as (Parameters<typeof urlOf>[0] & { caption?: { plain_text: string }[] }) | undefined;
       lines.push(img ? `[image] ${urlOf(img)}\t${(img.caption ?? []).map((c) => c.plain_text).join('')}` : plain(b));
+      ids.push(b.id);
     }
     if (!res.has_more || !res.next_cursor) break;
     cursor = res.next_cursor;
@@ -105,6 +106,28 @@ export async function saveForecast(client: NotionClient, req: SaveForecastReques
   }
   for (let i = 0; i < children.length; i += 100) await client.request('PATCH', `/blocks/${page.id}/children`, { children: children.slice(i, i + 100) });
   return { id: page.id, url: page.url!, created: !existing };
+}
+
+/** The blocks of the `index`th pair (its heading up to the next pair or "The day"), if that pair is `pair`. */
+export function pairRange(lines: string[], index: number, pair: string): [number, number] | null {
+  const heads = lines.flatMap((l, i) => (parsePairHeader(l) ? [i] : []));
+  const start = heads[index];
+  if (start === undefined || parsePairHeader(lines[start])!.pair !== pairKey(pair)) return null;
+  let end = start + 1;
+  while (end < lines.length && !parsePairHeader(lines[end]) && lines[end].trim().toLowerCase() !== DAY_HEADING.toLowerCase()) end++;
+  return [start, end];
+}
+
+/** Deletes one saved pair from the day's Forecast page (Notion keeps it in the page's history). */
+export async function removeForecastPair(client: NotionClient, req: { dataSourceId: string; date: string; index: number; pair: string }): Promise<{ removed: number }> {
+  const { pages } = await queryForecasts(client, req.dataSourceId, req.date, req.date);
+  if (!pages[0]) throw new Error('No forecast saved for that day.');
+  const ids: string[] = [];
+  const lines = await pageLines(client, pages[0].id, ids);
+  const range = pairRange(lines, req.index, req.pair);
+  if (!range) throw new Error('That pair changed in Notion. Reopen the forecast and try again.');
+  for (const id of ids.slice(...range)) await client.request('DELETE', `/blocks/${id}`);
+  return { removed: range[1] - range[0] };
 }
 
 /** Creates a "Daily Forecast" database on the same page as another Trading Centre database. Returns its data source id. */
