@@ -14,6 +14,8 @@ const TRADINGVIEW = /^https?:\/\/(?:[a-z]+\.)?tradingview\.com\/x\/([A-Za-z0-9]+
  * TradingView snapshot pages (tradingview.com/x/ID/) map to their PNG.
  */
 export function toTradeImage(url: string, name?: string): TradeImage | null {
+  // Photos saved in the account's own image store.
+  if (/^\/api\/db\/images\/[0-9a-f-]{36}$/.test(url)) return { url, name };
   const tv = TRADINGVIEW.exec(url);
   if (tv) return { url: `https://s3.tradingview.com/snapshots/${tv[1][0].toLowerCase()}/${tv[1]}.png`, link: url, name };
   try {

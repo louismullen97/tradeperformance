@@ -13,6 +13,7 @@ import { toShot, type Shot } from '../moments/MomentDialog';
 import { plainError } from '../../domain/plainError';
 import { TagPicker } from '../../ui/TagPicker';
 import { centreTarget } from '../../domain/centre/settings';
+import { uploadImage } from '../../sources/http/db';
 
 /** Everything you log at the time of the trade, in one list. Post-trade fields are filled in later, in the weekly review. */
 /** Three short steps instead of one long sheet; you can log from any step once the trade's basics are in. */
@@ -196,11 +197,19 @@ export function QuickLogDialog({
     if (status) extra.trade_status = status;
     if (props.review_status && closed) extra.review_status = 'Pending review';
     // Notes go in the journal's Notes column when it has one (Tradelens shows them there), else in the page itself.
-    const inColumn = !!props.trade_notes && notes.trim().length <= 2000;
-    const saving = sync.log(ds, { ...values, ...extra, ...(inColumn && notes.trim() && { trade_notes: notes.trim() }) }, (k, v) =>
-      DEF.get(k)?.unit === 'percent' && props[k]?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v,
-      { images: shots.map(({ preview: _p, ...img }) => img), notes: inColumn ? undefined : notes },
-    );
+    const inColumn = !!props.trade_notes && (local || notes.trim().length <= 2000);
+    const images = shots.map(({ preview: _p, ...img }) => img);
+    // shortcut: a tester's photo notes are kept in the trade's notes, not under each photo; store captions with the image if testers ask.
+    const captions = local ? images.flatMap((img, i) => (img.caption?.trim() ? [`Photo ${i + 1}: ${img.caption.trim()}`] : [])) : [];
+    const text = [notes.trim(), ...captions].filter(Boolean).join('\n');
+    const fields = { ...values, ...extra, ...(inColumn && text && { trade_notes: text }) };
+    const log = (f: Record<string, TradeFieldValue>) =>
+      sync.log(ds, f, (k, v) => (DEF.get(k)?.unit === 'percent' && props[k]?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v), {
+        images: local ? [] : images,
+        notes: inColumn ? undefined : notes,
+      });
+    // No Notion page to hold them: photos go to the account's image store, and the trade keeps their addresses.
+    const saving = local && images.length ? Promise.all(images.map(uploadImage)).then((urls) => log({ ...fields, screenshots: urls })) : log(fields);
     // Close now and save behind it. Nothing typed is lost: a failed save keeps this trade for the window to reopen with.
     saving.then(
       () => remember(values),
@@ -292,7 +301,7 @@ export function QuickLogDialog({
   const date = typeof values.trade_date === 'string' && values.trade_date ? values.trade_date : today();
   return (
     <PageWindow open={open} title={`Log trade${pair ? ` · ${pair}` : ''}`} status={state.kind === 'error' ? 'Not saved' : undefined} onClose={() => ((keep.current = true), onClose())}>
-      <div className="moment-page" onPaste={(e) => !local && e.clipboardData.files.length && void addFiles(e.clipboardData.files)}>
+      <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(e.clipboardData.files)}>
         {kinds.length > 1 && (
           <div className="moment-page__tags">
             {kinds.length > 1 && (
@@ -350,9 +359,8 @@ export function QuickLogDialog({
                 {current.last && (
                   <>
                     <h3>Notes</h3>
-                    <textarea className="moment-page__text" rows={3} aria-label="Notes" placeholder={local ? 'Write freely.' : 'Write freely. Paste charts with Ctrl/⌘ V.'} maxLength={20000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-                    {/* shortcut: photos need Notion for now; save them to the account's image store when testers ask. */}
-                    {!local && <PhotoNotes shots={shots} onChange={setShots} onFiles={(f) => void addFiles(f)} />}
+                    <textarea className="moment-page__text" rows={3} aria-label="Notes" placeholder="Write freely. Paste charts with Ctrl/⌘ V." maxLength={20000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                    <PhotoNotes shots={shots} onChange={setShots} onFiles={(f) => void addFiles(f)} />
                   </>
                 )}
               </div>

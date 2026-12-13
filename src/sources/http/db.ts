@@ -110,3 +110,12 @@ export async function pullTrades(repo: TradeRepository): Promise<number> {
   }
   return changed;
 }
+
+/** Saves a screenshot in the account's image store; returns the address to show it from (this site only). */
+export async function uploadImage(img: { contentType: string; base64: string }): Promise<string> {
+  const body = await (await fetch(`data:${img.contentType};base64,${img.base64}`)).blob();
+  const res = await fetch(`${API}/images`, { method: 'POST', headers: { 'Content-Type': img.contentType }, body });
+  const json = (await res.json().catch(() => null)) as { url?: string; error?: { message?: string } } | null;
+  if (!res.ok || !json?.url) throw new Error(json?.error?.message ?? `Couldn't save the photo (HTTP ${res.status}).`);
+  return json.url;
+}
