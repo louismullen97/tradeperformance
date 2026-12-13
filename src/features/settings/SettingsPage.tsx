@@ -1,4 +1,5 @@
 import { DatabaseCard } from './DatabaseCard';
+import { AccountCard } from './AccountCard';
 import { useCallback, useEffect, useState } from 'react';
 import { setExcluded } from '../../domain/centre/settings';
 import type { TradeRepository } from '../../domain/trades/repository';
@@ -17,7 +18,7 @@ export const SETTINGS_TABS = [
   { key: 'accounts', label: 'Accounts', href: '#/accounts' },
 ];
 
-export function SettingsPage({ services, trades: repo, live }: { services: ImportServices; trades: TradeRepository; live: boolean }) {
+export function SettingsPage({ services, trades: repo, live, account }: { services: ImportServices; trades: TradeRepository; live: boolean; account?: { email: string | null; owner: boolean } }) {
   const [trades, setTrades] = useState<StandardTrade[]>([]);
   const reload = useCallback(() => void repo.list().then(setTrades), [repo]);
   useEffect(reload, [reload]);
@@ -49,7 +50,7 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
   };
   const signOut = async () => {
     await fetch('/api/logout', { method: 'POST' }).catch(() => {});
-    location.reload();
+    location.assign('/login');
   };
 
   return (
@@ -60,7 +61,7 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
         activeTab="general"
         description="Light or dark, your Notion connection, the databases Tradelens reads and the widgets you can embed in Notion."
         actions={
-          live ? (
+          live || account ? (
             <button className="btn btn--ghost" onClick={() => void signOut()}>
               Sign out
             </button>
@@ -122,6 +123,7 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
 
       <TradingCentreCard services={services} onOpenWizard={() => (location.hash = '#/imports')} />
 
+      {account && <AccountCard email={account.email} owner={account.owner} />}
       {live && <DatabaseCard />}
 
       {datasets.length > 0 && (

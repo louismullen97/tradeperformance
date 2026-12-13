@@ -108,6 +108,7 @@ export function App({
   playbook,
   status,
   demo,
+  account,
   hasTrades: hadTrades,
   onSync,
   sendEdit,
@@ -125,12 +126,15 @@ export function App({
   playbook?: PlaybookRepository;
   status: ConnectionStatus;
   demo: boolean;
+  /** Who is signed in; a tester's account (not the owner) has no Notion and imports CSV files. */
+  account?: { id: string; owner: boolean; email: string | null };
   hasTrades: boolean;
   /** Pull fresh data from Notion; `force` skips the "synced recently" check. */
   onSync?: (force: boolean, onProgress?: (rows: SyncRow[]) => void) => Promise<AutoSyncResult>;
   /** Write a page to a Notion database (absent in demo mode). */
   sendEdit?: (req: UpdateTradeRequest) => Promise<unknown>;
 }) {
+  const member = !!account && !account.owner;
   // Set again after a sync, so a first sync shows Log trade and the Dashboard without a reload.
   const [hasTrades, setHasTrades] = useState(hadTrades);
   const [firstRun, setFirstRun] = useState<FirstRunState | null>(null);
@@ -316,8 +320,8 @@ export function App({
       }
       connection={{
         live: !demo,
-        title: demo ? 'Notion · Demo workspace' : `Notion · ${status.workspace ?? 'Connected'}`,
-        subtitle: demo ? 'Demo data' : 'Live',
+        title: member ? `Tradelens · ${account?.email ?? 'Your account'}` : demo ? 'Notion · Demo workspace' : `Notion · ${status.workspace ?? 'Connected'}`,
+        subtitle: member ? 'Your account' : demo ? 'Demo data' : 'Live',
         sync: onSync
           ? {
               ...sync,
@@ -392,7 +396,7 @@ export function App({
       )}
       {firstRun && <FirstRun state={firstRun} onClose={() => setFirstRun(null)} />}
       <Fragment key={dataVersion}>
-        {(view === 'settings' || view === 'imports') && demo && <ModeBanner status={status} />}
+        {(view === 'settings' || view === 'imports') && demo && !member && <ModeBanner status={status} />}
         {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={!demo && hasTrades ? () => void openLog() : undefined} live={!demo} />}
         {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview key={analyseMode} trades={analysed} />}
@@ -412,7 +416,7 @@ export function App({
           </Suspense>
         )}
         {view === 'imports' && <ImportWizard services={services} />}
-        {view === 'settings' && <SettingsPage services={services} trades={trades} live={!demo} />}
+        {view === 'settings' && <SettingsPage services={services} trades={trades} live={!demo} account={account} />}
         {view === 'accounts' && <AccountsPage trades={trades} accounts={accounts} services={services} send={sendEdit ?? null} onSaved={() => void runSync(true)} />}
       </Fragment>
     </AppShell>

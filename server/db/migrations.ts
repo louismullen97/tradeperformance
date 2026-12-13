@@ -141,4 +141,17 @@ CREATE INDEX property_defs_seq ON property_defs (user_id, seq);
 CREATE INDEX bodies_seq ON bodies (user_id, seq);
 CREATE INDEX images_seq ON images (user_id, seq);
 `,
+  `
+-- Accounts: Google sign-in, and one-time email codes (only a hash is kept; a code lives 10 minutes and allows 5 tries).
+ALTER TABLE users ADD COLUMN google_sub TEXT;
+CREATE UNIQUE INDEX users_by_google ON users (google_sub);
+CREATE TABLE login_codes (
+  email       TEXT NOT NULL,
+  code_hash   TEXT NOT NULL,
+  expires_at  INTEGER NOT NULL,                    -- ms since 1970
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX login_codes_by_email ON login_codes (email, created_at);
+`,
 ];

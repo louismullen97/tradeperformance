@@ -1,9 +1,24 @@
 import type { ImportWizardModel } from '../useImportWizard';
 import { Badge, Icon, relativeTime, Spinner } from '../../../ui/primitives';
+import { CsvConnector } from '../../../sources/csv/csvConnector';
+import { useState } from 'react';
 
 export function SelectDatabaseStep({ wizard }: { wizard: ImportWizardModel }) {
   const { datasets, savedIds, selectedId, setSelectedId, busy, startMapping, connector, targets, target, setTargetKey } = wizard;
   const loading = busy === 'datasets' && !datasets;
+  const csv = connector instanceof CsvConnector ? connector : null;
+  const [fileProblem, setFileProblem] = useState<string | null>(null);
+  const upload = async (file: File | undefined) => {
+    if (!file || !csv) return;
+    setFileProblem(null);
+    try {
+      const id = csv.addFile(file.name, await file.text());
+      await wizard.loadDatasets();
+      setSelectedId(id);
+    } catch (e) {
+      setFileProblem(e instanceof Error ? e.message : "Couldn't read that file.");
+    }
+  };
 
   return (
     <>
@@ -24,15 +39,23 @@ export function SelectDatabaseStep({ wizard }: { wizard: ImportWizardModel }) {
 
       <div className="step-intro">
         <div>
-          <h2 className="step-title">{target.key === 'flow' ? 'Choose your flow log database' : 'Choose a trade database'}</h2>
+          <h2 className="step-title">{csv ? 'Upload your journal as a CSV file' : target.key === 'flow' ? 'Choose your flow log database' : 'Choose a trade database'}</h2>
           <p className="step-sub">
-            Databases shared with the Tradelens connection in {connector.label}. Tradelens reads the structure and records, and only
-            writes back when you log or review a trade, or save a review.
+            {csv
+              ? 'Export it from your spreadsheet, MT4/MT5 or journal app as CSV, one trade per row with a header row. You match the columns next, and check the data before anything is saved.'
+              : `Databases shared with the Tradelens connection in ${connector.label}. Tradelens reads the structure and records, and only writes back when you log or review a trade, or save a review.`}
           </p>
         </div>
-        <button className="btn btn--ghost" onClick={() => void wizard.loadDatasets()} disabled={busy !== null}>
-          <Icon name="refresh" /> Refresh
-        </button>
+        {csv ? (
+          <label className="btn btn--primary">
+            <Icon name="upload" /> Upload CSV
+            <input type="file" accept=".csv,text/csv" hidden onChange={(e) => void upload(e.target.files?.[0])} />
+          </label>
+        ) : (
+          <button className="btn btn--ghost" onClick={() => void wizard.loadDatasets()} disabled={busy !== null}>
+            <Icon name="refresh" /> Refresh
+          </button>
+        )}
       </div>
 
       <div className="db-grid" role="radiogroup" aria-label="Notion databases">
@@ -56,7 +79,7 @@ export function SelectDatabaseStep({ wizard }: { wizard: ImportWizardModel }) {
               </div>
               <div className="db-card__name">{d.name}</div>
               <div className="db-card__meta">
-                {connector.label} database · {d.workspace}
+                {csv ? d.workspace : `${connector.label} database · ${d.workspace}`}
               </div>
               <dl className="db-card__stats">
                 <div>
@@ -80,7 +103,13 @@ export function SelectDatabaseStep({ wizard }: { wizard: ImportWizardModel }) {
         })}
       </div>
 
-      {datasets && datasets.length === 0 && (
+      {fileProblem && (
+        <p className="num--neg small" role="alert">
+          {fileProblem}
+        </p>
+      )}
+
+      {datasets && datasets.length === 0 && !csv && (
         <div className="empty">
           <Icon name="database" size={20} />
           <p>

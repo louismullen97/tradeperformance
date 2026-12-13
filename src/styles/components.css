@@ -1304,3 +1304,7 @@ span.is-saved {
 .equity__line--compare { stroke: var(--chart-2); stroke-dasharray: 5 4; }
 .equity__end--compare { fill: var(--chart-2); }
 .equity__endlabel--compare { color: var(--text-2); font-weight: var(--weight-medium); }
+.btn--danger {
+  background: var(--loss);
+  color: #fff;
+}

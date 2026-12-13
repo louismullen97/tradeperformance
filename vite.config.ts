@@ -8,6 +8,7 @@ import { mkdirSync } from 'node:fs';
 import { FileBlobStore, FileStore } from './server/platform/fileStore';
 import { syncSql, type Sql } from './server/db/sql';
 import { sendResponse, toRequest } from './server/platform/node';
+import { loginPage } from './server/platform/auth';
 
 /**
  * Runs the same /api router as Cloudflare Pages Functions inside the dev and
@@ -20,7 +21,11 @@ function api(env: AppEnv): Plugin {
   };
   return {
     name: 'tradelens-api',
-    configureServer: (server) => void server.middlewares.use('/api', middleware),
+    configureServer: (server) => {
+      server.middlewares.use('/api', middleware);
+      // The sign-in page, to try account sign-in locally (with no APP_PASSWORD you're the owner until you sign in).
+      server.middlewares.use('/login', (_req, res) => void sendResponse(res, loginPage(env)));
+    },
     configurePreviewServer: (server) => void server.middlewares.use('/api', middleware),
   };
 }
@@ -47,6 +52,12 @@ export default defineConfig(({ mode }) => {
         NOTION_TOKEN: env.NOTION_TOKEN || undefined,
         APP_PASSWORD: env.APP_PASSWORD || undefined,
         EMBED_TOKEN: env.EMBED_TOKEN || 'local-dev-embed',
+        INVITE_EMAILS: env.INVITE_EMAILS || '*',
+        OWNER_EMAIL: env.OWNER_EMAIL || undefined,
+        GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID || undefined,
+        GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET || undefined,
+        RESEND_API_KEY: env.RESEND_API_KEY || undefined,
+        MAIL_FROM: env.MAIL_FROM || undefined,
         store: new FileStore('.cache/kv'),
         db: localDb(),
         blobs: new FileBlobStore('.cache/r2'),
