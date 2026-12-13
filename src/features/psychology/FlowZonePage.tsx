@@ -151,34 +151,38 @@ export function FlowZonePage({ trades: tradeRepo, flow: flowRepo }: { trades: Tr
                 </p>
               </div>
             </header>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Flow</th>
-                    <th className="num">Days</th>
-                    <th className="num">Trades</th>
-                    <th className="num">Win rate</th>
-                    <th className="num">Avg R</th>
-                    <th className="num">Net R</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {bands.rows.map((r) => (
-                    <tr key={r.band.key}>
-                      <td className="strong">
-                        <span className={`flow-dot flow-dot--${r.band.key}`} aria-hidden="true" /> {r.band.label}
-                      </td>
-                      <td className="num">{r.days}</td>
-                      <td className="num">{r.stats.count}</td>
-                      <td className="num">{fmtWinRate(r.stats.winRate)}</td>
-                      <td className={`num ${signTone(r.stats.avgR)}`}>{fmtR(r.stats.avgR)}</td>
-                      <td className={`num ${signTone(r.stats.netR)}`}>{r.stats.count ? fmtR(r.stats.netR) : '—'}</td>
+            {bands.rows.every((r) => r.stats.count === 0) ? (
+              <p className="panel__body muted">No trades on days with a check-in yet. Log your flow on trading days to see how it relates to results.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Flow</th>
+                      <th className="num">Days</th>
+                      <th className="num">Trades</th>
+                      <th className="num">Win rate</th>
+                      <th className="num">Avg R</th>
+                      <th className="num">Net R</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {bands.rows.map((r) => (
+                      <tr key={r.band.key}>
+                        <td className="strong">
+                          <span className={`flow-dot flow-dot--${r.band.key}`} aria-hidden="true" /> {r.band.label}
+                        </td>
+                        <td className="num">{r.days}</td>
+                        <td className="num">{r.stats.count}</td>
+                        <td className="num">{fmtWinRate(r.stats.winRate)}</td>
+                        <td className={`num ${signTone(r.stats.avgR)}`}>{fmtR(r.stats.avgR)}</td>
+                        <td className={`num ${signTone(r.stats.netR)}`}>{r.stats.count ? fmtR(r.stats.netR) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
 
           <section className="panel">

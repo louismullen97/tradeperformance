@@ -1991,16 +1991,6 @@ button.highlight:hover {
   background: var(--accent);
   box-shadow: none;
 }
-.daily-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-  gap: var(--space-4);
-  align-items: start;
-}
-.daily-side {
-  display: grid;
-  gap: var(--space-4);
-}
 .daily-form__body {
   display: grid;
   gap: var(--space-5);
@@ -2168,7 +2158,6 @@ button.highlight:hover {
   }
 }
 @media (max-width: 900px) {
-  .daily-grid,
   .plan-cols,
   .pattern-cols {
     grid-template-columns: minmax(0, 1fr);
@@ -4742,18 +4731,6 @@ button.tp-more:hover {
 }
 .psych-pair > .panel { margin: 0; min-width: 0; }
 
-/* Daily ASR steps reuse the Log trade step bar; Back / Next sit at the end of each step. */
-.daily-steps {
-  margin: 0 var(--space-5);
-}
-.daily-steps__nav {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-.daily-steps__nav:empty {
-  display: none;
-}
 
 /* Lab › Lessons: the list beside the opened lesson; stacked on phones. */
 .lab-grid {
@@ -5308,4 +5285,30 @@ span.page-lessons__chip { cursor: default; }
   .review-archive__state {
     font-size: 0;
   }
+}
+
+/* Daily review: one step on screen at a time, like the weekly review; saving status stays below. */
+.daily-step,
+.daily-step__body {
+  display: grid;
+  gap: var(--space-4);
+}
+.daily-form__foot.daily-save {
+  padding: 0 var(--space-1);
+  box-shadow: none;
+}
+
+/* Stat boxes whose values are words (a tag, a state): wrap instead of cutting off. */
+.metrics--words .metric__value {
+  font-size: var(--text-xl);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.show-more {
+  display: block;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-5) var(--space-4);
+}
+.daily-form .panel__head > .link {
+  white-space: nowrap;
 }

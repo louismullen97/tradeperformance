@@ -1,7 +1,11 @@
 import { commonFactors, insightSentence, type Insight } from '../../domain/analytics/insights';
 import type { FlowEntry } from '../../domain/flow/flow';
 import type { StandardTrade } from '../../domain/trades/types';
+import { useState } from 'react';
 import { fmtR, fmtWinRate, Icon } from '../../ui/primitives';
+
+/** The strongest few each side; the rest on request, so the page reads at a glance. */
+const SHOWN = 3;
 
 function InsightCard({ i, outcome }: { i: Insight; outcome: 'loss' | 'win' }) {
   return (
@@ -38,6 +42,9 @@ function InsightCard({ i, outcome }: { i: Insight; outcome: 'loss' | 'win' }) {
 export function InsightsPanel({ trades, flow }: { trades: StandardTrade[]; flow: FlowEntry[] }) {
   const losses = commonFactors(trades, 'loss', { flow });
   const wins = commonFactors(trades, 'win', { flow });
+  const [all, setAll] = useState(false);
+  const more = Math.max(losses.length, wins.length) > SHOWN;
+  const cut = (xs: Insight[]) => (all ? xs : xs.slice(0, SHOWN));
   return (
     <section className="panel">
       <header className="panel__head">
@@ -58,7 +65,7 @@ export function InsightsPanel({ trades, flow }: { trades: StandardTrade[]; flow:
               <p className="muted small">No factor stands out among your losses yet — that's a good sign, or a sign more tags would help.</p>
             ) : (
               <ul className="insight-list">
-                {losses.map((i) => (
+                {cut(losses).map((i) => (
                   <InsightCard key={i.factor + i.value} i={i} outcome="loss" />
                 ))}
               </ul>
@@ -72,13 +79,18 @@ export function InsightsPanel({ trades, flow }: { trades: StandardTrade[]; flow:
               <p className="muted small">No factor stands out among your wins yet.</p>
             ) : (
               <ul className="insight-list">
-                {wins.map((i) => (
+                {cut(wins).map((i) => (
                   <InsightCard key={i.factor + i.value} i={i} outcome="win" />
                 ))}
               </ul>
             )}
           </div>
         </div>
+      )}
+      {more && (
+        <button className="link small show-more" onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `Show all ${losses.length + wins.length} patterns`}
+        </button>
       )}
     </section>
   );
