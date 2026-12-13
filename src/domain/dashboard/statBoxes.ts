@@ -1,3 +1,4 @@
+import { mirrored } from '../sync/mirror';
 import type { PerformanceStats } from '../analytics/analytics';
 
 /** A data box the user can put in the Dashboard's top row. */
@@ -72,6 +73,7 @@ export function loadBoxes(storage: Pick<Storage, 'getItem'> | undefined = global
 export function saveBoxes(boxes: string[], storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage) {
   try {
     storage?.setItem(KEY, JSON.stringify({ boxes }));
+    mirrored(KEY, storage);
   } catch {
     // Private mode or full storage: the choice just won't persist.
   }
