@@ -68,7 +68,7 @@ export interface Discipline {
   mistakesCount: number;
 }
 
-export function discipline(rows: DayRow[], today = iso(new Date())): Discipline {
+export function discipline(rows: DayRow[], today = new Date().toLocaleDateString('en-CA')): Discipline {
   const elapsed = rows.filter((r) => r.date <= today);
   const logged = elapsed.filter((r) => r.review);
   const scored = elapsed.filter((r) => r.performanceScore !== null);
@@ -131,7 +131,7 @@ export function subPanels(
   trades: StandardTrade[],
   reviews: DailyReview[],
   flow: FlowEntry[] = [],
-  today = iso(new Date()),
+  today = new Date().toLocaleDateString('en-CA'),
 ): Panel[] {
   const ranges: PeriodRange[] = [];
   if (period === 'month') {
@@ -157,7 +157,7 @@ export function monthByMonth(
   reviews: DailyReview[],
   flow: FlowEntry[] = [],
   plans: { key: string; item: PlanItem }[] = [],
-  today = iso(new Date()),
+  today = new Date().toLocaleDateString('en-CA'),
   n = 6,
 ): Panel[] {
   const ranges = Array.from({ length: n }, (_, i) => periodRange('month', shiftPeriod('month', range.start, i - n + 1)));
@@ -246,7 +246,7 @@ export interface OpportunityGaps {
   unloggedDays: number;
 }
 
-export function opportunityGaps(trades: StandardTrade[], missed: StandardTrade[], rows: DayRow[], today = iso(new Date())): OpportunityGaps {
+export function opportunityGaps(trades: StandardTrade[], missed: StandardTrade[], rows: DayRow[], today = new Date().toLocaleDateString('en-CA')): OpportunityGaps {
   const winners = missed.filter((t) => t.result_r > 0);
   const q = tradeQuality(trades);
   const negatives = repeatableTags(trades, rows, 2).filter((t) => t.tone === 'negative' && t.netR < 0);

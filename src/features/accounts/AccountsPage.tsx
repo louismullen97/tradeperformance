@@ -10,7 +10,7 @@ import type { ImportServices } from '../import-wizard/useImportWizard';
 import { AccountDialog } from './AccountDialog';
 import { AccountsPanel } from './AccountsPanel';
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => new Date().toLocaleDateString('en-CA');
 
 /** Every account's progress, with add/edit written to the Accounts database in Notion. */
 export function AccountsPage({
