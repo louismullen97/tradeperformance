@@ -225,7 +225,7 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
                       )}
                     </button>
                     {onForecast && date >= today && (
-                      <button className="day__plus" aria-label={`${fc ? 'Add to' : 'Write'} the forecast for ${longDate.format(new Date(`${date}T00:00:00Z`))}`} title="Forecast" onClick={() => onForecast(date)}>
+                      <button className="day__plus" aria-label={`${fc ? 'Add to' : 'Write'} the forecast for ${longDate.format(new Date(`${date}T00:00:00Z`))}`} title="Forecast (F for today)" onClick={() => onForecast(date)}>
                         <span aria-hidden="true">+</span>
                       </button>
                     )}
