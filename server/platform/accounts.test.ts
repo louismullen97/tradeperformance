@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { handleApi } from '../app';
 import { MemoryStore, type AppEnv } from './env';
 import { syncSql } from '../db/sql';
+import { loginPage } from './auth';
 
 const env = (extra: Partial<AppEnv> = {}): AppEnv => ({
   APP_PASSWORD: 'correct horse',
@@ -120,5 +121,17 @@ describe('accounts', () => {
     const res = await call(live, '/api/auth/email/start', { body: { email: 'ann@example.com' } });
     expect(res.status).toBe(503);
     expect(await res.json()).not.toHaveProperty('devCode');
+  });
+});
+
+describe('sign-in page', () => {
+  it('offers email codes only once they can be sent; the owner password stays', async () => {
+    const withMail = await loginPage(env()).text();
+    expect(withMail).toContain('id="ef"');
+    expect(withMail).toContain('Site owner? Sign in with the password');
+    const noMail = await loginPage(env({ RESEND_API_KEY: undefined, MAIL_FROM: undefined })).text();
+    expect(noMail).not.toContain('id="ef"');
+    expect(noMail).toContain('<form id="pf">');
+    expect(noMail).toContain('Enter your password to continue.');
   });
 });
