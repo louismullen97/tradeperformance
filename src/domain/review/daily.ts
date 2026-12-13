@@ -318,3 +318,10 @@ export interface SyncPlanRequest {
   /** Move the item's page to the trash (it was deleted in Tradelens). */
   archive?: boolean;
 }
+
+/** The daily review's steps after the trades: each done once it has something in it. */
+export const ASR_STEPS: { title: string; done: (e: DailyReview) => boolean }[] = [
+  { title: 'Scores', done: (e) => e.performanceScore !== null && e.flowScore !== null },
+  { title: 'Wins & mistakes', done: (e) => e.wins.length + e.mistakes.length + e.emotions.length > 0 },
+  { title: 'Write it down', done: (e) => !!(e.observations || e.decisions || e.lesson) },
+];

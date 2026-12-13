@@ -2,7 +2,7 @@ import { useSlide } from '../../ui/motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dailyFlow, type FlowEntry, type FlowRepository } from '../../domain/flow/flow';
 import { dayRows } from '../../domain/review/centre';
-import { DAILY_TAGS, emptyDaily, hasContent, type DailyRepository, type DailyReview } from '../../domain/review/daily';
+import { ASR_STEPS, DAILY_TAGS, emptyDaily, hasContent, type DailyRepository, type DailyReview } from '../../domain/review/daily';
 import type { SourceDataset } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { isBacktest, isMissed, isTaken } from '../../domain/trades/status';
@@ -101,11 +101,6 @@ function TextField({ label, placeholder, value, onChange }: { label: string; pla
   );
 }
 
-const ASR_STEPS: { title: string; done: (e: DailyReview) => boolean }[] = [
-  { title: 'Scores', done: (e) => e.performanceScore !== null && e.flowScore !== null },
-  { title: 'Wins & mistakes', done: (e) => e.wins.length + e.mistakes.length + e.emotions.length > 0 },
-  { title: 'Write it down', done: (e) => !!(e.observations || e.decisions || e.lesson) },
-];
 
 type SyncState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; url?: string; local: boolean } | { kind: 'error'; message: string };
 

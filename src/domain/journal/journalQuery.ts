@@ -59,7 +59,8 @@ export const listOf = (v?: string) => (v ? v.split(FILTER_SEP).filter(Boolean) :
 export function filterTrades(trades: StandardTrade[], f: JournalQuery): StandardTrade[] {
   return applyFilter(trades, { dims: f.dims, from: f.from, to: f.to }, DIMENSIONS).filter(
     (t) =>
-      (!f.review || anyOf(f.review, [reviewState(t)])) &&
+      // Two states in the filter: still to assess, or assessed (ready for the weekly review counts as reviewed).
+      (!f.review || anyOf(f.review, [reviewState(t) === 'pending' ? 'pending' : 'reviewed'])) &&
       (!f.outcome || anyOf(f.outcome, [outcomeOf(t)])) &&
       (!f.dataset || anyOf(f.dataset, [t.source.datasetId])) &&
       (!f.tag || listOf(f.tag).some((x) => tagGroup(x.split(TAG_SEP)[0]).values(t).includes(x.split(TAG_SEP)[1]))),

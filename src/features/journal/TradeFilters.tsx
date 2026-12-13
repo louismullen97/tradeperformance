@@ -14,7 +14,7 @@ const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x
 const textOf = (t: StandardTrade, k: string) => (typeof t.optional[k] === 'string' ? (t.optional[k] as string) : null);
 
 export const OUTCOME_LABEL = { win: 'Win', loss: 'Loss', breakeven: 'BE' };
-export const REVIEW_LABEL = { pending: 'Pending', ready: 'Ready', reviewed: 'Reviewed' };
+export const REVIEW_LABEL = { pending: 'Pending', reviewed: 'Reviewed' };
 
 interface Group {
   id: string;
@@ -42,7 +42,7 @@ export function TradeFilters({ trades, filters, onChange, review = true, reason 
       { id: 'setup', key: 'setup', label: 'Setup', options: uniq(trades.map((t) => t.setup)) },
       ...(reason ? [{ id: 'reason', key: 'missed_reason', label: 'Reason', options: uniq(trades.map((t) => textOf(t, 'missed_reason'))) }] : []),
       ...(outcome ? [{ id: 'outcome', key: 'outcome', label: 'Outcome', options: ['win', 'loss', 'breakeven'], labels: OUTCOME_LABEL }] : []),
-      ...(review ? [{ id: 'review', key: 'review', label: 'Review', options: ['pending', 'ready', 'reviewed'], labels: REVIEW_LABEL }] : []),
+      ...(review ? [{ id: 'review', key: 'review', label: 'Review', options: ['pending', 'reviewed'], labels: REVIEW_LABEL }] : []),
       { id: 'session', key: 'trading_session', label: 'Session', options: uniq(trades.map((t) => textOf(t, 'trading_session'))) },
       { id: 'management', key: 'management_style', label: 'Management', options: uniq(trades.map((t) => textOf(t, 'management_style'))) },
       { id: 'account', key: 'account', label: 'Account', options: uniq(trades.flatMap(getDimension('account').values)) },

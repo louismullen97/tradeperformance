@@ -17,7 +17,7 @@ export function fmtMetric(v: number | null, m: CalendarMetric) {
   return m === 'r' ? fmtR(v) : m === 'pct' ? fmtPct(v) : fmtAmount(v);
 }
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const monthFmt = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const longDate = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -51,14 +51,9 @@ interface Props {
 }
 
 export function TradeCalendar({ year, month, days, metric, metrics, selected, today, news, newsError, onSelect, forecasts, onForecast, onMonthChange, onToday, onMetricChange }: Props) {
-  // Trading week only: weekend columns are hidden, but any weekend trades still
-  // count towards the weekly total and the month summary.
+  // Weekends show too (narrower): some traders forecast on Sunday for the week ahead.
   const allWeeks = monthGrid(year, month);
-  const weeks = allWeeks.filter((w) => w.slice(0, 5).some(Boolean));
-  const weekendTrades = allWeeks
-    .flatMap((w) => w.slice(5))
-    .filter((d): d is string => !!d)
-    .reduce((a, d) => a + (days.get(d)?.count ?? 0), 0);
+  const weeks = allWeeks.filter((w) => w.some(Boolean));
   const [tip, setTip] = useState<{ date: string; x: number; y: number } | null>(null);
 
   const monthDays = allWeeks
@@ -183,7 +178,7 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
           const wv = metricValue(weekTotals, metric);
           return (
             <div key={wi} className="calendar__row" role="row">
-              {week.slice(0, 5).map((date, di) => {
+              {week.map((date, di) => {
                 if (!date) return <div key={di} className="day day--outside" role="gridcell" aria-hidden="true" />;
                 const d = days.get(date);
                 const v = d ? metricValue(d, metric) : null;
@@ -200,7 +195,7 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
                   <div
                     key={date}
                     role="gridcell"
-                    className="day-cell"
+                    className={`day-cell ${di > 4 ? 'day-cell--weekend' : ''}`}
                     onPointerEnter={(e) => (d || dayNews) && setTip({ date, x: e.currentTarget.offsetLeft + e.currentTarget.offsetWidth / 2, y: e.currentTarget.offsetTop })}
                     onPointerLeave={() => setTip(null)}
                   >
@@ -213,7 +208,7 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
                       <span className="day__dow">{WEEKDAYS[di]}</span>
                       <span className="day__top">
                         <span className="day__date">{Number(date.slice(8))}</span>
-                        {dayNews && <span className="news-dot" aria-hidden="true" />}
+                        {dayNews && <span className={`news-dot ${dayNews.every((n) => n.expected) ? 'news-dot--expected' : ''}`} aria-hidden="true" />}
                       </span>
                       {fc && (
                         <span className="day__forecast" aria-hidden="true">
@@ -290,17 +285,17 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
       </div>
       <p className="calendar__swipe">Swipe for other weeks</p>
 
-      {(monthHasNews || weekendTrades > 0 || newsError) && (
+      {(monthHasNews || newsError) && (
         <footer className="calendar__legend">
           {!monthHasNews && newsError && <span className="muted">News couldn't load ({newsError}).</span>}
-          {monthHasNews && (
+          {monthHasNews && weeks.flat().some((d) => d && news?.get(d)?.some((n) => !n.expected)) && (
             <span>
               <span className="news-dot news-dot--inline" aria-hidden="true" /> High-impact economic news
             </span>
           )}
-          {weekendTrades > 0 && (
+          {monthHasNews && weeks.flat().some((d) => d && news?.get(d)?.every((n) => n.expected)) && (
             <span>
-              {weekendTrades} weekend trade{weekendTrades === 1 ? '' : 's'} included in weekly totals
+              <span className="news-dot news-dot--inline news-dot--expected" aria-hidden="true" /> US jobs report (expected date)
             </span>
           )}
         </footer>

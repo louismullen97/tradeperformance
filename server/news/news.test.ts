@@ -67,3 +67,12 @@ describe('FairEconomyWeeklyProvider', () => {
     expect(ua).toMatch(/Tradelens/);
   });
 });
+
+describe('expected jobs report dates', () => {
+  it('match the 2026 releases, and only after the dates the feed covers', async () => {
+    const { expectedNews } = await import('../../src/domain/news/types');
+    const dates = expectedNews('2026-01-01', '2026-12-31', '2025-12-31').map((e) => e.id.slice(-10));
+    expect(dates).toEqual(['2026-01-09', '2026-02-06', '2026-03-06', '2026-04-03', '2026-05-08', '2026-06-05', '2026-07-02', '2026-08-07', '2026-09-04', '2026-10-02', '2026-11-06', '2026-12-04']);
+    expect(expectedNews('2026-12-01', '2027-01-31', '2026-12-20').map((e) => e.id.slice(-10))).toEqual(['2027-01-08']);
+  });
+});

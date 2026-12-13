@@ -72,7 +72,7 @@
 }
 .calendar__row {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 0.8fr)) minmax(0, 1.1fr);
   gap: 6px;
 }
 .calendar__row--head {
@@ -221,6 +221,17 @@
   border-radius: 50%;
   background: var(--news);
   box-shadow: 0 0 0 2px var(--surface);
+}
+.news-dot--expected {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--news), 0 0 0 2px var(--surface);
+}
+.news-dot--inline.news-dot--expected {
+  box-shadow: inset 0 0 0 1.5px var(--news);
+}
+/* Weekends: quieter, for Sunday forecasts and the odd weekend trade. */
+.day-cell--weekend .day--empty {
+  opacity: 0.6;
 }
 .news-dot--inline {
   margin-right: 6px;
@@ -1233,7 +1244,7 @@ button.highlight:hover {
     gap: 3px;
   }
   .calendar__row {
-    grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.15fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 0.85fr)) minmax(0, 1.15fr);
     gap: 3px;
   }
   .calendar__dow {
@@ -3751,7 +3762,7 @@ button.highlight:hover {
 /* ── Dashboard: calendar on the left, Today on the right ── */
 .dash-top {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 280px);
   gap: var(--space-5);
   align-items: start;
 }
@@ -4034,6 +4045,57 @@ button.tp-more:hover {
 .tp-pill--live {
   background: var(--gain-soft);
   color: var(--gain-text);
+}
+/* Review day's steps: a grey line joins the bullets; amber = still to do, a tick = done. */
+.tp-steps {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.tp-steps li {
+  position: relative;
+  padding: 0 0 var(--space-2) 22px;
+}
+.tp-steps li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--warning-mark);
+}
+.tp-steps li.is-done::before {
+  width: 11px;
+  height: 11px;
+  left: 3px;
+  top: 4px;
+  background: var(--gain) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat;
+}
+.tp-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 17px;
+  bottom: 1px;
+  width: 1px;
+  background: var(--border-strong);
+}
+.tp-steps a {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+  font-size: var(--text-sm);
+}
+.tp-steps__sub {
+  color: var(--text-3);
+  text-align: right;
+}
+.tp-steps .is-todo .tp-steps__sub {
+  color: var(--warning);
 }
 .tp-links {
   display: flex;

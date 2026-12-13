@@ -43,7 +43,7 @@ function remember(values: Record<string, TradeFieldValue>) {
     // Storage unavailable: the next log just starts blank.
   }
 }
-/** Step 1 shows these first; the rest of the step folds under "More details". */
+/** Step 1 shows these first, then the rest of the step. */
 const MAIN = ['currency_pair', 'setup', 'direction', 'risk_percentage', 'trade_date', 'account'];
 const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percentage', 'profit_loss_percentage']);
 const KIND_LABEL = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
@@ -296,7 +296,6 @@ export function QuickLogDialog({
 
   // Up front: the basics and a P/L that's required (missed and backtest trades).
   const up = (k: string) => MAIN.includes(k) || (k === 'profit_loss_percentage' && !plOptional) || (k === 'missed_reason' && missedTrade);
-  const moreSet = (current?.fields ?? []).filter((k) => !up(k) && values[k] !== null && values[k] !== undefined && values[k] !== '').map((k) => String(values[k]));
   const pair = typeof values.currency_pair === 'string' ? values.currency_pair : '';
   const date = typeof values.trade_date === 'string' && values.trade_date ? values.trade_date : today();
   return (
@@ -340,22 +339,8 @@ export function QuickLogDialog({
                 ))}
               </nav>
               <div className="quick-log__body">
-                {at === 0 ? (
-                  <>
-                    <div className="quick-log__grid">{current.fields.filter(up).map(input)}</div>
-                    {current.fields.some((k) => !up(k)) && (
-                      <details className="quick-log__more">
-                        <summary>
-                          More details
-                          {moreSet.length > 0 && <span className="muted"> · {moreSet.join(' · ')}</span>}
-                        </summary>
-                        <div className="quick-log__grid">{current.fields.filter((k) => !up(k)).map(input)}</div>
-                      </details>
-                    )}
-                  </>
-                ) : (
-                  current.fields.length > 0 && <div className="quick-log__grid">{current.fields.map(input)}</div>
-                )}
+                {/* Step 1 shows every field at once (main ones first), no "More details" fold. */}
+                {current.fields.length > 0 && <div className="quick-log__grid">{(at === 0 ? [...current.fields.filter(up), ...current.fields.filter((k) => !up(k))] : current.fields).map(input)}</div>}
                 {current.last && (
                   <>
                     <h3>Notes</h3>

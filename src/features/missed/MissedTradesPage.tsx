@@ -58,7 +58,13 @@ export function MissedTradesPage({ trades: repo }: { trades: TradeRepository }) 
 
       {allMissed.length > 0 && (
         <section className="panel">
-          <TradeFilters trades={allMissed} filters={filters} onChange={setFilters} review={false} reason />
+          {/* Same frame as the Taken journal's filter bar. */}
+          <header className="panel__head panel__head--wrap">
+            <TradeFilters trades={allMissed} filters={filters} onChange={setFilters} review={false} reason />
+            <span className="panel__aside muted">
+              {missed.length} of {allMissed.length}
+            </span>
+          </header>
         </section>
       )}
 
