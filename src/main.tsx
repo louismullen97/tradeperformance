@@ -192,7 +192,9 @@ async function main() {
         },
         remove: async (id) => {
           await shown.remove(id);
-          if (isLogged(id)) void copyToDb();
+          // Reading from the database: drop the Notion copy too, or the next copy to the database brings the trade back.
+          if (shown !== trades) await trades.remove(id);
+          if (isLogged(id) || shown !== trades) void copyToDb();
         },
       };
   const tradeRepo = withPlaybook(backedUp, playbook);

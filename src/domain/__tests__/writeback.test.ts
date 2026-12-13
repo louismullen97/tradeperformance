@@ -131,3 +131,14 @@ describe('review status', () => {
     expect(reviewProgress([pending, ready, reviewed])).toEqual({ total: 3, pending: 1, ready: 1, reviewed: 1 });
   });
 });
+
+describe('telling the page a trade changed', () => {
+  it('notifies after a delete, once the trade is gone', async () => {
+    const { trades, sync } = await setup(async () => ({ id: 'pg', url: 'u', lastEditedTime: '' }));
+    const seen: number[] = [];
+    sync.subscribe(() => void trades.list().then((l) => seen.push(l.length)));
+    await sync.remove(trade('t1'));
+    await Promise.resolve();
+    expect(seen).toEqual([0]);
+  });
+});

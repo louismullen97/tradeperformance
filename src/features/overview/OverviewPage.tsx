@@ -43,6 +43,7 @@ function initialMonth(trades: StandardTrade[]): { year: number; month: number } 
 
 export function OverviewPage({
   trades: repo,
+  tradesVersion,
   plans,
   accounts,
   daily,
@@ -52,6 +53,8 @@ export function OverviewPage({
   live = false,
 }: {
   trades: TradeRepository;
+  /** Bumps when a trade is logged, edited or deleted, so Today and the calendar re-read. */
+  tradesVersion?: number;
   plans?: PlanRepository;
   accounts?: AccountRepository;
   daily?: DailyRepository;
@@ -103,17 +106,20 @@ export function OverviewPage({
     };
   }, [ym, forecasts?.store, forecasts?.version]);
 
+  const firstRead = useRef(true);
   useEffect(() => {
     void repo.list().then((all) => {
       setOpenTrades(openOnly(all));
       setMissed(missedOnly(all));
       const list = takenOnly(all);
       setTrades(list);
+      if (!firstRead.current) return; // a later re-read keeps the month and day you're looking at
+      firstRead.current = false;
       setYm(initialMonth(list));
       const latest = list.reduce((a, t) => (t.trade_date > a ? t.trade_date : a), '');
       setSelected(latest || null);
     });
-  }, [repo]);
+  }, [repo, tradesVersion]);
 
   const days = useMemo(() => dailyStats(trades ?? []), [trades]);
   const perf = useMemo(() => performance(trades ?? []), [trades]);
