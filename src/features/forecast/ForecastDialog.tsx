@@ -79,6 +79,7 @@ export interface ForecastAccess {
   version: number;
 }
 let nextKey = 0;
+const pairName = (s: string) => s.trim().toUpperCase().replace(/[^A-Z0-9/ ]+/g, '/');
 const blank = (): Card => ({ key: nextKey++, pair: '', bias: null, setups: [], plan: '', shots: [], ticked: [] });
 /** Where the formatted notes are kept in Tradelens; Notion has the plain text. */
 const bodyId = (date: string, pair?: string) => `forecast:${date}:${pair ? pair.trim().toUpperCase() : 'day'}`;
@@ -120,6 +121,18 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
     store.list(date, date, true).then((l) => setExisting(l[0] ?? null), () => setExisting(null));
   }, [open, date, store]);
 
+  const removeSaved = async (i: number, pair: string) => {
+    if (!window.confirm(`Delete ${pair} from this forecast? Notion keeps it in the page's history.`)) return;
+    setState({ kind: 'sending' });
+    try {
+      await store.removePair(date, i, pair);
+      setExisting(await store.list(date, date, true).then((l) => l[0] ?? null));
+      setState({ kind: 'idle' });
+      onSaved();
+    } catch (e) {
+      setState({ kind: 'error', message: plainError(e, "Couldn't delete that pair.") });
+    }
+  };
   const edit = (i: number, patch: Partial<Card>) => setCards((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const addFiles = async (i: number, files: Iterable<File>) => {
     try {
@@ -133,8 +146,8 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
 
   const save = async () => {
     const todo = cards.filter(filled);
-    // Any spelling your journal uses (EUR/AUD, EUR-AUD, EURAUD…); Notion only refuses commas.
-    const unnamed = todo.findIndex((c) => !/^[^,]{3,20}$/.test(c.pair.trim()));
+    // Any spelling your journal uses: "EUR-AUD" is saved as "EUR/AUD" so the page reads back as that pair.
+    const unnamed = todo.findIndex((c) => !/^[A-Z0-9/ ]{3,12}$/.test(pairName(c.pair)));
     const dayFilled = !!(day.notes.trim() || day.shots.length);
     if (!todo.length && !dayFilled) return setState({ kind: 'error', message: 'Write about the day or add a pair first.' });
     if (unnamed >= 0) return setState({ kind: 'error', message: 'Each forecast needs its pair, e.g. EURUSD.' });
@@ -142,7 +155,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
     try {
       await store.save(
         date,
-        todo.map((c) => ({ pair: c.pair.trim().toUpperCase(), bias: c.bias, setups: c.setups, plan: c.plan.trim(), images: c.shots.map(({ preview: _p, ...img }) => img) })),
+        todo.map((c) => ({ pair: pairName(c.pair), bias: c.bias, setups: c.setups, plan: c.plan.trim(), images: c.shots.map(({ preview: _p, ...img }) => img) })),
         dayFilled ? { notes: day.notes.trim(), images: day.shots.map(({ preview: _p, ...img }) => img) } : undefined,
       );
       const day0 = docs.current.get(-1);
@@ -198,6 +211,9 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
                     <span className="strong">{p.pair}</span>
                     {p.bias && <span className={`forecast__bias forecast__bias--${p.bias.toLowerCase()}`}>{p.bias}</span>}
                     {p.setups.length > 0 && <span className="muted small">{p.setups.join(', ')}</span>}
+                    <button type="button" className="icon-btn forecast__delete" aria-label={`Delete ${p.pair} from this forecast`} title="Delete pair" disabled={sending} onClick={(e) => (e.preventDefault(), void removeSaved(i, p.pair))}>
+                      <Icon name="x" size={14} />
+                    </button>
                   </summary>
                   {p.plan ? <NotesEditor bodyId={bodyId(date, p.pair)} text={p.plan} editable={false} /> : <p className="muted small">No plan written.</p>}
                   <Charts images={p.images} count={p.charts} />

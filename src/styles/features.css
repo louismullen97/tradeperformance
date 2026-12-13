@@ -3580,6 +3580,9 @@ button.highlight:hover {
 .forecast__news-item {
   min-width: 0;
 }
+.forecast__delete {
+  margin-left: auto;
+}
 .forecast__existing {
   display: grid;
   gap: var(--space-2);

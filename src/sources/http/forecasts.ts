@@ -9,6 +9,8 @@ export interface ForecastStore {
   list(from: string, to: string, pairs?: boolean): Promise<Forecast[]>;
   /** Adds pairs, and notes for the whole day, to the day's forecast (never rewrites what's there). */
   save(date: string, pairs: NewPair[], day?: { notes: string; images: NewPair['images'] }): Promise<{ url?: string }>;
+  /** Deletes the `index`th saved pair of the day, checked against its name so a changed page isn't cut wrongly. */
+  removePair(date: string, index: number, pair: string): Promise<void>;
 }
 
 async function call<T>(url: string, body?: unknown): Promise<T> {
@@ -36,6 +38,10 @@ export function notionForecasts(base: string, connector: DataSourceConnector): F
         found = Promise.resolve(id);
       }
       return call<{ url: string }>(`${base}/forecasts`, { dataSourceId: id, date, pairs, ...(day && { day }) });
+    },
+    async removePair(date, index, pair) {
+      const id = await find();
+      if (id) await call(`${base}/forecast-pair/remove`, { dataSourceId: id, date, index, pair });
     },
   };
 }
@@ -74,6 +80,11 @@ export function localForecasts(key = 'tradelens.forecasts.v1'): ForecastStore {
         }
       }
       return {};
+    },
+    async removePair(date, index) {
+      const all = read();
+      all.find((f) => f.date === date)?.pairs?.splice(index, 1);
+      localStorage.setItem(key, JSON.stringify(all));
     },
   };
 }

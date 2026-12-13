@@ -6,7 +6,7 @@ import { upsertDailyPage, type SyncDailyRequest } from './daily';
 import { syncPlanPage, type SyncPlanRequest } from './plans';
 import { COLUMN_TYPES, ensureColumn, ensureTradeRelation, trashTradePage, updateTradePage, type ColumnType, type UpdateTradeRequest } from './trade';
 import { pageImages } from './images';
-import { createForecastDatabase, listForecasts, saveForecast, type SaveForecastRequest } from './forecast';
+import { createForecastDatabase, listForecasts, removeForecastPair, saveForecast, type SaveForecastRequest } from './forecast';
 
 /**
  * `/api/notion/*` routes, written against the web-standard Request/Response so
@@ -138,7 +138,7 @@ function isDailyRequest(b: unknown): b is SyncDailyRequest {
 /** `path` is relative to /api/notion, e.g. `/data-sources`. */
 export async function handleNotionApi(request: Request, path: string, config: NotionApiConfig): Promise<Response> {
   path = path.replace(/\/+$/, '') || '/';
-  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations', '/columns', '/forecasts', '/forecast-database', '/trash'].includes(path);
+  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations', '/columns', '/forecasts', '/forecast-pair/remove', '/forecast-database', '/trash'].includes(path);
   if (request.method !== 'GET' && !isWrite) return json(405, { error: { code: 'method_not_allowed', message: 'Method not allowed' } });
 
   if (!config.token) {
@@ -162,6 +162,12 @@ export async function handleNotionApi(request: Request, path: string, config: No
       if (path === '/forecasts') {
         if (!isForecastRequest(body)) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, date, pairs }.' } });
         return json(200, await saveForecast(client, body));
+      }
+      if (path === '/forecast-pair/remove') {
+        const r = body as { dataSourceId?: string; date?: string; index?: number; pair?: string } | null;
+        if (!NOTION_ID.test(r?.dataSourceId ?? '') || !DAY.test(r?.date ?? '') || !Number.isInteger(r?.index) || r!.index! < 0 || typeof r?.pair !== 'string' || r.pair.length > 20)
+          return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, date, index, pair }.' } });
+        return json(200, await removeForecastPair(client, r as { dataSourceId: string; date: string; index: number; pair: string }));
       }
       if (path === '/forecast-database') {
         const id = (body as { nearDataSourceId?: string } | null)?.nearDataSourceId ?? '';

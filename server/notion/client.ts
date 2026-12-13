@@ -28,7 +28,7 @@ export interface NotionClientOptions {
 }
 
 const BASE = 'https://api.notion.com/v1';
-type Method = 'GET' | 'POST' | 'PATCH';
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 /**
  * Minimal Notion REST client (no SDK dependency). Requests run through a
