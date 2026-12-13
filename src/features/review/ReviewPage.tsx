@@ -26,6 +26,7 @@ import { AsrDialog, type AsrChart } from './AsrDialog';
 import { DailyReviewPage } from './DailyReviewPage';
 import { PageWindow } from '../../ui/PageWindow';
 import { WeekEquity } from './WeekEquity';
+import { habitScore, loadHabits } from '../../domain/habits/habits';
 import { DaySummaries, DisciplinePanel, GapsPanel, MonthByMonth, PatternsPanel, PlanPanel, RepeatableTagsPanel, ScoreTrend, SubPanels, type FocusCandidate } from './CentreSections';
 import { FocusAreas } from './FocusAreas';
 import { MissedTradeCards, RatingGapsPanel, TradeReviewCards } from './RatingReview';
@@ -254,6 +255,10 @@ function PeriodReview({
 
   if (!all || !range || !anchor) return null;
   const disc = discipline(rows, today);
+  // Your Today habits over the period so far, every day including weekends.
+  const habitDays: string[] = [];
+  for (let d = new Date(`${range.start}T00:00:00Z`); d.toISOString().slice(0, 10) <= (range.end < today ? range.end : today); d.setUTCDate(d.getUTCDate() + 1)) habitDays.push(d.toISOString().slice(0, 10));
+  const habits = habitScore(loadHabits(), habitDays);
   const quality = tradeQuality(taken);
   const key = planKey(period, range.start);
   const nextKey = planKey(period, periodRange(period, shiftPeriod(period, anchor, 1)).start);
@@ -441,7 +446,7 @@ function PeriodReview({
       </section>
     ),
     forecast: <PeriodForecast w={forecastStats} error={fc.error} />,
-    disc: <DisciplinePanel d={disc} q={quality} />,
+    disc: <DisciplinePanel d={disc} q={quality} habits={habits} />,
     trades: <>{period === 'week' && <TradeReviewCards trades={weekTrades} {...editing} />}</>,
     decisions: period === 'week' && moments && (
       <DecisionsPanel key={key} services={moments.services} start={range.start} end={range.end} onOpen={moments.open} onChange={mergeMoments} />

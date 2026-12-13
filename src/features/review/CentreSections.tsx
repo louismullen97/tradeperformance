@@ -77,7 +77,7 @@ export function DaySummaries({ rows, today, onOpen }: { rows: DayRow[]; today: s
 }
 
 /** Discipline metrics: logging, clean days, scores on green vs red days, good trades vs mistakes. */
-export function DisciplinePanel({ d, q }: { d: Discipline; q: TradeQuality }) {
+export function DisciplinePanel({ d, q, habits }: { d: Discipline; q: TradeQuality; habits?: { done: number; due: number } }) {
   const leaning =
     d.performanceOnGreen !== null && d.performanceOnRed !== null
       ? d.performanceOnGreen - d.performanceOnRed >= 1
@@ -94,7 +94,8 @@ export function DisciplinePanel({ d, q }: { d: Discipline; q: TradeQuality }) {
           <p className="section-sub">{leaning}</p>
         </div>
       </header>
-      <div className="metrics metrics--inset">
+      <div className={`metrics metrics--inset ${habits && habits.due > 0 ? 'metrics--three' : ''}`}>
+        {habits && habits.due > 0 && <Stat label="Habits ticked" value={`${habits.done}/${habits.due}`} foot={`${Math.round((habits.done / habits.due) * 100)}% of your Today habits`} />}
         <Stat label="Daily reviews written" value={`${d.logged}/${d.days}`} foot={d.days - d.logged > 0 ? `${d.days - d.logged} day${d.days - d.logged === 1 ? '' : 's'} missing` : 'Every day logged'} />
         <Stat label="Wins to mistakes" value={winsToMistakes(d.winsCount, d.mistakesCount)} foot={`${d.winsCount} positive · ${d.mistakesCount} negative tags`} />
         <Stat label="Avg performance" value={score(d.avgPerformance)} unit="/10" foot={`Green days ${score(d.performanceOnGreen)} · red ${score(d.performanceOnRed)}`} />

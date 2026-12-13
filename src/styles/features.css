@@ -1671,6 +1671,10 @@ button.highlight:hover {
   border-radius: 0;
   box-shadow: inset 0 1px 0 var(--divider);
 }
+/* Six figures: two rows of three (phones still drop to two). */
+.metrics--three {
+  --cols: 3;
+}
 .metrics--stack {
   --cols: 1;
 }
@@ -5058,5 +5062,105 @@ button.tp-more:hover {
   .tag-group,
   .tag-table .tag-wide {
     display: none;
+  }
+}
+
+/* Today: your own habits. The box fills and the tick draws itself when you complete one. */
+.habits {
+  border-top: var(--border-width) solid var(--divider);
+  padding: var(--space-3) var(--space-5) var(--space-2);
+}
+.habits__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+.habits__title {
+  font-weight: var(--weight-medium);
+}
+.habits__edit {
+  margin-left: auto;
+}
+.habits__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.habits__list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.habit {
+  all: unset;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 7px 0;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.habit:focus-visible {
+  outline: 2px solid var(--accent-ring, var(--accent));
+  outline-offset: 2px;
+}
+.habit__box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong);
+  transition: background var(--duration-fast) var(--ease), box-shadow var(--duration-fast) var(--ease);
+}
+.habit__box svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  transition: stroke-dashoffset 260ms var(--ease) 80ms;
+}
+.habit.is-done .habit__box {
+  background: var(--gain);
+  box-shadow: none;
+}
+.habit.is-done .habit__box svg {
+  stroke-dashoffset: 0;
+}
+.habit.is-done .habit__name {
+  color: var(--text-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--border-strong);
+}
+.habit__name {
+  font-size: var(--text-sm);
+  transition: color var(--duration-fast) var(--ease);
+}
+.habits__new {
+  all: unset;
+  padding: 6px 0;
+  font-size: var(--text-sm);
+  color: var(--text-3);
+  cursor: pointer;
+}
+.habits__new:hover,
+.habits__new:focus-visible {
+  color: var(--text-1);
+}
+.habits__add .input {
+  width: 100%;
+  margin: 4px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .habit__box svg {
+    transition: none;
   }
 }

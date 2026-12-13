@@ -11,6 +11,8 @@ import type { StandardTrade } from '../../domain/trades/types';
 import { fmtR, signTone } from '../../ui/primitives';
 import type { ForecastAccess } from '../forecast/ForecastDialog';
 import { saveDaily } from '../review/DailyReviewPage';
+import { habitsOn, loadHabits, saveHabits, type Habits } from '../../domain/habits/habits';
+import { HabitsList } from './HabitsList';
 
 type Group = 'wins' | 'mistakes' | 'emotions';
 const GROUPS: Group[] = ['wins', 'mistakes', 'emotions'];
@@ -144,6 +146,9 @@ export function TodayPanel({
   const shown = useRef<{ g: Group; t: string }[]>([]);
   if (review && usage) for (const x of [...dayTags, ...suggest]) if (!shown.current.some((s) => s.g === x.g && s.t === x.t)) shown.current.push(x);
 
+  const [habits, setHabits] = useState(loadHabits);
+  const setHabitsSaved = (h: Habits) => (setHabits(h), saveHabits(h));
+  const habitsLeft = habitsOn(habits, today).filter((x) => !habits.done[today]?.includes(x.id)).length;
   const [peek, setPeek] = useState<Set<string>>(() => new Set(['forecast']));
   const flip = (k: string) => setPeek((p) => (p.has(k) ? new Set([...p].filter((x) => x !== k)) : new Set([...p, k])));
   const [scrolled, setScrolled] = useState(false);
@@ -152,7 +157,7 @@ export function TodayPanel({
     <section className="panel today-panel" aria-label="Today">
       <header className="today-panel__head">
         <h2 className="today-panel__title">Today</h2>
-        <span className={`today-panel__left ${rows.left ? '' : 'is-done'}`}>{rows.left ? `${rows.left} to do` : 'All done'}</span>
+        <span className={`today-panel__left ${rows.left + habitsLeft ? '' : 'is-done'}`}>{rows.left + habitsLeft ? `${rows.left + habitsLeft} to do` : 'All done'}</span>
       </header>
 
       {forecasts && (
@@ -231,6 +236,8 @@ export function TodayPanel({
           </a>
         ))}
       </Row>
+
+      <HabitsList today={today} habits={habits} onChange={setHabitsSaved} />
 
       {createPortal(
       <div className={`toast ${toast ? 'is-on' : ''}`} role="status">
