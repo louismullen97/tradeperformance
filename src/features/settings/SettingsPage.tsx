@@ -6,7 +6,7 @@ import type { TradeRepository } from '../../domain/trades/repository';
 import type { StandardTrade } from '../../domain/trades/types';
 import { PageHeader } from '../../ui/PageHeader';
 import { ruleReminderOn, setRuleReminder } from '../forecast/ForecastDialog';
-import { countUpOn, motionOn, setMotionPref } from '../../ui/motion';
+import { celebrateOn, countUpOn, motionOn, setMotionPref } from '../../ui/motion';
 import { NotionEmbedsCard } from '../centre/NotionEmbedsCard';
 import { logsToTradelens, setLogsToTradelens } from '../../domain/trades/writeback';
 import { TradingCentreCard } from '../centre/TradingCentreCard';
@@ -45,8 +45,8 @@ export function SettingsPage({ services, trades: repo, live, account }: { servic
   };
   const [logLocal, setLogLocal] = useState(logsToTradelens);
   const [reminder, setReminder] = useState(ruleReminderOn);
-  const [motion, setMotion] = useState(() => ({ motion: motionOn(), countUp: countUpOn() }));
-  const pickMotion = (key: 'motion' | 'countUp', on: boolean) => {
+  const [motion, setMotion] = useState(() => ({ motion: motionOn(), countUp: countUpOn(), celebrate: celebrateOn() }));
+  const pickMotion = (key: 'motion' | 'countUp' | 'celebrate', on: boolean) => {
     setMotionPref(key, on);
     setMotion((m) => ({ ...m, [key]: on }));
   };
@@ -88,6 +88,7 @@ export function SettingsPage({ services, trades: repo, live, account }: { servic
         [
           ['motion', 'Animations', 'Buttons that bounce and pulse when saved, sliding tabs, rows that glide when sorted.'],
           ['countUp', 'Count up numbers', 'A figure counts up to its new value when it changes, e.g. after a trade closes.'],
+          ['celebrate', 'Celebrations', 'A tick and burst when you finish a weekly review, with a short vibration on Android phones (iPhones don\'t let websites vibrate).'],
         ] as const
       ).map(([key, title, sub]) => (
         <section key={key} className="panel">

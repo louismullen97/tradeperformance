@@ -1,5 +1,5 @@
 import type { SyncRow } from '../domain/centre/sync';
-import { fmtR, Icon, Spinner } from '../ui/primitives';
+import { fmtR, Icon, ProgressBar, Spinner } from '../ui/primitives';
 
 export interface FirstRunState {
   rows: SyncRow[];
@@ -12,6 +12,10 @@ const STATE: Record<SyncRow['state'], string> = { waiting: 'Waiting', syncing: '
 /** The first sync, shown as it happens: each database as it's read, then what's ready. */
 export function FirstRun({ state, onClose }: { state: FirstRunState; onClose: () => void }) {
   const { rows, done } = state;
+  // One step per database, plus finding them first and getting the Dashboard ready at the end.
+  const read = rows.filter((r) => r.state !== 'waiting' && r.state !== 'syncing').length;
+  const steps = rows.length + 2;
+  const at = done ? steps : rows.length ? 1 + read : 0;
   return (
     <section className="panel first-run" aria-live="polite">
       <header className="panel__head">
@@ -25,6 +29,10 @@ export function FirstRun({ state, onClose }: { state: FirstRunState; onClose: ()
           </button>
         )}
       </header>
+      <div className="first-run__bar">
+        <ProgressBar value={at} max={steps} label="First sync" />
+        <span className="muted small">{done ? 'Done' : rows.length ? `${read} of ${rows.length} databases read` : 'Step 1: finding your databases'}</span>
+      </div>
       {rows.length > 0 && (
         <ul className="first-run__list">
           {rows.map((r) => (

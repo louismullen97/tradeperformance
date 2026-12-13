@@ -116,9 +116,24 @@ export async function uploadImage(img: { contentType: string; base64: string }):
   return uploadImageBlob(await (await fetch(`data:${img.contentType};base64,${img.base64}`)).blob());
 }
 
-export async function uploadImageBlob(body: Blob): Promise<string> {
-  const res = await fetch(`${API}/images`, { method: 'POST', headers: { 'Content-Type': body.type }, body });
-  const json = (await res.json().catch(() => null)) as { url?: string; error?: { message?: string } } | null;
-  if (!res.ok || !json?.url) throw new Error(json?.error?.message ?? `Couldn't save the photo (HTTP ${res.status}).`);
-  return json.url;
+/** `onProgress` gets the share sent so far (0–1); it uses XHR because fetch can't report upload progress. */
+export function uploadImageBlob(body: Blob, onProgress?: (share: number) => void): Promise<string> {
+  return new Promise((ok, fail) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API}/images`);
+    xhr.setRequestHeader('Content-Type', body.type);
+    if (onProgress) xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onerror = () => fail(new Error("Couldn't save the photo: no connection."));
+    xhr.onload = () => {
+      let json: { url?: string; error?: { message?: string } } | null = null;
+      try {
+        json = JSON.parse(xhr.responseText);
+      } catch {
+        /* not JSON */
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && json?.url) ok(json.url);
+      else fail(new Error(json?.error?.message ?? `Couldn't save the photo (HTTP ${xhr.status}).`));
+    };
+    xhr.send(body);
+  });
 }

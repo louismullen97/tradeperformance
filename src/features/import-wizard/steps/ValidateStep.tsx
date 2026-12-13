@@ -16,6 +16,7 @@ import {
   signTone,
   Spinner,
   Stat,
+  ProgressBar,
 } from '../../../ui/primitives';
 
 type Filter = 'all' | RecordStatus | IssueCode;
@@ -323,6 +324,14 @@ export function ValidateStep({ wizard }: { wizard: ImportWizardModel }) {
       </section>
 
       {wizard.error && <div className="callout callout--negative">{wizard.error}</div>}
+      {wizard.saving && wizard.saving.total > 0 && (
+        <div className="import-progress" aria-live="polite">
+          <ProgressBar value={wizard.saving.saved} max={wizard.saving.total} label={`Saving ${wizard.target.noun}`} />
+          <span className="muted small">
+            Saving {wizard.saving.saved.toLocaleString('en-GB')} of {wizard.saving.total.toLocaleString('en-GB')} {wizard.target.noun}…
+          </span>
+        </div>
+      )}
 
       <footer className="action-bar">
         <button className="btn btn--ghost" onClick={() => wizard.setStep('map')}>

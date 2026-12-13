@@ -5227,3 +5227,39 @@ span.page-lessons__chip { cursor: default; }
 .mistake-grid__cell span.is-on { background: var(--loss); color: #fff; font-weight: var(--weight-medium); }
 .mistake-grid__act { white-space: nowrap; text-align: right; }
 .mistake-grid tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+
+/* Weekly review finished: streak line, and a tick-and-burst that plays once (phase E). */
+.week-steps__streak { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-sm); color: var(--gain-text, var(--text-2)); }
+.week-done {
+  position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 60; transform: translateX(-50%);
+  display: grid; justify-items: center; gap: 2px; padding: 20px 28px 16px; border-radius: 16px;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--divider), 0 18px 40px -12px rgba(0, 0, 0, 0.35);
+  animation: week-done-in 2.8s ease both;
+}
+.week-done__tick { position: relative; display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 6px; border-radius: 50%; background: var(--gain); color: #fff; animation: week-done-tick 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.1s both; }
+.week-done__burst { position: absolute; top: 46px; left: 50%; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; color: var(--gain);
+  box-shadow: 0 -40px 0 currentColor, 28px -28px 0 var(--chart-2, currentColor), 40px 0 0 currentColor, 28px 28px 0 var(--chart-2, currentColor), 0 40px 0 currentColor, -28px 28px 0 var(--chart-2, currentColor), -40px 0 0 currentColor, -28px -28px 0 var(--chart-2, currentColor);
+  animation: week-done-burst 0.7s ease-out 0.25s both; }
+@keyframes week-done-in { 0% { opacity: 0; transform: translate(-50%, 16px); } 8%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 8px); } }
+@keyframes week-done-tick { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes week-done-burst { 0% { opacity: 1; transform: scale(0.3); } 100% { opacity: 0; transform: scale(1.4); } }
+:root[data-motion='off'] .week-done { animation: none; }
+:root[data-motion='off'] .week-done__tick { animation: none; }
+:root[data-motion='off'] .week-done__burst { display: none; }
+
+/* Progress you can see: first sync, imports. */
+.progress { height: 6px; border-radius: 999px; background: var(--surface-2, var(--divider)); overflow: hidden; }
+.progress__fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.3s ease; }
+:root[data-motion='off'] .progress__fill { transition: none; }
+.first-run__bar { display: grid; gap: 6px; padding: 0 var(--space-5) var(--space-3); }
+.import-progress { display: grid; gap: 6px; margin-block: var(--space-3); }
+/* Photos saving from the page editor: a ring per photo, then a tick. */
+.page-editor { position: relative; }
+.upload-rings { position: absolute; top: 4px; right: 4px; z-index: 2; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--surface); box-shadow: 0 0 0 1px var(--divider); }
+.upload-ring { transform: rotate(-90deg); }
+.upload-ring circle { fill: none; stroke-width: 3; }
+.upload-ring__track { stroke: var(--divider); }
+.upload-ring__fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 0.2s linear; }
+.upload-ring.is-done .upload-ring__fill { stroke: var(--gain); }
+.upload-ring__tick { fill: none; stroke: var(--gain); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transform: rotate(90deg); transform-origin: 12px 12px; }
+:root[data-motion='off'] .upload-ring__fill { transition: none; }

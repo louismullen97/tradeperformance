@@ -678,7 +678,7 @@ function PeriodReview({
         </>
       ) : (
         <>
-          {period === 'week' && <WeekChecklist steps={weekSteps} active={step} onPick={pickStep} published={published} onPublish={() => setAsrOpen(true)} />}
+          {period === 'week' && <WeekChecklist weekKey={key} steps={weekSteps} active={step} onPick={pickStep} published={published} onPublish={() => setAsrOpen(true)} />}
           {period === 'week' && step === 1 && decisions.total === 0 && missed.length === 0 && <p className="panel muted week-empty">No skipped or missed trades this week.</p>}
           {(period === 'week' ? WEEK_STEPS[step].keys : PERIOD_ORDER).map((k) => (
             <Fragment key={k}>

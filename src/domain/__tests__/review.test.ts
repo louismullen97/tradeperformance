@@ -3,6 +3,7 @@ import { psychologyBreakdown } from '../analytics/psychology';
 import { likeForLike, periodRange, shiftPeriod } from '../analytics/review';
 import type { StandardTrade } from '../trades/types';
 import { mistakePatterns, weeksIn } from '../review/mistakes';
+import { markPublished, markWeekReviewed, reviewedWeeks, weekStreak } from '../review/tradeReview';
 
 let n = 0;
 const t = (r: number, opt: Record<string, unknown>): StandardTrade => ({
@@ -75,5 +76,21 @@ describe('mistake patterns', () => {
     expect(rows[0]).toMatchObject({ perWeek: [1, 1, 0, 1, 0, 0], total: 3, prevTotal: 1, costR: -1, repeating: true });
     expect(rows[1]).toMatchObject({ total: 1, prevTotal: 1, costR: -2.5, repeating: false });
     expect(rows[2]).toMatchObject({ costR: 0 });
+  });
+});
+
+describe('weeks reviewed', () => {
+  it('counts the streak back from a week, including weeks whose review page was created', () => {
+    const m = new Map<string, string>();
+    const storage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } as Storage;
+    markWeekReviewed('week:2026-11-30', storage);
+    markPublished('week:2026-11-23', storage);
+    markPublished('month:2026-11-01', storage);
+    markWeekReviewed('week:2026-11-09', storage);
+    const weeks = reviewedWeeks(storage);
+    expect(weeks.has('month:2026-11-01')).toBe(false);
+    expect(weekStreak(weeks, '2026-11-30')).toBe(2);
+    expect(weekStreak(weeks, '2026-11-09')).toBe(1);
+    expect(weekStreak(weeks, '2026-12-07')).toBe(0);
   });
 });

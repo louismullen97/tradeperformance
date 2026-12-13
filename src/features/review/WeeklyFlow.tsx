@@ -1,4 +1,6 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { markWeekReviewed, reviewedWeeks, weekStreak } from '../../domain/review/tradeReview';
+import { buzz, celebrateOn } from '../../ui/motion';
 import { loadReflection, saveReflection, type Reflection } from '../../domain/review/reflection';
 import { loadMistakeLog, mistakeOptions, saveMistakes, type MistakeEntry } from '../../domain/review/mistakes';
 import type { StandardTrade } from '../../domain/trades/types';
@@ -13,8 +15,33 @@ export interface WeekStep {
 }
 
 /** The weekly review as five steps, one shown at a time; Create review page turns primary once the work is done. */
-export function WeekChecklist({ steps, active, onPick, published, onPublish }: { steps: WeekStep[]; active: number; onPick: (i: number) => void; published: boolean; onPublish: () => void }) {
+export function WeekChecklist({ weekKey, steps, active, onPick, published, onPublish }: {
+  /** The week's plan key (week:2026-11-23). */
+  weekKey: string;
+  steps: WeekStep[];
+  active: number;
+  onPick: (i: number) => void;
+  published: boolean;
+  onPublish: () => void;
+}) {
   const ready = steps.every((s) => s.done);
+  const finished = ready || published;
+  const start = weekKey.slice(weekKey.indexOf(':') + 1);
+  const [party, setParty] = useState<number | null>(null);
+  const seen = useRef<{ key: string; finished: boolean } | null>(null);
+  useEffect(() => {
+    // Celebrate only when the week turns finished while you're on it, not when opening one already done.
+    const was = seen.current?.key === weekKey ? seen.current.finished : null;
+    seen.current = { key: weekKey, finished };
+    if (!finished) return;
+    if (!reviewedWeeks().has(weekKey)) markWeekReviewed(weekKey);
+    if (was !== false || !celebrateOn()) return;
+    setParty(weekStreak(reviewedWeeks(), start));
+    buzz();
+    const t = setTimeout(() => setParty(null), 2800);
+    return () => clearTimeout(t);
+  }, [weekKey, finished, start]);
+  const streak = finished ? weekStreak(reviewedWeeks(), start) : 0;
   return (
     <nav className="panel week-steps" aria-label="Weekly review steps" id="week-steps">
       <ol className="week-steps__list">
@@ -33,6 +60,21 @@ export function WeekChecklist({ steps, active, onPick, published, onPublish }: {
           </li>
         ))}
       </ol>
+      {streak > 0 && (
+        <span className="week-steps__streak">
+          <Icon name="check" size={12} /> Week reviewed{streak > 1 ? ` · ${streak} in a row` : ''}
+        </span>
+      )}
+      {party !== null && (
+        <div className="week-done" role="status">
+          <span className="week-done__burst" aria-hidden="true" />
+          <span className="week-done__tick" aria-hidden="true">
+            <Icon name="check" size={28} />
+          </span>
+          <strong>Week reviewed</strong>
+          <span className="muted">{party > 1 ? `${party} weeks in a row` : 'First week of your streak'}</span>
+        </div>
+      )}
       <button className={`btn btn--sm ${ready && !published ? 'btn--primary' : 'btn--ghost'}`} onClick={onPublish}>
         <Icon name={published ? 'check' : 'send'} size={14} /> {published ? 'Review page created · again' : 'Create review page'}
       </button>

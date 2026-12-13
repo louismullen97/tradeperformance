@@ -123,8 +123,11 @@ button,.google{height:44px;border:0;border-radius:8px;background:var(--accent);c
 .link{background:none;color:var(--muted);height:auto;font-weight:400;text-decoration:underline;justify-content:flex-start;padding:0}
 .or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}.or:before,.or:after{content:"";flex:1;border-top:1px solid var(--line)}
 .err{color:var(--loss);min-height:1.2em;font-size:13px}[hidden]{display:none!important}
+.steps{display:grid;gap:6px;font-size:13px;color:var(--muted)}.bar{height:6px;border-radius:99px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+button[aria-busy=true]{opacity:.75;cursor:progress}@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style></head><body><main>
 <div><h1>Tradelens</h1><p>${accounts ? 'Sign in or create your account.' : 'Enter your password to continue.'}</p></div>
+${accounts ? '<div class="steps" id="st"><div class="bar" role="progressbar" aria-label="Sign-in steps" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><i id="sb"></i></div><span id="sl">Step 1 of 3: your email</span></div>' : ''}
 ${google ? `<a class="google" href="/api/auth/google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.8 6.1C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4 7.1-10 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Continue with Google</a><div class="or">or</div>` : ''}
 ${accounts ? `<form id="ef"><input id="em" type="email" autocomplete="email" placeholder="you@example.com" required aria-label="Email"><button type="submit">Email me a code</button></form>
 <form id="cf" hidden><p id="sent"></p><input id="co" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" placeholder="6-digit code" required aria-label="Code"><button type="submit">Sign in</button><button type="button" class="link" id="again">Use a different email</button></form>` : ''}
@@ -135,13 +138,15 @@ const $=(id)=>document.getElementById(id),e=$('e');
 const problems={not_invited:"That Google account isn't on the tester list yet. Ask for an invite.",google:"Google sign-in didn't finish. Try again."};
 const q=new URLSearchParams(location.search).get('error');if(q)e.textContent=problems[q]||'Sign in failed.';
 const done=()=>location.replace(location.pathname==='/login'?'/':location.href);
-async function post(url,body){e.textContent='';const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)e.textContent=(j&&j.error&&j.error.message)||'Sign in failed.';return r.ok?(j||{}):null}
-$('ef')&&$('ef').addEventListener('submit',async(ev)=>{ev.preventDefault();const j=await post('/api/auth/email/start',{email:$('em').value});if(!j)return;
+const step=(n,t)=>{const b=$('sb');if(!b)return;b.style.width=(n/3*100)+'%';b.parentNode.setAttribute('aria-valuenow',n);$('sl').textContent=t};
+async function post(url,body,btn,label){e.textContent='';const was=btn&&btn.textContent;if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.textContent=label}try{return await send(url,body)}finally{if(btn){btn.disabled=false;btn.removeAttribute('aria-busy');btn.textContent=was}}}
+async function send(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)e.textContent=(j&&j.error&&j.error.message)||'Sign in failed.';return r.ok?(j||{}):null}
+$('ef')&&$('ef').addEventListener('submit',async(ev)=>{ev.preventDefault();step(0.5,'Step 1 of 3: sending your code…');const j=await post('/api/auth/email/start',{email:$('em').value},ev.submitter,'Sending…');if(!j)return step(0,'Step 1 of 3: your email');step(1,'Step 2 of 3: the code we sent');
 $('ef').hidden=true;$('cf').hidden=false;$('sent').textContent=j.devCode?'Local test: your code is '+j.devCode:'We emailed a code to '+$('em').value+'. It works for 10 minutes.';if(j.devCode)$('co').value=j.devCode;$('co').focus()});
-$('cf')&&$('cf').addEventListener('submit',async(ev)=>{ev.preventDefault();if(await post('/api/auth/email/verify',{email:$('em').value,code:$('co').value}))done()});
-$('again')&&$('again').addEventListener('click',()=>{$('cf').hidden=true;$('ef').hidden=false;e.textContent=''});
-$('pw')&&$('pw').addEventListener('click',()=>{$('pf').hidden=false;$('pw').hidden=true;$('p').focus()});
-$('pf')&&$('pf').addEventListener('submit',async(ev)=>{ev.preventDefault();if(await post('/api/login',{password:$('p').value}))done()});
+$('cf')&&$('cf').addEventListener('submit',async(ev)=>{ev.preventDefault();step(1.5,'Step 2 of 3: checking the code…');if(await post('/api/auth/email/verify',{email:$('em').value,code:$('co').value},ev.submitter,'Checking…')){step(3,'Step 3 of 3: opening Tradelens…');done()}else step(1,'Step 2 of 3: the code we sent')});
+$('again')&&$('again').addEventListener('click',()=>{$('cf').hidden=true;$('ef').hidden=false;e.textContent='';step(0,'Step 1 of 3: your email')});
+$('pw')&&$('pw').addEventListener('click',()=>{$('pf').hidden=false;$('pw').hidden=true;$('st')&&($('st').hidden=true);$('p').focus()});
+$('pf')&&$('pf').addEventListener('submit',async(ev)=>{ev.preventDefault();if(await post('/api/login',{password:$('p').value},ev.submitter,'Signing in…'))done()});
 </script></body></html>`;
   return new Response(html, { status: 401, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
