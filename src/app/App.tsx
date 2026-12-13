@@ -161,7 +161,8 @@ export function App({
   }, []);
   const [sync, setSync] = useState<{ state: SyncStatus['state']; message?: string; lastSync?: string }>(() => ({ state: 'idle', lastSync: loadCentre().lastSync }));
   const [unsent, setUnsent] = useState(() => tradeSync.pending().length);
-  useEffect(() => tradeSync.subscribe(() => setUnsent(tradeSync.pending().length)), [tradeSync]);
+  const [tradesVersion, setTradesVersion] = useState(0); // a trade logged, edited or deleted: Overview re-reads
+  useEffect(() => tradeSync.subscribe(() => (setUnsent(tradeSync.pending().length), setTradesVersion((v) => v + 1))), [tradeSync]);
   const runSync = useCallback(
     async (force: boolean) => {
       if (!onSync) return;
@@ -406,7 +407,7 @@ export function App({
       {firstRun && <FirstRun state={firstRun} onClose={() => setFirstRun(null)} />}
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && !member && <ModeBanner status={status} />}
-        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={canLog ? () => void openLog() : undefined} live={!demo} />}
+        {view === 'overview' && <OverviewPage trades={trades} tradesVersion={tradesVersion} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={canLog ? () => void openLog() : undefined} live={!demo} />}
         {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview key={analyseMode} trades={analysed} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance key={analyseMode} trades={analysed} />}

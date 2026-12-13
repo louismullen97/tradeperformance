@@ -12,6 +12,7 @@ import { isExcluded, setExcluded } from '../centre/settings';
 import type { MappingConfig } from '../mapping/types';
 import type { SourceDataset } from '../source/types';
 import type { TradeRepository } from '../trades/repository';
+import { tradeId } from '../trades/types';
 import type { RecordValidation, ValidationReport } from '../validation/types';
 import { buildImportBatch, canInclude, defaultDecision, type RecordDecision, type SkippedRecord } from './importService';
 
@@ -83,6 +84,11 @@ export function createTradeTarget(repo: TradeRepository): ImportTarget {
         if (onProgress) await new Promise((ok) => setTimeout(ok, 0)); // let the bar paint between batches
       }
       onProgress?.(trades.length, trades.length);
+      // A full read of a Notion journal: trades whose page was deleted there leave Tradelens too.
+      if (dataset.kind === 'notion' && report.records.length) {
+        const kept = new Set(report.records.map((r) => tradeId('notion', dataset.id, r.record.id)));
+        for (const t of await repo.list()) if (t.source.kind === 'notion' && t.source.datasetId === dataset.id && !kept.has(t.id)) await repo.remove(t.id);
+      }
       return {
         id: batch.id,
         createdAt: batch.createdAt,

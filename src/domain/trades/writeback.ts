@@ -218,13 +218,14 @@ export class TradeSync {
       },
     };
     await this.trades.upsertMany([trade]);
+    this.listeners.forEach((fn) => fn());
     return trade;
   }
 
   /** Forgets a trade deleted in Notion: its local copy and any edits still waiting to send. */
   async remove(trade: StandardTrade): Promise<void> {
-    this.save(this.queue.filter((q) => q.tradeId !== trade.id));
     await this.trades.remove(trade.id);
+    this.save(this.queue.filter((q) => q.tradeId !== trade.id)); // after the remove, so listeners re-read without it
   }
 
   /** Sends queued edits. `overwrite` sends a conflicted trade's edits anyway, replacing the Notion version. */
