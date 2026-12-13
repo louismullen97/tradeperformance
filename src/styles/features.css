@@ -5041,13 +5041,45 @@ button.tp-more:hover {
 }
 .tplan__list button.tplan__row:hover .small:first-child { text-decoration: underline; }
 
-/* Phase 0 page editor trial */
-.editor-trial__sheet { padding: var(--space-5, 24px); display: grid; gap: 8px; }
-.editor-trial__title { margin: 8px 0 0; font-size: 24px; }
-.editor-trial .bn-container { margin-inline: -8px; }
-.editor-trial .bn-editor { padding-inline: 8px; min-height: 320px; background: transparent; }
-.editor-trial__status { min-height: 1.4em; }
-@media (max-width: 640px) { .editor-trial__sheet { padding: 16px; } }
+/* Page editor (BlockNote): pages, lesson notes. Sits flush with the sheet's text. */
+.page-editor .bn-container { margin-inline: -8px; }
+.page-editor .bn-editor { padding-inline: 8px; min-height: 160px; background: transparent; }
+.page-editor .bn-editor:focus-visible { outline: none; }
+.page-sheet .page-editor .bn-editor { min-height: 50dvh; }
+.lesson__notes .page-editor .bn-editor { min-height: 0; }
+.page-editor__loading { display: flex; align-items: center; gap: 8px; min-height: 160px; }
+
+/* Lab › Pages: a panel per type, then a type's pages by date. */
+.pages { display: grid; gap: var(--space-4); }
+.pages__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.pages__search { margin-left: auto; width: min(100%, 18rem); }
+.page-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: var(--space-3); }
+.page-type { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: var(--space-4); border: 0; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; transition: box-shadow var(--duration-fast) var(--ease); }
+.page-type:hover { box-shadow: 0 0 0 1px var(--text-1); }
+.page-type__name { font-size: var(--text-lg); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.pages__type { padding: var(--space-4) var(--space-5); }
+.pages__type .section-title { margin: 0 0 var(--space-2); }
+.page-list { list-style: none; margin: 0; padding: 0; }
+.page-list button { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: var(--space-3); align-items: baseline; width: 100%; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.page-list li:last-child button { border-bottom: 0; }
+.page-list button:hover { background: var(--surface-hover); }
+.page-list__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.page-list__text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-sheet__meta { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-3); }
+.page-sheet__meta label { display: grid; gap: 2px; }
+.page-sheet__type { flex: 1 1 12rem; }
+/* The page alone in its own window (Pop out). */
+.page-popout { min-height: 100dvh; display: flex; flex-direction: column; background: var(--surface); }
+.page-popout__status { margin: 0; padding: var(--space-2) var(--space-5); border-bottom: var(--border-width) solid var(--divider); }
+.page-popout .moment-page__sheet { padding-inline: var(--space-5); }
+/* A separate window on a phone is just another tab: keep the page here instead. */
+@media (pointer: coarse) { .page-popout-btn { display: none; } }
+
+/* Lab: the stage is one choice (a pill row); the setup sits apart, labelled. */
+.lesson-pick { gap: var(--space-2) var(--space-4); }
+.lesson-pick__setups { align-items: center; }
+.lab-list__n { color: inherit; opacity: 0.6; }
+.lesson-title:focus-visible { outline: none; }
 
 /* Tradelens database card (Settings) */
 .db-card__body { padding: 0 var(--space-5, 20px) var(--space-5, 20px); display: grid; gap: 10px; }

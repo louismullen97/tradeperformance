@@ -51,6 +51,10 @@ export interface Lesson {
   from: string | null;
   link: string | null;
   notes: string | null;
+  /** The notes as a page body (BlockNote), for lessons saved in Tradelens. */
+  doc?: unknown[];
+  /** The Notion lesson this one was moved from: it keeps its photos there, and is hidden from lists. */
+  movedFrom?: { id: string; source: Lesson['source'] };
   source: { kind: SourceKind; datasetId: string; datasetName: string; recordId: string; recordUrl?: string };
 }
 

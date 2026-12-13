@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+import { handleDbApi } from './handler';
+import { syncSql } from './sql';
+import { PageStore } from '../../src/sources/http/pages';
+import { docText, rowToLesson, visibleLessons } from '../../src/domain/pages/pages';
+
+const memory = (): Storage => {
+  const m = new Map<string, string>();
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k), clear: () => m.clear(), key: () => null, length: 0 };
+};
+
+/** Two browsers talking to one database through the real API. */
+function devices(db = true) {
+  const sql = syncSql(new DatabaseSync(':memory:'));
+  const http = (async (url: string, init?: RequestInit) => {
+    const path = url.replace('/api/db', '');
+    return handleDbApi(new Request(`http://x${url}`, init), path.split('?')[0], db ? sql : undefined, undefined);
+  }) as typeof fetch;
+  return [new PageStore(true, memory(), http), new PageStore(true, memory(), http)];
+}
+
+const page = (id: string, text: string) => ({ id, kind: 'page' as const, title: 'Webinar notes', type: 'Webinar', day: '2026-12-10', doc: [{ type: 'paragraph', content: text }], text, props: {} });
+
+describe('PageStore', () => {
+  it('saves a page on one device and shows it on the other, edits and deletes included', async () => {
+    const [a, b] = devices();
+    a.save(page('p1', 'First'));
+    await a.push();
+    await b.pull();
+    expect(b.get('p1')?.text).toBe('First');
+
+    // Edited on b without having seen a's later edit: the newest save wins instead of failing.
+    a.save(page('p1', 'Second'));
+    await a.push();
+    b.save(page('p1', 'Third'));
+    await b.push();
+    await a.pull();
+    expect(a.get('p1')?.text).toBe('Third');
+
+    b.remove('p1');
+    await b.push();
+    await a.pull();
+    expect(a.list('page')).toEqual([]);
+    expect(a.state).toBe('saved');
+  });
+
+  it('keeps pages on the device when the site has no database', async () => {
+    const [a] = devices(false);
+    a.save(page('p1', 'Kept'));
+    await a.push();
+    expect(a.state).toBe('device');
+    expect(a.get('p1')?.text).toBe('Kept');
+  });
+
+  it('reads a body as text and lists a moved Notion lesson once', () => {
+    expect(docText([{ type: 'heading', content: [{ type: 'text', text: 'Entry' }] }, { type: 'image', props: { caption: 'H1 chart' } }, { type: 'paragraph', content: '', children: [{ type: 'bulletListItem', content: 'Wait' }] }])).toBe('Entry\nH1 chart\nWait');
+    const notion = { id: 'notion:ds:p1', title: 'Wait', stage: 'Draft' as const, setup: null, rule: null, from: null, link: null, notes: null, source: { kind: 'notion' as const, datasetId: 'ds', datasetName: 'Lessons', recordId: 'p1' } };
+    const moved = rowToLesson({ ...page('x', 'Wait'), kind: 'lesson', props: { stage: 'Rule', movedFrom: { id: notion.id, source: notion.source } }, version: 1, updated_at: '' });
+    expect(visibleLessons([notion, moved]).map((l) => [l.id, l.stage])).toEqual([['csv:tradelens:x', 'Rule']]);
+  });
+});

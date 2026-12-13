@@ -12,7 +12,7 @@ export interface BlobStore {
 export const OWNER = 'owner';
 
 /** Tables the sync, save and export routes may touch, in dependency order. */
-export const TABLES = ['accounts', 'trades', 'moments', 'playbook', 'daily_log', 'plans', 'property_defs', 'bodies', 'images'] as const;
+export const TABLES = ['accounts', 'trades', 'moments', 'playbook', 'daily_log', 'plans', 'property_defs', 'pages', 'bodies', 'images'] as const;
 type Table = (typeof TABLES)[number];
 const SYSTEM = new Set(['user_id', 'seq', 'version', 'created_at', 'updated_at', 'import_hash']);
 const IMPORT_COLS = ['id', 'notion_id', 'status', 'trade_date', 'currency_pair', 'setup', 'direction', 'timeframe', 'risk_percentage', 'result_r', 'profit_loss_percentage', 'props', 'import_hash'] as const;
@@ -38,7 +38,7 @@ async function columnsOf(sql: Sql, table: Table): Promise<string[]> {
 
 /**
  *   GET  /api/db/status             is the database there, and how many trades
- *   GET  /api/db/changes?since=N    every row changed after change number N (tombstones included)
+ *   GET  /api/db/changes?since=N    every row changed after change number N (tombstones included); &tables=a,b for some
  *   POST /api/db/save               one row with its version; 409 with the current row if it changed meanwhile
  *   POST /api/db/import/trades      Notion trades, matched on id; unchanged ones are skipped
  *   GET  /api/db/export             everything, as a JSON download
@@ -59,15 +59,18 @@ export async function handleDbApi(request: Request, path: string, sql: Sql | und
     const params = new URL(request.url).searchParams;
     const since = Math.max(0, Number(params.get('since')) || 0);
     const limit = Math.min(2000, Math.max(1, Number(params.get('limit')) || 1000));
+    // ?tables=pages,moments reads just those, so a page sync doesn't fetch every trade.
+    const asked = params.get('tables')?.split(',');
+    const tables = asked ? TABLES.filter((t) => asked.includes(t)) : TABLES;
     const out: Record<string, Record<string, unknown>[]> = {};
     let cut = Infinity;
-    for (const t of TABLES) {
+    for (const t of tables) {
       out[t] = await sql.all(`SELECT * FROM ${t} WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?`, [user, since, limit]);
       // A full page may have more behind it: stop every table at the same change number so nothing is skipped.
       if (out[t].length === limit) cut = Math.min(cut, Number(out[t][limit - 1].seq));
     }
     const more = cut !== Infinity;
-    if (more) for (const t of TABLES) out[t] = out[t].filter((r) => Number(r.seq) <= cut);
+    if (more) for (const t of tables) out[t] = out[t].filter((r) => Number(r.seq) <= cut);
     const [acct] = await sql.all<{ seq: number }>('SELECT seq FROM users WHERE id = ?', [user]);
     return json(200, { seq: more ? cut : (acct?.seq ?? since), more, changes: out });
   }

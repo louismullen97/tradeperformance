@@ -7,7 +7,9 @@ import { installMotion } from './ui/motion';
 import { LocalStorageFlowRepository } from './domain/flow/flow';
 import { createDailyTarget, createFlowTarget, createPlanTarget, createPlaybookTarget, createTradeTarget, createAccountTarget, createMomentTarget, createLessonTarget, createTestTarget } from './domain/import/targets';
 import type { Moment } from './domain/moments/moments';
-import type { Lesson } from './domain/lessons/lessons';
+import { PageStore } from './sources/http/pages';
+import { LessonRows } from './features/lab/saveLesson';
+import { PagePopout } from './features/lab/PagesView';
 import type { StrategyTest } from './domain/tests/tests';
 import { LocalStoragePlaybookRepository, LocalStorageRows, withPlaybook } from './domain/centre/playbook';
 import type { AccountProfile } from './domain/accounts/accounts';
@@ -112,6 +114,13 @@ async function main() {
   const me = await whoAmI();
   // Before anything reads localStorage: this browser's data must be the signed-in account's.
   if (me) switchUser(me.id);
+  // A Lab page popped out into its own window: just the page, no Notion sync.
+  const popout = /^#\/popout\/page\/([^?]+)/.exec(location.hash);
+  if (popout) {
+    installMotion();
+    const remote = !location.hash.includes('local=1');
+    return createRoot(document.getElementById('root')!).render(<PagePopout store={new PageStore(remote)} id={decodeURIComponent(popout[1])} remote={remote} />);
+  }
   const member = !!me && !me.owner;
   const { connector, status, demo } = await resolveConnector(me);
   const trades = member ? await accountTrades() : new LocalStorageTradeRepository();
@@ -121,7 +130,8 @@ async function main() {
   const playbook = new LocalStoragePlaybookRepository();
   const accounts = new LocalStorageRows<AccountProfile>('tradelens.accounts.v1');
   const moments = new LocalStorageRows<Moment>('tradelens.moments.v1');
-  const lessons = new LocalStorageRows<Lesson>('tradelens.lessons.v1');
+  const pages = new PageStore(!demo);
+  const lessons = new LessonRows('tradelens.lessons.v1', pages);
   const tests = new LocalStorageRows<StrategyTest>('tradelens.tests.v1');
   const mappings = demo ? new LocalStorageMappingRepository() : withEmbedSync(new LocalStorageMappingRepository());
   if (!demo) void pushEmbedConfig(mappings);
@@ -195,6 +205,7 @@ async function main() {
         plans={plans}
         moments={moments}
         lessons={lessons}
+        pages={pages}
         tests={tests}
         playbook={playbook}
         status={status}

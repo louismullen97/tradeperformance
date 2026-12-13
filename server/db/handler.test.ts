@@ -66,6 +66,19 @@ describe('Tradelens database API', () => {
     expect((await call('POST', '/save', { table: 'moments', row: { id: 'm2', 'type) VALUES (1); --': 'x', logged_at: 'a', type: 'Skip' }, version: null })).status).toBe(200);
   });
 
+  it('saves pages with their body, deletes them as tombstones, and reads just pages when asked', async () => {
+    const { call, changes } = api();
+    await call('POST', '/import/trades', { rows: [toTradeRow(trade(1))] });
+    const page = { id: 'pg1', kind: 'page', title: 'Webinar', type: 'Webinar', day: '2026-12-10', doc: [{ type: 'paragraph', content: 'Hi' }], text: 'Hi', props: {} };
+    expect((await call('POST', '/save', { table: 'pages', row: page, version: null })).body.row.version).toBe(1);
+    await call('POST', '/save', { table: 'pages', row: { id: 'pg1', deleted_at: '2026-12-11T00:00:00Z' }, version: 1 });
+    const only = (await call('GET', '/changes?since=0&tables=pages')).body;
+    expect(Object.keys(only.changes)).toEqual(['pages']);
+    expect(JSON.parse(only.changes.pages[0].doc)).toEqual(page.doc);
+    expect(only.changes.pages[0].deleted_at).toBeTruthy();
+    expect((await changes(0)).changes.trades).toHaveLength(1);
+  });
+
   it('exports everything', async () => {
     const { call } = api();
     await call('POST', '/import/trades', { rows: [toTradeRow(trade(1))] });
