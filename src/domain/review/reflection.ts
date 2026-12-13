@@ -1,3 +1,4 @@
+import { mirrored } from '../sync/mirror';
 /** Written answers to a period's reflection questions, keyed by plan key (week:2026-11-23). */
 export type Reflection = Record<string, string>;
 
@@ -19,6 +20,7 @@ export function loadReflection(key: string, storage: Pick<Storage, 'getItem'> | 
 export function saveReflection(key: string, r: Reflection, storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage) {
   try {
     storage?.setItem(KEY, JSON.stringify({ ...readAll(storage), [key]: r }));
+    mirrored(KEY, storage);
   } catch {
     // Private mode or full storage: the answers stay on screen but won't persist.
   }

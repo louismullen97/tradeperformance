@@ -1,7 +1,8 @@
+import { mirrored } from '../sync/mirror';
 /**
  * Your own daily habits on the Dashboard ("Gym", "Webinar"): ticked off each day, and counted in
  * the Review's Discipline from the day each was added until the day it was removed.
- * shortcut: kept in this browser only; move to the account database when habits need to follow you across devices.
+ * Kept in this browser and copied to Tradelens' database, so they follow you across devices.
  */
 export interface Habit {
   id: string;
@@ -32,6 +33,7 @@ export function loadHabits(storage: Storage = localStorage): Habits {
 export function saveHabits(h: Habits, storage: Storage = localStorage) {
   try {
     storage.setItem(KEY, JSON.stringify(h));
+    mirrored(KEY, storage);
   } catch {
     /* storage full or blocked: today's ticks still show until reload */
   }

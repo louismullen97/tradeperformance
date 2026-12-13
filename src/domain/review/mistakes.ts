@@ -1,3 +1,4 @@
+import { mirrored } from '../sync/mirror';
 import { DAILY_TAGS } from './daily';
 import { isMissed } from '../trades/status';
 import type { StandardTrade } from '../trades/types';
@@ -15,7 +16,7 @@ const DAY = 86_400_000;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const utc = (s: string) => new Date(`${s}T00:00:00Z`);
 
-// shortcut: kept in this browser like the reflection answers; move to the Tradelens database with them.
+// Kept in this browser and copied to Tradelens' database with the reflection answers.
 export function loadMistakeLog(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): MistakeLog {
   try {
     const v: unknown = JSON.parse(storage?.getItem(KEY) ?? '{}');
@@ -28,6 +29,7 @@ export function loadMistakeLog(storage: Pick<Storage, 'getItem'> | undefined = g
 export function saveMistakes(weekKey: string, list: MistakeEntry[], storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage) {
   try {
     storage?.setItem(KEY, JSON.stringify({ ...loadMistakeLog(storage), [weekKey]: list }));
+    mirrored(KEY, storage);
   } catch {
     // Private mode or full storage: the tags stay on screen but won't persist.
   }
