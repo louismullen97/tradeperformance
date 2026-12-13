@@ -31,6 +31,7 @@ const ICONS = {
   moment: 'M12 20a8 8 0 100-16 8 8 0 000 16zM12 8v4l2.5 2',
   review: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3',
   trade: 'M12 5v14M5 12h14',
+  habits: 'M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11',
 };
 
 /**
@@ -148,7 +149,13 @@ export function TodayPanel({
 
   const [habits, setHabits] = useState(loadHabits);
   const setHabitsSaved = (h: Habits) => (setHabits(h), saveHabits(h));
-  const habitsLeft = habitsOn(habits, today).filter((x) => !habits.done[today]?.includes(x.id)).length;
+  const habitsToday = habitsOn(habits, today);
+  const habitsLeft = habitsToday.filter((x) => !habits.done[today]?.includes(x.id)).length;
+  const habitsRow: DayRow = {
+    need: habitsLeft > 0,
+    done: habitsToday.length > 0 && habitsLeft === 0,
+    summary: habitsToday.length ? `${habitsToday.length - habitsLeft} of ${habitsToday.length} done` : 'None yet',
+  };
   const [peek, setPeek] = useState<Set<string>>(() => new Set(['forecast']));
   const flip = (k: string) => setPeek((p) => (p.has(k) ? new Set([...p].filter((x) => x !== k)) : new Set([...p, k])));
   const [scrolled, setScrolled] = useState(false);
@@ -237,7 +244,9 @@ export function TodayPanel({
         ))}
       </Row>
 
-      <HabitsList today={today} habits={habits} onChange={setHabitsSaved} />
+      <Row k="habits" label="Habits" row={habitsRow} onOpen={() => flip('habits')} peek={peek} flip={flip}>
+        <HabitsList today={today} habits={habits} onChange={setHabitsSaved} />
+      </Row>
 
       {createPortal(
       <div className={`toast ${toast ? 'is-on' : ''}`} role="status">

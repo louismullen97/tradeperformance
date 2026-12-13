@@ -277,13 +277,15 @@ export function App({
   const [forecastVersion, setForecastVersion] = useState(0);
   const forecasts: ForecastAccess = useMemo(() => ({ store: forecastStore, version: forecastVersion, open: (date) => (loadSuggestions(date), setForecastDay((f) => ({ open: true, date, shown: (f.shown ?? 0) + 1 }))) }), [forecastStore, forecastVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // M opens a new Moment, unless you're typing or another window is open.
+  // M opens a new Moment and F today's forecast, unless you're typing or another window is open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (e.key.toLowerCase() !== 'm' || e.metaKey || e.ctrlKey || e.altKey || el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || document.querySelector('dialog[open]')) return;
+      const key = e.key.toLowerCase();
+      if ((key !== 'm' && key !== 'f') || e.metaKey || e.ctrlKey || e.altKey || el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || document.querySelector('dialog[open]')) return;
       e.preventDefault();
-      openMoment(null);
+      if (key === 'm') openMoment(null);
+      else forecasts.open(new Date().toLocaleDateString('en-CA'));
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);

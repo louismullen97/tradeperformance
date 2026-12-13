@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { psychologyBreakdown } from '../analytics/psychology';
-import { likeForLike, periodRange, shiftPeriod } from '../analytics/review';
+import { likeForLike, pastPeriods, periodRange, shiftPeriod } from '../analytics/review';
 import type { StandardTrade } from '../trades/types';
 import { mistakePatterns, weeksIn } from '../review/mistakes';
 import { markPublished, markWeekReviewed, reviewedWeeks, weekStreak } from '../review/tradeReview';
@@ -13,6 +13,16 @@ const t = (r: number, opt: Record<string, unknown>): StandardTrade => ({
 });
 
 describe('review periods', () => {
+  it('lists the year so far, newest first, with trades per period', () => {
+    const trades = [{ trade_date: '2026-11-03', result_r: 2 }, { trade_date: '2026-11-20', result_r: -1 }, { trade_date: '2026-02-01', result_r: 1 }];
+    const months = pastPeriods('month', '2026-12-13', trades);
+    expect(months.map((m) => m.start)).toEqual(['2026-12-01', '2026-11-01', '2026-10-01', '2026-09-01', '2026-08-01', '2026-07-01', '2026-06-01', '2026-05-01', '2026-04-01', '2026-03-01', '2026-02-01', '2026-01-01']);
+    expect(months[1]).toMatchObject({ trades: 2, netR: 1 });
+    expect(pastPeriods('quarter', '2026-12-13', trades)).toHaveLength(4);
+    // 1 Jan 2026 is a Thursday: the first week starts 29 Dec 2025.
+    expect(pastPeriods('week', '2026-01-07', trades).map((w) => w.start)).toEqual(['2026-01-05', '2025-12-29']);
+  });
+
   it('computes week, month and quarter ranges', () => {
     expect(periodRange('week', '2026-11-26')).toMatchObject({ start: '2026-11-23', end: '2026-11-29' });
     expect(periodRange('month', '2026-11-26')).toMatchObject({ start: '2026-11-01', end: '2026-11-30', label: 'November 2026' });

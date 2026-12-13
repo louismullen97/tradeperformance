@@ -116,9 +116,11 @@ export async function ensureColumn(client: NotionClient, dataSourceId: string, n
 
 /** Moves a journal page to Notion's trash (restorable there for 30 days). Only pages of `dataSourceId`, so a stray id can't trash anything else. */
 export async function trashTradePage(client: NotionClient, dataSourceId: string, pageId: string): Promise<{ id: string }> {
-  const page = await client.request<{ parent?: { data_source_id?: string } }>('GET', `/pages/${pageId}`);
+  const page = await client.request<{ parent?: { data_source_id?: string }; in_trash?: boolean; archived?: boolean }>('GET', `/pages/${pageId}`);
   const strip = (s = '') => s.replace(/-/g, '').toLowerCase();
   if (strip(page.parent?.data_source_id) !== strip(dataSourceId)) throw new NotionApiError(400, 'bad_request', 'That page is not in this database.');
+  // Already in Notion's trash (deleted there, or by an earlier try): Notion refuses to trash it again, but it's gone either way.
+  if (page.in_trash || page.archived) return { id: pageId };
   await client.request('PATCH', `/pages/${pageId}`, { in_trash: true });
   return { id: pageId };
 }

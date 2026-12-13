@@ -6,6 +6,7 @@ import { blobToBase64, chartToPng, slugify } from '../../ui/charts/exportChart';
 import { publishReview } from '../../sources/http/reviewPublisher';
 import { centreTarget } from '../../domain/centre/settings';
 import { Icon, Spinner } from '../../ui/primitives';
+import { reportHtml } from './reportHtml';
 
 const TARGET_KEY = 'tradelens.asr.target.v1';
 
@@ -111,6 +112,33 @@ export function AsrDialog({
     }
   };
 
+  /** Same report as the Notion page, opened as a clean page in a new tab with the print dialog up: pick "Save as PDF". Works without Notion. */
+  const savePdf = async () => {
+    // Opened before any await so pop-up blockers see the click.
+    const w = window.open('', '_blank');
+    if (!w) {
+      setState({ kind: 'error', message: 'Your browser blocked the new tab. Allow pop-ups for Tradelens and try again.' });
+      return;
+    }
+    try {
+      setState({ kind: 'sending', step: 'Preparing PDF…' });
+      const images: Record<string, string> = {};
+      for (const c of charts.filter((c) => include.has(c.key) && c.ref.current)) {
+        const png = await chartToPng(c.ref.current!, { title: c.title, subtitle: c.subtitle });
+        images[c.key] = `data:image/png;base64,${await blobToBase64(png)}`;
+      }
+      w.document.write(reportHtml(build(Object.keys(images)), images));
+      w.document.close();
+      const print = () => w.print();
+      if (w.document.readyState === 'complete') setTimeout(print, 100);
+      else w.addEventListener('load', print);
+      setState({ kind: 'idle' });
+    } catch (e) {
+      w.close();
+      setState({ kind: 'error', message: plainError(e) });
+    }
+  };
+
   const toggle = (key: string) =>
     setInclude((s) => {
       const next = new Set(s);
@@ -127,7 +155,7 @@ export function AsrDialog({
           <h2 id="asr-title" className="section-title">
             Create review page in Notion
           </h2>
-          <p className="section-sub">Advanced Self Review for {periodLabel}</p>
+          <p className="section-sub">Advanced Self Review for {periodLabel}. Or save it to your computer as a PDF.</p>
         </div>
         <button className="icon-btn" onClick={onClose} aria-label="Close" disabled={sending}>
           <Icon name="x" size={14} />
@@ -222,6 +250,9 @@ export function AsrDialog({
           <div className="dialog__actions">
             <button className="btn btn--ghost" onClick={onClose} disabled={sending}>
               Cancel
+            </button>
+            <button className="btn" onClick={() => void savePdf()} disabled={sending}>
+              <Icon name="download" size={14} /> Save as PDF
             </button>
             <button className="btn btn--primary" onClick={() => void submit()} disabled={!live || !target || sending}>
               {sending ? (

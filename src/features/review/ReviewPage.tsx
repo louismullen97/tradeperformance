@@ -3,14 +3,14 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { breakdown, dailyEquity, dailyStats, performance } from '../../domain/analytics/analytics';
 import { getDimension } from '../../domain/analytics/dimensions';
 import { tagSummary, type TagTone } from '../../domain/tags/tags';
-import { likeForLike, periodRange, shiftPeriod, PERIOD_NOUN, type ReviewPeriod } from '../../domain/analytics/review';
+import { likeForLike, pastPeriods, periodRange, shiftPeriod, PERIOD_NOUN, type ReviewPeriod } from '../../domain/analytics/review';
 import type { FlowEntry, FlowRepository } from '../../domain/flow/flow';
 import { buildAsr, PLAN_LABEL, REFLECTION } from '../../domain/review/asr';
 import { loadReflection, reflected } from '../../domain/review/reflection';
 import { dayRows, discipline, opportunityGaps, patterns, repeatableTags, monthByMonth, subPanels, tradeQuality } from '../../domain/review/centre';
 import { centreTarget } from '../../domain/centre/settings';
 import { syncPlanItem } from '../../sources/http/reviewPublisher';
-import { markPublished, publishedReviews, reviewState } from '../../domain/review/tradeReview';
+import { markPublished, publishedReviews, reviewedWeeks, reviewState } from '../../domain/review/tradeReview';
 import type { TradeSync } from '../../domain/trades/writeback';
 import { carryForward, planKey, type DailyRepository, type DailyReview, type PlanItem, type PlanRepository } from '../../domain/review/daily';
 import type { DataSourceConnector } from '../../domain/source/types';
@@ -198,6 +198,7 @@ function PeriodReview({
   const [anchor, setAnchor] = useState<string | null>(null);
   const [flow, setFlow] = useState<FlowEntry[]>([]);
   const [asrOpen, setAsrOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   // A day's review opens over the week, like the other pop-out pages.
   const [openDay, setOpenDay] = useState<string | null>(null);
   const equityRef = useRef<HTMLDivElement>(null);
@@ -619,6 +620,9 @@ function PeriodReview({
             This {noun}
           </button>
         )}
+        <button className="btn btn--sm btn--ghost" aria-expanded={archiveOpen} onClick={() => setArchiveOpen((o) => !o)}>
+          <Icon name="layers" size={14} /> Previous
+        </button>
         {period !== 'week' && (taken.length > 0 || missed.length > 0) && (
           <div className="period-nav__actions">
             <button className="btn btn--sm btn--primary" onClick={() => setAsrOpen(true)}>
@@ -627,6 +631,18 @@ function PeriodReview({
           </div>
         )}
       </div>
+
+      {archiveOpen && (
+        <ReviewArchive
+          period={period}
+          trades={all}
+          current={range.start}
+          onPick={(start) => {
+            setAnchor(start);
+            setArchiveOpen(false);
+          }}
+        />
+      )}
 
       <PageWindow
         open={!!openDay}
@@ -724,5 +740,27 @@ function PeriodReview({
 
       {!(period === 'week' && (taken.length > 0 || missed.length > 0)) && sections.plan}
     </div>
+  );
+}
+
+/** "Previous": every period of this year so far, so past reviews are one tap away. Built from trades and the reviewed/published marks already kept. */
+function ReviewArchive({ period, trades, current, onPick }: { period: ReviewPeriod; trades: StandardTrade[]; current: string; onPick: (start: string) => void }) {
+  const list = pastPeriods(period, todayIso(), trades.filter(isTaken));
+  const done = period === 'week' ? reviewedWeeks() : publishedReviews();
+  return (
+    <section className="panel review-archive" aria-label={`Previous ${PERIOD_NOUN[period]}s`}>
+      <ul>
+        {list.map((p) => (
+          <li key={p.start}>
+            <button className="review-archive__row" aria-current={p.start === current || undefined} onClick={() => onPick(p.start)}>
+              <span className="review-archive__label">{p.label}</span>
+              <span className="muted small">{p.trades ? `${p.trades} trade${p.trades === 1 ? '' : 's'}` : 'No trades'}</span>
+              <span className={`num ${signTone(p.netR)}`}>{p.trades ? fmtR(p.netR) : '—'}</span>
+              <span className="review-archive__state">{done.has(planKey(period, p.start)) ? <><Icon name="check" size={12} /> {period === 'week' ? 'Reviewed' : 'Page made'}</> : null}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

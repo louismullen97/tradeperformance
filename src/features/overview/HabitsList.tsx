@@ -3,7 +3,7 @@ import { addHabit, habitsOn, removeHabit, toggleHabit, type Habits } from '../..
 import { pulse } from '../../ui/motion';
 import { Icon } from '../../ui/primitives';
 
-/** Your own daily habits under Today: tick each off (they count in the Review's Discipline), add or remove them. */
+/** Your own daily habits, inside Today's Habits row: tick each off (they count in the Review's Discipline), add or remove them. */
 export function HabitsList({ today, habits, onChange }: { today: string; habits: Habits; onChange: (h: Habits) => void }) {
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
@@ -18,8 +18,6 @@ export function HabitsList({ today, habits, onChange }: { today: string; habits:
   return (
     <div className="habits">
       <div className="habits__head">
-        <span className="habits__title">Habits</span>
-        {list.length > 0 && <span className="muted small">{list.filter((x) => done.includes(x.id)).length}/{list.length}</span>}
         {list.length > 0 && (
           <button type="button" className="link small habits__edit" onClick={() => setEditing((e) => !e)}>
             {editing ? 'Done' : 'Edit'}
