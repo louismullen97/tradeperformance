@@ -1,6 +1,7 @@
 import { periodRange, shiftPeriod } from '../analytics/review';
 import type { Moment } from '../moments/moments';
 import type { StandardTrade } from '../trades/types';
+import { ASR_STEPS, type DailyReview } from './daily';
 import { reviewState } from './tradeReview';
 
 /** A Watching or Avoided Moment nobody has come back to yet. */
@@ -50,4 +51,19 @@ export function dayChecklist(
     : { need: false, done: loggedToday > 0, summary: loggedToday ? `${loggedToday} today` : 'None today' };
   const rows = { forecast, moment, review, trade };
   return { ...rows, left: Object.values(rows).filter((r) => r.need).length, toAssess, assessFrom: from };
+}
+
+/** Review day's parts in order, for the Today panel: what's done and what still needs doing (amber). */
+export function reviewDaySteps(today: string, opts: { taken: StandardTrade[]; missed: StandardTrade[]; moments: Moment[]; review: DailyReview | null }) {
+  const traded = opts.taken.filter((t) => t.trade_date === today);
+  const missed = opts.missed.filter((t) => t.trade_date === today);
+  const toAssess = traded.filter((t) => reviewState(t) === 'pending').length;
+  const noReason = missed.filter((t) => !t.optional.missed_reason).length;
+  const reflect = opts.moments.filter(needsReflection).length;
+  return [
+    { title: 'Trades taken', done: !toAssess, summary: traded.length ? (toAssess ? `${toAssess} of ${traded.length} to assess` : `${plural(traded.length, 'trade')} assessed`) : 'None today' },
+    { title: 'Missed trades', done: !noReason, summary: missed.length ? (noReason ? `${noReason} without a reason` : plural(missed.length, 'missed trade')) : 'None today' },
+    { title: 'Moments', done: !reflect, summary: opts.moments.length ? (reflect ? `${reflect} to reflect on` : plural(opts.moments.length, 'Moment')) : 'None today' },
+    ...ASR_STEPS.map((st) => ({ title: st.title, done: !!opts.review && st.done(opts.review), summary: opts.review && st.done(opts.review) ? 'Done' : 'Not yet' })),
+  ];
 }

@@ -49,8 +49,11 @@ export interface ImportTarget {
   preview: PreviewColumn[];
   /** Where to go after importing. */
   destination: { label: string; href: string };
-  commit(report: ValidationReport, decisions: Record<string, RecordDecision>, dataset: SourceDataset, config: MappingConfig): Promise<ImportResult>;
+  /** `onProgress` reports rows saved so far, where saving is long enough to show it (trades). */
+  commit(report: ValidationReport, decisions: Record<string, RecordDecision>, dataset: SourceDataset, config: MappingConfig, onProgress?: (saved: number, total: number) => void): Promise<ImportResult>;
 }
+
+const IMPORT_BATCH = 250;
 
 export function createTradeTarget(repo: TradeRepository): ImportTarget {
   return {
@@ -68,11 +71,18 @@ export function createTradeTarget(repo: TradeRepository): ImportTarget {
       { key: 'profit_loss_percentage', label: 'P/L', format: 'pct' },
     ],
     destination: { label: 'View journal', href: '#/journal' },
-    async commit(report, decisions, dataset, config) {
+    async commit(report, decisions, dataset, config, onProgress) {
       const batch = buildImportBatch(report, decisions, dataset, config, TRADE_FIELDS);
       // Importing a database by hand switches it back on if it had been turned off.
       if (isExcluded(dataset.id)) setExcluded(dataset.id, false);
-      await repo.upsertMany(markBacktests(batch.trades, dataset.name));
+      const trades = markBacktests(batch.trades, dataset.name);
+      // Saved in batches so a long import shows its count as it goes.
+      for (let i = 0; i < trades.length; i += IMPORT_BATCH) {
+        onProgress?.(i, trades.length);
+        await repo.upsertMany(trades.slice(i, i + IMPORT_BATCH));
+        if (onProgress) await new Promise((ok) => setTimeout(ok, 0)); // let the bar paint between batches
+      }
+      onProgress?.(trades.length, trades.length);
       return {
         id: batch.id,
         createdAt: batch.createdAt,

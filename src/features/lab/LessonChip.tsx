@@ -48,7 +48,9 @@ function Chip({ t, all, onEdit, services }: { t: StandardTrade; all?: StandardTr
     if (!title) return;
     add(title);
     // The lesson page is made alongside, as a draft for this setup.
-    saveLesson({ title, stage: 'Draft', setup: t.setup || null, rule: null, from: null, link: null, notes: null }, null, services).catch((e) => setError(plainError(e, "Tagged the trade, but couldn't make the lesson page.")));
+    Promise.resolve()
+      .then(() => saveLesson({ title, stage: 'Draft', setup: t.setup || null, rule: null, from: null, link: null, notes: null }, null, services))
+      .catch((e) => setError(plainError(e, "Tagged the trade, but couldn't make the lesson page.")));
   };
   const words = q.trim().toLowerCase();
   const matches = lessons.filter((l) => !hasLesson(t, l.title) && (!words || l.title.toLowerCase().includes(words))).slice(0, 5);

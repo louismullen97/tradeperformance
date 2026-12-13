@@ -2,7 +2,7 @@ import { useSlide } from '../../ui/motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dailyFlow, type FlowEntry, type FlowRepository } from '../../domain/flow/flow';
 import { dayRows } from '../../domain/review/centre';
-import { DAILY_TAGS, emptyDaily, hasContent, type DailyRepository, type DailyReview } from '../../domain/review/daily';
+import { ASR_STEPS, DAILY_TAGS, emptyDaily, hasContent, type DailyRepository, type DailyReview } from '../../domain/review/daily';
 import type { SourceDataset } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { isBacktest, isMissed, isTaken } from '../../domain/trades/status';
@@ -23,6 +23,7 @@ import type { ForecastAccess } from '../forecast/ForecastDialog';
 import { TradeCards } from './RatingReview';
 import { FlowCheckIn } from './FlowCheckIn';
 import { useTradeEditing } from './useTradeEditing';
+import { NotesEditor } from '../../ui/NotesEditor';
 
 const DAY = 86_400_000;
 const TARGET_KEY = 'tradelens.daily.target.v1';
@@ -92,20 +93,15 @@ function ScorePicker({ label, value, onChange, hint }: { label: string; value: n
   );
 }
 
-function TextField({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string | null; onChange: (v: string | null) => void }) {
+function TextField({ label, placeholder, value, onChange, bodyId }: { label: string; placeholder: string; value: string | null; onChange: (v: string | null) => void; bodyId: string }) {
   return (
-    <label className="daily-field">
+    <div className="daily-field">
       <span className="label">{label}</span>
-      <textarea className={`textarea ${value ? 'is-logged' : ''}`} rows={2} placeholder={placeholder} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} />
-    </label>
+      <NotesEditor bodyId={bodyId} text={value} placeholder={placeholder} onChange={(v) => onChange(v.trim() ? v : null)} />
+    </div>
   );
 }
 
-const ASR_STEPS: { title: string; done: (e: DailyReview) => boolean }[] = [
-  { title: 'Scores', done: (e) => e.performanceScore !== null && e.flowScore !== null },
-  { title: 'Wins & mistakes', done: (e) => e.wins.length + e.mistakes.length + e.emotions.length > 0 },
-  { title: 'Write it down', done: (e) => !!(e.observations || e.decisions || e.lesson) },
-];
 
 type SyncState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; url?: string; local: boolean } | { kind: 'error'; message: string };
 
@@ -143,6 +139,8 @@ export function DailyReviewPage({
   const [reviews, setReviews] = useState<DailyReview[]>([]);
   const [entry, setEntry] = useState<DailyReview>(() => emptyDaily(date));
   const [dirty, setDirty] = useState(false);
+  // Goes up each time a day is read in, so the notes editors start again from it.
+  const [loads, setLoads] = useState(0);
   const [sync, setSync] = useState<SyncState>({ kind: 'idle' });
   // Default to syncing when the Trading Centre has a Daily ASR database, unless the user turned it off.
   const [toNotion, setToNotion] = useState(() => (read(SYNC_KEY) ?? (centreTarget('daily') ? '1' : '0')) === '1');
@@ -166,6 +164,7 @@ export function DailyReviewPage({
     flushRef.current(); // Leaving a day with an edit not yet autosaved: save it first.
     void dailyRepo.get(date).then((e) => {
       setEntry(e ?? emptyDaily(date));
+      setLoads((n) => n + 1);
       setDirty(false);
       setSync({ kind: 'idle' });
     });
@@ -342,9 +341,9 @@ export function DailyReviewPage({
             )}
             {step === 2 && (
               <>
-                    <TextField label="Observations" placeholder="What did you notice in the market — and in yourself?" value={entry.observations} onChange={(v) => update({ observations: v })} />
-                    <TextField label="Decisions" placeholder="Key decisions today and why (including trades you didn't take)." value={entry.decisions} onChange={(v) => update({ decisions: v })} />
-                    <TextField label="Lesson" placeholder="The one thing to carry into tomorrow." value={entry.lesson} onChange={(v) => update({ lesson: v })} />
+                    <TextField label="Observations" placeholder="What did you notice in the market — and in yourself?" value={entry.observations} onChange={(v) => update({ observations: v })} key={`observations-${loads}`} bodyId={`daily:${date}:observations`} />
+                    <TextField label="Decisions" placeholder="Key decisions today and why (including trades you didn't take)." value={entry.decisions} onChange={(v) => update({ decisions: v })} key={`decisions-${loads}`} bodyId={`daily:${date}:decisions`} />
+                    <TextField label="Lesson" placeholder="The one thing to carry into tomorrow." value={entry.lesson} onChange={(v) => update({ lesson: v })} key={`lesson-${loads}`} bodyId={`daily:${date}:lesson`} />
               </>
             )}
             <div className="daily-steps__nav">

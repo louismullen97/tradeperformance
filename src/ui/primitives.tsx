@@ -167,6 +167,16 @@ export function Spinner() {
   return <span className="spinner" aria-hidden="true" />;
 }
 
+/** A bar that fills as work gets done, for waits longer than a moment (first sync, imports). */
+export function ProgressBar({ value, max, label }: { value: number; max: number; label: string }) {
+  const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
+  return (
+    <div className="progress" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
+      <span className="progress__fill" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
 // ── Formatting ───────────────────────────────────────────────────────────
 /** Typographic minus (U+2212): same width as + and digits, unlike a hyphen. */
 export const minus = (s: string) => s.replace(/^-/, '\u2212').replace(/([\s(])-/g, '$1\u2212');

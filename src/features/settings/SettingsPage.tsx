@@ -1,11 +1,14 @@
+import { DatabaseCard } from './DatabaseCard';
+import { AccountCard } from './AccountCard';
 import { useCallback, useEffect, useState } from 'react';
 import { setExcluded } from '../../domain/centre/settings';
 import type { TradeRepository } from '../../domain/trades/repository';
 import type { StandardTrade } from '../../domain/trades/types';
 import { PageHeader } from '../../ui/PageHeader';
 import { ruleReminderOn, setRuleReminder } from '../forecast/ForecastDialog';
-import { countUpOn, motionOn, setMotionPref } from '../../ui/motion';
+import { celebrateOn, countUpOn, motionOn, setMotionPref } from '../../ui/motion';
 import { NotionEmbedsCard } from '../centre/NotionEmbedsCard';
+import { logsToTradelens, setLogsToTradelens } from '../../domain/trades/writeback';
 import { TradingCentreCard } from '../centre/TradingCentreCard';
 import type { ImportServices } from '../import-wizard/useImportWizard';
 
@@ -16,7 +19,7 @@ export const SETTINGS_TABS = [
   { key: 'accounts', label: 'Accounts', href: '#/accounts' },
 ];
 
-export function SettingsPage({ services, trades: repo, live }: { services: ImportServices; trades: TradeRepository; live: boolean }) {
+export function SettingsPage({ services, trades: repo, live, account }: { services: ImportServices; trades: TradeRepository; live: boolean; account?: { email: string | null; owner: boolean } }) {
   const [trades, setTrades] = useState<StandardTrade[]>([]);
   const reload = useCallback(() => void repo.list().then(setTrades), [repo]);
   useEffect(reload, [reload]);
@@ -40,15 +43,16 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
       // Private mode: it still applies until the page is closed.
     }
   };
+  const [logLocal, setLogLocal] = useState(logsToTradelens);
   const [reminder, setReminder] = useState(ruleReminderOn);
-  const [motion, setMotion] = useState(() => ({ motion: motionOn(), countUp: countUpOn() }));
-  const pickMotion = (key: 'motion' | 'countUp', on: boolean) => {
+  const [motion, setMotion] = useState(() => ({ motion: motionOn(), countUp: countUpOn(), celebrate: celebrateOn() }));
+  const pickMotion = (key: 'motion' | 'countUp' | 'celebrate', on: boolean) => {
     setMotionPref(key, on);
     setMotion((m) => ({ ...m, [key]: on }));
   };
   const signOut = async () => {
     await fetch('/api/logout', { method: 'POST' }).catch(() => {});
-    location.reload();
+    location.assign('/login');
   };
 
   return (
@@ -59,7 +63,7 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
         activeTab="general"
         description="Light or dark, your Notion connection, the databases Tradelens reads and the widgets you can embed in Notion."
         actions={
-          live ? (
+          live || account ? (
             <button className="btn btn--ghost" onClick={() => void signOut()}>
               Sign out
             </button>
@@ -84,6 +88,7 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
         [
           ['motion', 'Animations', 'Buttons that bounce and pulse when saved, sliding tabs, rows that glide when sorted.'],
           ['countUp', 'Count up numbers', 'A figure counts up to its new value when it changes, e.g. after a trade closes.'],
+          ['celebrate', 'Celebrations', 'A tick and burst when you finish a weekly review, with a short vibration on Android phones (iPhones don\'t let websites vibrate).'],
         ] as const
       ).map(([key, title, sub]) => (
         <section key={key} className="panel">
@@ -119,7 +124,28 @@ export function SettingsPage({ services, trades: repo, live }: { services: Impor
         </header>
       </section>
 
+      {live ? (
+        <section className="panel">
+          <header className="panel__head">
+            <div>
+              <h2 className="section-title">Log new trades to</h2>
+              <p className="small muted">Tradelens keeps them here with their photos and notes, next to your Notion trades. Trades already in Notion stay there.</p>
+            </div>
+            <div className="segmented" role="radiogroup" aria-label="Log new trades to">
+              {[false, true].map((on) => (
+                <button key={String(on)} role="radio" aria-checked={logLocal === on} className={logLocal === on ? 'is-active' : ''} onClick={() => (setLogsToTradelens(on), setLogLocal(on))}>
+                  {on ? 'Tradelens' : 'Notion'}
+                </button>
+              ))}
+            </div>
+          </header>
+        </section>
+      ) : null}
+
       <TradingCentreCard services={services} onOpenWizard={() => (location.hash = '#/imports')} />
+
+      {account && <AccountCard email={account.email} owner={account.owner} />}
+      {live && <DatabaseCard />}
 
       {datasets.length > 0 && (
         <section className="panel">

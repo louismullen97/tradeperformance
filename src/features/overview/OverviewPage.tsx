@@ -8,7 +8,7 @@ import { useFlip } from '../../ui/motion';
 import { getDimension } from '../../domain/analytics/dimensions';
 import { dailyStats, performance } from '../../domain/analytics/analytics';
 import type { TradeRepository } from '../../domain/trades/repository';
-import { openOnly, takenOnly } from '../../domain/trades/status';
+import { missedOnly, openOnly, takenOnly } from '../../domain/trades/status';
 import { AccountsPanel } from '../accounts/AccountsPanel';
 import { TodayPanel } from './TodayPanel';
 import type { LocalStorageRows } from '../../domain/centre/playbook';
@@ -18,7 +18,7 @@ import { amountOf, cumulativeR } from '../../domain/trades/summary';
 import { EquityCurve } from '../../ui/charts/EquityCurve';
 import { DEFAULT_BOXES, loadBoxes, saveBoxes, STAT_BOXES } from '../../domain/dashboard/statBoxes';
 import type { StandardTrade } from '../../domain/trades/types';
-import { groupByLocalDate, type NewsEvent } from '../../domain/news/types';
+import { expectedNews, groupByLocalDate, type NewsEvent } from '../../domain/news/types';
 import { fetchNews } from '../../sources/news/newsClient';
 import type { ForecastAccess } from '../forecast/ForecastDialog';
 import { PageHeader } from '../../ui/PageHeader';
@@ -79,6 +79,7 @@ export function OverviewPage({
   const [ym, setYm] = useState<{ year: number; month: number } | null>(null);
   const [metric, setMetric] = useState<CalendarMetric>('r');
   const [selected, setSelected] = useState<string | null>(null);
+  const [missed, setMissed] = useState<StandardTrade[]>([]);
   const [news, setNews] = useState<Map<string, NewsEvent[]>>(new Map());
   const [newsError, setNewsError] = useState<string | undefined>();
   const [forecastDays, setForecastDays] = useState<Set<string>>(new Set());
@@ -91,7 +92,9 @@ export function OverviewPage({
     let live = true;
     void fetchNews(from, to).then(({ events, error }) => {
       if (!live) return;
-      setNews(groupByLocalDate(events));
+      // Beyond the week the feed covers, show the jobs report on its expected date.
+      const covered = events.reduce((m, e) => (e.datetime.slice(0, 10) > m ? e.datetime.slice(0, 10) : m), new Date().toLocaleDateString('en-CA'));
+      setNews(groupByLocalDate([...events, ...expectedNews(from, to, covered)]));
       setNewsError(error);
     });
     forecasts?.store.list(from, to).then((l) => live && setForecastDays(new Set(l.map((f) => f.date))), () => {});
@@ -103,6 +106,7 @@ export function OverviewPage({
   useEffect(() => {
     void repo.list().then((all) => {
       setOpenTrades(openOnly(all));
+      setMissed(missedOnly(all));
       const list = takenOnly(all);
       setTrades(list);
       setYm(initialMonth(list));
@@ -216,6 +220,7 @@ export function OverviewPage({
           today={todayIso()}
           taken={allTrades!}
           open={openTrades}
+          missed={missed}
           daily={daily}
           moments={moments}
           forecasts={forecasts}

@@ -1,4 +1,6 @@
-import type { LocalStorageRows } from '../../domain/centre/playbook';
+import { LocalStorageRows } from '../../domain/centre/playbook';
+import { docText, PAGES_DATASET, rowToLesson, textDoc, visibleLessons } from '../../domain/pages/pages';
+import type { PageStore } from '../../sources/http/pages';
 import { centreTarget } from '../../domain/centre/settings';
 import { hasLesson, lessonsOf, type Lesson } from '../../domain/lessons/lessons';
 import { createContext } from 'react';
@@ -10,6 +12,8 @@ import { forgetImages } from '../journal/TradeImages';
 
 export interface LessonServices {
   repo: LocalStorageRows<Lesson>;
+  /** Where lessons are saved now (Tradelens); Notion lessons are read from `repo`. */
+  pages: PageStore;
   tests: LocalStorageRows<StrategyTest>;
   sync: TradeSync;
   live: boolean;
@@ -65,8 +69,29 @@ export async function saveCentreRow<R extends Sourced>(
   return saved;
 }
 
-export const saveLesson = (draft: LessonDraft, existing: Lesson | null, services: LessonServices, images: NonNullable<UpdateTradeRequest['images']> = []) =>
-  saveCentreRow<Lesson>('lessons', 'Lessons', draft, existing, services, [['stage', 'Stage', 'select'], ['setup', 'Setup', 'select'], ['rule', 'Rule', 'rich_text'], ['notes', 'Notes', 'rich_text'], ['from', 'Source', 'rich_text'], ['link', 'Link', 'rich_text']], images);
+/**
+ * Saves a lesson in Tradelens. A Notion lesson that's edited moves here: it keeps its name (so its trades
+ * stay linked) and its Notion photos, and the Notion copy is hidden from lists.
+ */
+export function saveLesson(draft: LessonDraft, existing: Lesson | null, { pages }: Pick<LessonServices, 'pages'>): Lesson {
+  const own = existing?.source.datasetId === PAGES_DATASET;
+  const id = own ? existing!.source.recordId : crypto.randomUUID();
+  const doc = draft.doc?.length ? draft.doc : textDoc(draft.notes);
+  const movedFrom = own ? existing!.movedFrom : existing ? { id: existing.id, source: existing.source } : undefined;
+  const { stage, setup, rule, from, link, pageId = null } = draft;
+  const day = pages.get(id)?.day ?? new Date().toLocaleDateString('en-CA');
+  return rowToLesson(pages.save({ id, kind: 'lesson', title: draft.title, type: null, day, doc, text: docText(doc), props: { stage, setup, rule, from, link, movedFrom, pageId } }));
+}
+
+/** Notion lessons (from the last sync) and Tradelens ones, each lesson once. */
+export class LessonRows extends LocalStorageRows<Lesson> {
+  constructor(key: string, private readonly pages: PageStore) {
+    super(key);
+  }
+  async list() {
+    return visibleLessons([...(await super.list()), ...this.pages.list('lesson').map(rowToLesson)]);
+  }
+}
 
 /** Moves a Lab row's page to Notion's trash, then drops it here. */
 export async function deleteCentreRow<R extends Sourced>(l: R, { repo, live }: { repo: LocalStorageRows<R>; live: boolean }): Promise<void> {
@@ -74,8 +99,12 @@ export async function deleteCentreRow<R extends Sourced>(l: R, { repo, live }: {
   await repo.replaceDataset(l.source.datasetId, (await repo.list()).filter((x) => x.source.datasetId === l.source.datasetId && x.id !== l.id));
 }
 
-/** Trades keep their tag. */
-export const deleteLesson = (l: Lesson, services: Pick<LessonServices, 'repo' | 'live'>) => deleteCentreRow(l, services);
+/** Trades keep their tag. A lesson moved from Notion goes to Notion's trash too, so it doesn't come back. */
+export async function deleteLesson(l: Lesson, services: Pick<LessonServices, 'repo' | 'live' | 'pages'>): Promise<void> {
+  if (l.source.datasetId !== PAGES_DATASET) return deleteCentreRow(l, services);
+  if (l.movedFrom) await deleteCentreRow(l.movedFrom as Lesson, services);
+  services.pages.remove(l.source.recordId);
+}
 
 /** Adds a "Lessons" multi-select to the trade's journal the first time a trade there gets a lesson. */
 export async function ensureLessonsColumn(t: StandardTrade, { sync, live }: Pick<LessonServices, 'sync' | 'live'>): Promise<void> {

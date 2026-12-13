@@ -1,5 +1,7 @@
 import { PairPicker } from '../../ui/PairPicker';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { NotesEditor, saveBody } from '../../ui/NotesEditor';
+import { LessonsContext } from '../lab/saveLesson';
 import { pulse } from '../../ui/motion';
 import { BIASES, DAY_HEADING, type Bias, type Forecast, type ForecastImage } from '../../domain/forecast/forecast';
 import { plainError } from '../../domain/plainError';
@@ -46,6 +48,8 @@ export interface ForecastAccess {
 }
 let nextKey = 0;
 const blank = (): Card => ({ key: nextKey++, pair: '', bias: null, setups: [], plan: '', shots: [], ticked: [] });
+/** Where the formatted notes are kept in Tradelens; Notion has the plain text. */
+const bodyId = (date: string, pair?: string) => `forecast:${date}:${pair ? pair.trim().toUpperCase() : 'day'}`;
 const filled = (c: Card) => !!(c.pair.trim() || c.plan.trim() || c.shots.length || c.setups.length || c.bias);
 
 /**
@@ -75,6 +79,9 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
   const sending = state.kind === 'sending';
   const saveRef = useRef<HTMLButtonElement>(null);
   const rules = ruleReminderOn() ? mainRules : [];
+  const pages = useContext(LessonsContext)?.pages;
+  // Formatted notes as typed, keyed by card (-1 is the day).
+  const docs = useRef(new Map<number, unknown[]>());
 
   useEffect(() => {
     if (!open) return;
@@ -105,6 +112,13 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
         todo.map((c) => ({ pair: c.pair.trim().toUpperCase(), bias: c.bias, setups: c.setups, plan: c.plan.trim(), images: c.shots.map(({ preview: _p, ...img }) => img) })),
         dayFilled ? { notes: day.notes.trim(), images: day.shots.map(({ preview: _p, ...img }) => img) } : undefined,
       );
+      const day0 = docs.current.get(-1);
+      if (dayFilled && day0 && !existing?.day) saveBody(pages, bodyId(date), day0, day.notes.trim());
+      for (const c of todo) {
+        const d = docs.current.get(c.key);
+        if (d && c.plan.trim()) saveBody(pages, bodyId(date, c.pair), d, c.plan.trim());
+      }
+      docs.current.clear();
       await pulse(saveRef.current);
       setCards([blank()]);
       setDay({ notes: '', shots: [] });
@@ -140,7 +154,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
               {existing.day && (
                 <details className="forecast__saved" open>
                   <summary><span className="strong">{DAY_HEADING}</span></summary>
-                  {existing.day.notes ? <p className="forecast__plan">{existing.day.notes}</p> : <p className="muted small">No notes written.</p>}
+                  {existing.day.notes ? <NotesEditor bodyId={bodyId(date)} text={existing.day.notes} editable={false} /> : <p className="muted small">No notes written.</p>}
                   <Charts images={existing.day.images} count={existing.day.charts} />
                 </details>
               )}
@@ -151,7 +165,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
                     {p.bias && <span className={`forecast__bias forecast__bias--${p.bias.toLowerCase()}`}>{p.bias}</span>}
                     {p.setups.length > 0 && <span className="muted small">{p.setups.join(', ')}</span>}
                   </summary>
-                  {p.plan ? <p className="forecast__plan">{p.plan}</p> : <p className="muted small">No plan written.</p>}
+                  {p.plan ? <NotesEditor bodyId={bodyId(date, p.pair)} text={p.plan} editable={false} /> : <p className="muted small">No plan written.</p>}
                   <Charts images={p.images} count={p.charts} />
                 </details>
               ))}
@@ -165,7 +179,14 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
 
           <section className="forecast-page__pair" onFocus={() => setActive(-1)}>
             <h3>{existing?.day ? 'Add to the day' : DAY_HEADING}</h3>
-            <textarea className="moment-page__text" rows={3} aria-label="Notes for the whole day" autoFocus placeholder="Write freely: news, sessions, the dollar, how you feel going in. Paste charts with Ctrl/⌘ V." maxLength={20000} value={day.notes} onChange={(e) => setDay((d) => ({ ...d, notes: e.target.value }))} disabled={sending} />
+            <NotesEditor
+              key={`day-${date}-${existing?.day ? 'add' : 'new'}-${cards[0].key}`}
+              text={day.notes}
+              autosave={false}
+              placeholder="Write freely: news, sessions, the dollar, how you feel going in. Paste photos straight in."
+              onChange={(notes, doc) => (docs.current.set(-1, doc), setDay((d) => ({ ...d, notes })))}
+              editable={!sending}
+            />
             <PhotoNotes shots={day.shots} onChange={(shots) => setDay((d) => ({ ...d, shots }))} onFiles={(f) => void addFiles(-1, f)} disabled={sending} />
           </section>
 
@@ -200,7 +221,12 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
                 </div>
               )}
               <h3>Notes</h3>
-              <textarea className="moment-page__text" rows={3} aria-label={`Notes for ${c.pair || `pair ${i + 1}`}`} placeholder="Write freely: levels, what you need to see, where you're out. Paste charts with Ctrl/⌘ V." maxLength={20000} value={c.plan} onChange={(e) => edit(i, { plan: e.target.value })} />
+              <NotesEditor
+                text={c.plan}
+                autosave={false}
+                placeholder="Write freely: levels, what you need to see, where you're out. Paste photos straight in."
+                onChange={(plan, doc) => (docs.current.set(c.key, doc), edit(i, { plan }))}
+              />
               <PhotoNotes shots={c.shots} onChange={(shots) => edit(i, { shots })} onFiles={(f) => void addFiles(i, f)} disabled={sending} />
             </fieldset>
           ))}

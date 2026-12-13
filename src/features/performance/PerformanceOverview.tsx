@@ -19,11 +19,11 @@ import type { StandardTrade } from '../../domain/trades/types';
 import { EquityCurve } from '../../ui/charts/EquityCurve';
 import { takenOnly } from '../../domain/trades/status';
 import { hasTags, type TagRef } from '../../domain/analytics/strategy';
-import { BreakdownTable, MIN_SAMPLE } from './BreakdownTable';
+import { BreakdownTable, DivergingBar, MIN_SAMPLE } from './BreakdownTable';
 import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
 import { PerformanceTabs } from './PerformanceTabs';
 import { FilterSelect } from '../../ui/FilterSelect';
-import { Badge, fmtDate, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
+import { fmtDate, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 
 
 /** Dimensions offered as filters, in the order traders think about them. */
@@ -220,6 +220,7 @@ export function TagAnalysis({
   const [showLow, setShowLow] = useState(false);
   const lowCount = rows.filter((r) => r.lowSample).length;
   const shownRows = showLow ? rows : rows.filter((r) => !r.lowSample);
+  const maxDiff = Math.max(0.1, ...shownRows.map((r) => Math.abs(r.difference)));
   return (
     <section className="panel">
       <header className="panel__head panel__head--wrap">
@@ -252,68 +253,54 @@ export function TagAnalysis({
         <div className="panel__body muted">No tagged trades in this selection.</div>
       ) : (
         <>
-          <div className="legend" aria-hidden="true">
-            <span>
-              <i className="legend__key legend__key--gain" /> Share of winning trades with the tag
-            </span>
-            <span>
-              <i className="legend__key legend__key--loss" /> Share of losing trades with the tag
-            </span>
-          </div>
           <div className="table-wrap">
-            <table className="preview-table tag-table">
+            <table className="preview-table breakdown-table tag-table">
               <thead>
                 <tr>
                   <th>Tag</th>
-                  <th className="bar-col">On winners</th>
-                  <th className="bar-col">On losers</th>
-                  <th className="num">Difference</th>
-                  <th className="num">Win rate with / without</th>
-                  <th className="num">Avg R with</th>
-                  <th className="num">Trades</th>
+                  <th className="num tag-wide">Trades</th>
+                  <th className="tag-wide">Win rate with tag</th>
+                  <th className="bar-col">Wins vs losses</th>
+                  <th className="num">Avg R</th>
                 </tr>
               </thead>
               <tbody>
-                {shownRows.map((r) => (
-                  <tr key={`${r.source}:${r.tag}`} className={r.lowSample ? 'is-low' : ''}>
-                    <td>
-                      <div className="tag-cell">
-                        {onPick ? (
-                          <button
-                            className={`btn btn--xs filter-chip ${picked.some((p) => p.groupKey === r.sourceKey && p.tag === r.tag) ? 'is-on' : ''}`}
-                            aria-pressed={picked.some((p) => p.groupKey === r.sourceKey && p.tag === r.tag)}
-                            onClick={() => onPick({ groupKey: r.sourceKey, tag: r.tag })}
-                          >
-                            {r.tag}
-                          </button>
-                        ) : (
-                          <span className="strong">{r.tag}</span>
-                        )}
-                        {sources.length > 1 && <Badge tone={r.source === 'Negative' ? 'negative' : r.source === 'Positive' ? 'positive' : 'neutral'}>{r.source}</Badge>}
+                {shownRows.map((r) => {
+                  const on = picked.some((p) => p.groupKey === r.sourceKey && p.tag === r.tag);
+                  const pts = `${r.difference > 0 ? '+' : ''}${(r.difference * 100).toFixed(0)} pts`;
+                  return (
+                    <tr
+                      key={`${r.source}:${r.tag}`}
+                      className={`${onPick ? 'is-clickable' : ''} ${on ? 'is-selected' : ''} ${r.lowSample ? 'is-low' : ''}`}
+                      onClick={onPick ? () => onPick({ groupKey: r.sourceKey, tag: r.tag }) : undefined}
+                      aria-selected={onPick ? on : undefined}
+                    >
+                      <td className="strong">
+                        {r.tag}
                         {r.lowSample && (
-                          <span className="low-sample" title={`Only ${r.trades} trade${r.trades === 1 ? '' : 's'} — not enough to draw conclusions`}>
-                            Low sample
+                          <span className="low-sample" title="Too few trades to rely on">
+                            {r.trades} trade{r.trades === 1 ? '' : 's'}
                           </span>
                         )}
-                      </div>
-                    </td>
-                    <td className="bar-col">
-                      <ShareBar value={r.inWins} kind="gain" />
-                    </td>
-                    <td className="bar-col">
-                      <ShareBar value={r.inLosses} kind="loss" />
-                    </td>
-                    <td className="num strong">
-                      {r.difference > 0 ? '+' : ''}
-                      {(r.difference * 100).toFixed(0)} pts
-                    </td>
-                    <td className="num">
-                      {fmtWinRate(r.winRateWith)} <span className="muted">/ {fmtWinRate(r.winRateWithout)}</span>
-                    </td>
-                    <td className={`num ${signTone(r.avgRWith)}`}>{fmtR(r.avgRWith)}</td>
-                    <td className="num">{r.trades}</td>
-                  </tr>
-                ))}
+                        {source === 'all' && sources.length > 1 && <span className="tag-group">{r.source}</span>}
+                      </td>
+                      <td className="num tag-wide">{r.trades}</td>
+                      <td className="tag-wide">
+                        <div className="winrate">
+                          <span className="winrate__bar" aria-hidden="true">
+                            <span style={{ width: `${(r.winRateWith ?? 0) * 100}%` }} />
+                          </span>
+                          <span className="num">{fmtWinRate(r.winRateWith)}</span>
+                          <span className="muted small">vs {fmtWinRate(r.winRateWithout)}</span>
+                        </div>
+                      </td>
+                      <td className="bar-col" title={`On ${(r.inWins * 100).toFixed(0)}% of wins and ${(r.inLosses * 100).toFixed(0)}% of losses`}>
+                        <DivergingBar value={r.difference} max={maxDiff} label={pts} />
+                      </td>
+                      <td className={`num ${signTone(r.avgRWith)}`}>{fmtR(r.avgRWith)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -323,22 +310,11 @@ export function TagAnalysis({
             </button>
           )}
           <p className="panel__note muted">
-            <Icon name="info" size={12} /> “Difference” is the share on winners minus the share on losers. Tags on fewer than {MIN_TAG_SAMPLE} trades are
-            marked low sample — the pattern may be noise until you have more data.
+            <Icon name="info" size={12} /> Wins vs losses: green means the tag shows up more on winners, red more on losers. +40 pts means, say, on 50% of
+            wins but only 10% of losses. “vs” is the win rate without the tag. Tags on fewer than {MIN_TAG_SAMPLE} trades are hidden or greyed — they may be noise.
           </p>
         </>
       )}
     </section>
-  );
-}
-
-function ShareBar({ value, kind }: { value: number; kind: 'gain' | 'loss' }) {
-  return (
-    <div className="share">
-      <span className="share__track" aria-hidden="true">
-        {value > 0 && <span className={`share__fill share__fill--${kind}`} style={{ width: `${value * 100}%` }} />}
-      </span>
-      <span className="num">{(value * 100).toFixed(0)}%</span>
-    </div>
   );
 }

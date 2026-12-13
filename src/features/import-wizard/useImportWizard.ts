@@ -38,6 +38,8 @@ export function useImportWizard(services: ImportServices) {
   const [decisions, setDecisions] = useState<Record<string, RecordDecision>>({});
   const [batch, setBatch] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState<null | 'datasets' | 'loading' | 'importing'>(null);
+  /** Rows saved so far while importing, for the progress bar. */
+  const [saving, setSaving] = useState<{ saved: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Some providers (Notion) can't count rows in the listing call; fill counts in
@@ -177,7 +179,7 @@ export function useImportWizard(services: ImportServices) {
     setBusy('importing');
     setError(null);
     try {
-      const result = await target.commit(report, decisions, dataset, config);
+      const result = await target.commit(report, decisions, dataset, config, (saved, total) => setSaving({ saved, total }));
       await mappings.save(config);
       setBatch(result);
       setStep('done');
@@ -185,6 +187,7 @@ export function useImportWizard(services: ImportServices) {
       setError(plainError(e, 'Import failed.'));
     } finally {
       setBusy(null);
+      setSaving(null);
     }
   }, [config, dataset, decisions, mappings, report, target]);
 
@@ -223,6 +226,7 @@ export function useImportWizard(services: ImportServices) {
     includedCount,
     batch,
     busy,
+    saving,
     error,
     loadDatasets,
     startMapping,

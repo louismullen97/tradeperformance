@@ -65,3 +65,31 @@ export function markPublished(key: string, storage: Storage | undefined = global
     /* optional */
   }
 }
+
+const REVIEWED_KEY = 'tradelens.weeksReviewed.v1';
+
+/** Weeks (plan keys) whose review was finished: every step done, or the review page created. */
+export function reviewedWeeks(storage: Storage | undefined = globalThis.localStorage): Set<string> {
+  let own: string[] = [];
+  try {
+    own = JSON.parse(storage?.getItem(REVIEWED_KEY) ?? '[]') as string[];
+  } catch {
+    /* unreadable: start again */
+  }
+  return new Set([...own, ...[...publishedReviews(storage)].filter((k) => k.startsWith('week:'))]);
+}
+
+export function markWeekReviewed(key: string, storage: Storage | undefined = globalThis.localStorage) {
+  try {
+    storage?.setItem(REVIEWED_KEY, JSON.stringify([...reviewedWeeks(storage), key]));
+  } catch {
+    /* optional */
+  }
+}
+
+/** Weeks reviewed in a row, counting back from the week starting `start` (YYYY-MM-DD, a Monday). */
+export function weekStreak(weeks: Set<string>, start: string): number {
+  let n = 0;
+  for (const d = new Date(`${start}T00:00:00Z`); weeks.has(`week:${d.toISOString().slice(0, 10)}`); d.setUTCDate(d.getUTCDate() - 7)) n++;
+  return n;
+}

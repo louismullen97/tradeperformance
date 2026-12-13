@@ -29,3 +29,12 @@ describe('trade images', () => {
     expect((await pageImages(client, 'p')).map((i) => i.url)).toEqual(['https://s3.notion/entry.png?sig', 'https://s3.tradingview.com/snapshots/z/Zz9.png', 'https://i.imgur.com/a.jpg', 'https://cdn.x/body.webp']);
   });
 });
+
+describe("photos in the account's image store", () => {
+  it('shows its own addresses, and nothing else that only looks like one', () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    expect(toTradeImage(`/api/db/images/${id}`)).toEqual({ url: `/api/db/images/${id}`, name: undefined });
+    expect(toTradeImage('/api/db/images/../export')).toBeNull();
+    expect(toTradeImage('javascript:alert(1)')).toBeNull();
+  });
+});

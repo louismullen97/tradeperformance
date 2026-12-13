@@ -1,6 +1,8 @@
 import { RatingCircles } from '../../ui/RatingCircles';
 import { useSlide } from '../../ui/motion';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { NotesEditor, saveBody } from '../../ui/NotesEditor';
+import { LessonsContext } from '../lab/saveLesson';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
 import { PairPicker } from '../../ui/PairPicker';
 import type { DataSourceConnector, SourceProperty } from '../../domain/source/types';
@@ -13,6 +15,7 @@ import { toShot, type Shot } from '../moments/MomentDialog';
 import { plainError } from '../../domain/plainError';
 import { TagPicker } from '../../ui/TagPicker';
 import { centreTarget } from '../../domain/centre/settings';
+import { uploadImage } from '../../sources/http/db';
 
 /** Everything you log at the time of the trade, in one list. Post-trade fields are filled in later, in the weekly review. */
 /** Three short steps instead of one long sheet; you can log from any step once the trade's basics are in. */
@@ -42,13 +45,36 @@ function remember(values: Record<string, TradeFieldValue>) {
     // Storage unavailable: the next log just starts blank.
   }
 }
-/** Step 1 shows these first; the rest of the step folds under "More details". */
+/** Step 1 shows these first, then the rest of the step. */
 const MAIN = ['currency_pair', 'setup', 'direction', 'risk_percentage', 'trade_date', 'account'];
 const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percentage', 'profit_loss_percentage']);
 const KIND_LABEL = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');
 export { matchPair } from '../../ui/PairPicker';
+
+/**
+ * The journal for an account with no Notion: every Log trade field, with pairs and tags already used
+ * offered as choices (new ones can still be typed).
+ */
+export function localJournal(trades: StandardTrade[]): Record<string, SourceProperty> {
+  const used = (k: string) =>
+    [...new Set(trades.flatMap((t) => {
+      const v = k in t ? (t as unknown as Record<string, TradeFieldValue>)[k] : t.optional[k];
+      return Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : [];
+    }))].sort();
+  const fixed: Record<string, string[]> = { direction: ['Long', 'Short'], trade_status: ['Taken', 'Missed', 'Open', 'Backtest'] };
+  const keys = [...STEPS.flatMap((s) => s.fields).filter((k) => !OLD_PRE.includes(k)), 'trade_status', 'trade_notes'];
+  return Object.fromEntries(
+    keys.map((k) => {
+      const def = DEF.get(k)!;
+      const list = def.valueKind === 'string_list';
+      const options = fixed[k] ?? (list || k === 'currency_pair' ? used(k) : undefined);
+      const type = list ? 'multi_select' : options ? 'select' : def.valueKind === 'number' ? 'number' : def.valueKind === 'date' ? 'date' : 'text';
+      return [k, { id: k, name: def.label, type, nativeType: type, options } as SourceProperty];
+    }),
+  );
+}
 
 /** "Log trade": the pre-trade basics, written straight to a new page in the Notion journal. */
 export function QuickLogDialog({
@@ -59,8 +85,11 @@ export function QuickLogDialog({
   connector,
   datasets,
   prefill,
+  local,
 }: {
   open: boolean;
+  /** An account with no Notion: the account's trades, and the trade is saved in Tradelens only. */
+  local?: StandardTrade[];
   /** Values to start with, e.g. a Moment's pair and setup on "Took it". */
   prefill?: Record<string, TradeFieldValue>;
   onClose: () => void;
@@ -83,6 +112,8 @@ export function QuickLogDialog({
   const [kind, setKind] = useState<keyof typeof KIND_LABEL>('taken');
   const [shots, setShots] = useState<Shot[]>([]);
   const [notes, setNotes] = useState('');
+  const doc = useRef<unknown[]>([]);
+  const pages = useContext(LessonsContext)?.pages;
   const missedTrade = kind === 'missed';
   // × or Escape keeps a half-filled trade for next time; Cancel and logging it start fresh.
   const keep = useRef(false);
@@ -112,6 +143,7 @@ export function QuickLogDialog({
     setProps(null);
     void (async () => {
       try {
+        if (local) return setProps(localJournal(local));
         const schema = await connector.getSchema(datasetId);
         const cols = await sync.columnsFor(datasetId, schema);
         const byId = new Map(schema.properties.map((p) => [p.id, p]));
@@ -125,7 +157,7 @@ export function QuickLogDialog({
         setState({ kind: 'error', message: plainError(e, "Couldn't read the journal's columns.") });
       }
     })();
-  }, [open, datasetId, sync, connector]);
+  }, [open, datasetId, sync, connector, local]);
 
   const statusOption = (re: RegExp) => props?.trade_status?.options?.find((o) => re.test(o)) ?? null;
   const canMiss = !!statusOption(/miss/i);
@@ -169,17 +201,29 @@ export function QuickLogDialog({
     if (status) extra.trade_status = status;
     if (props.review_status && closed) extra.review_status = 'Pending review';
     // Notes go in the journal's Notes column when it has one (Tradelens shows them there), else in the page itself.
-    const inColumn = !!props.trade_notes && notes.trim().length <= 2000;
-    const saving = sync.log(ds, { ...values, ...extra, ...(inColumn && notes.trim() && { trade_notes: notes.trim() }) }, (k, v) =>
-      DEF.get(k)?.unit === 'percent' && props[k]?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v,
-      { images: shots.map(({ preview: _p, ...img }) => img), notes: inColumn ? undefined : notes },
-    );
+    const inColumn = !!props.trade_notes && (local || notes.trim().length <= 2000);
+    const images = shots.map(({ preview: _p, ...img }) => img);
+    // shortcut: a tester's photo notes are kept in the trade's notes, not under each photo; store captions with the image if testers ask.
+    const captions = local ? images.flatMap((img, i) => (img.caption?.trim() ? [`Photo ${i + 1}: ${img.caption.trim()}`] : [])) : [];
+    const text = [notes.trim(), ...captions].filter(Boolean).join('\n');
+    const fields = { ...values, ...extra, ...(inColumn && text && { trade_notes: text }) };
+    const log = (f: Record<string, TradeFieldValue>) =>
+      sync.log(ds, f, (k, v) => (DEF.get(k)?.unit === 'percent' && props[k]?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v), {
+        images: local ? [] : images,
+        notes: inColumn ? undefined : notes,
+      });
+    // No Notion page to hold them: photos go to the account's image store, and the trade keeps their addresses.
+    const saving = local && images.length ? Promise.all(images.map(uploadImage)).then((urls) => log({ ...fields, screenshots: urls })) : log(fields);
     // Close now and save behind it. Nothing typed is lost: a failed save keeps this trade for the window to reopen with.
     saving.then(
-      () => remember(values),
+      (t) => {
+        // The formatted notes (photos inline, bold...) stay in Tradelens; the column has the text.
+        if (inColumn && notes.trim()) saveBody(pages, `trade:${t.id}`, doc.current, notes);
+        remember(values);
+      },
       (e) => {
         keep.current = true;
-        failed.current = `Not saved to Notion: ${plainError(e)} Your trade is still here.`;
+        failed.current = `Not saved${local ? '' : ' to Notion'}: ${plainError(e)} Your trade is still here.`;
       },
     );
     onSaving(saving);
@@ -260,7 +304,6 @@ export function QuickLogDialog({
 
   // Up front: the basics and a P/L that's required (missed and backtest trades).
   const up = (k: string) => MAIN.includes(k) || (k === 'profit_loss_percentage' && !plOptional) || (k === 'missed_reason' && missedTrade);
-  const moreSet = (current?.fields ?? []).filter((k) => !up(k) && values[k] !== null && values[k] !== undefined && values[k] !== '').map((k) => String(values[k]));
   const pair = typeof values.currency_pair === 'string' ? values.currency_pair : '';
   const date = typeof values.trade_date === 'string' && values.trade_date ? values.trade_date : today();
   return (
@@ -304,26 +347,19 @@ export function QuickLogDialog({
                 ))}
               </nav>
               <div className="quick-log__body">
-                {at === 0 ? (
-                  <>
-                    <div className="quick-log__grid">{current.fields.filter(up).map(input)}</div>
-                    {current.fields.some((k) => !up(k)) && (
-                      <details className="quick-log__more">
-                        <summary>
-                          More details
-                          {moreSet.length > 0 && <span className="muted"> · {moreSet.join(' · ')}</span>}
-                        </summary>
-                        <div className="quick-log__grid">{current.fields.filter((k) => !up(k)).map(input)}</div>
-                      </details>
-                    )}
-                  </>
-                ) : (
-                  current.fields.length > 0 && <div className="quick-log__grid">{current.fields.map(input)}</div>
-                )}
+                {/* Step 1 shows every field at once (main ones first), no "More details" fold. */}
+                {current.fields.length > 0 && <div className="quick-log__grid">{(at === 0 ? [...current.fields.filter(up), ...current.fields.filter((k) => !up(k))] : current.fields).map(input)}</div>}
                 {current.last && (
                   <>
                     <h3>Notes</h3>
-                    <textarea className="moment-page__text" rows={3} aria-label="Notes" placeholder="Write freely. Paste charts with Ctrl/⌘ V." maxLength={20000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                    <NotesEditor
+                      text={notes}
+                      placeholder="Write freely: paste charts into the text, select words for bold or italic"
+                      onChange={(text, next) => {
+                        doc.current = next;
+                        setNotes(text);
+                      }}
+                    />
                     <PhotoNotes shots={shots} onChange={setShots} onFiles={(f) => void addFiles(f)} />
                   </>
                 )}

@@ -13,12 +13,15 @@ const read = (k: string) => {
 };
 const MOTION_KEY = 'tradelens.motion';
 const COUNT_KEY = 'tradelens.countUp';
+const CELEBRATE_KEY = 'tradelens.celebrate';
 /** Settings: all animations, and counting numbers up to a changed figure (both on unless turned off). */
 export const motionOn = () => read(MOTION_KEY) !== 'off';
 export const countUpOn = () => read(COUNT_KEY) !== 'off';
-export function setMotionPref(key: 'motion' | 'countUp', on: boolean) {
+/** Settings: the reward for finishing a weekly review (animation and, on Android, a vibration). */
+export const celebrateOn = () => read(CELEBRATE_KEY) !== 'off';
+export function setMotionPref(key: 'motion' | 'countUp' | 'celebrate', on: boolean) {
   try {
-    localStorage.setItem(key === 'motion' ? MOTION_KEY : COUNT_KEY, on ? 'on' : 'off');
+    localStorage.setItem(key === 'motion' ? MOTION_KEY : key === 'countUp' ? COUNT_KEY : CELEBRATE_KEY, on ? 'on' : 'off');
   } catch {
     // Private mode: applies until the page is closed.
   }
@@ -39,6 +42,16 @@ export function pulse(el?: Element | null): Promise<void> {
   void (el as HTMLElement).offsetWidth; // restart the animation if it's already playing
   el.classList.add('is-saved');
   return new Promise((done) => setTimeout(() => (el.classList.remove('is-saved'), done()), 650));
+}
+
+/** A short double buzz where the browser allows it (Android); iPhone Safari has no vibration for websites. */
+export function buzz() {
+  if (!celebrateOn() || systemReduced()) return;
+  try {
+    navigator.vibrate?.([40, 60, 80]);
+  } catch {
+    // Not allowed here (no user gesture yet, or an iframe): the animation still plays.
+  }
 }
 
 /** Keep `el` where it is on screen while the layout above it changes (a card opening or closing). */

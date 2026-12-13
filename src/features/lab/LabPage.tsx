@@ -9,11 +9,12 @@ import type { StandardTrade } from '../../domain/trades/types';
 import { pulse } from '../../ui/motion';
 import { PageHeader } from '../../ui/PageHeader';
 import { PageWindow } from '../../ui/PageWindow';
-import { PhotoNotes } from '../../ui/PhotoNotes';
+import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { fmtDate, fmtR, Icon, signTone, Spinner } from '../../ui/primitives';
 import { TradeImages } from '../journal/TradeImages';
-import { toShot, type Shot } from '../moments/MomentDialog';
 import type { StrategyTest } from '../../domain/tests/tests';
+import { pageLabel, type PageRow } from '../../domain/pages/pages';
+import { PagesView } from './PagesView';
 import { TestsView } from './TestsView';
 import { cleanTitle, deleteLesson, renameOnTrades, saveLesson, type LessonDraft, type LessonServices } from './saveLesson';
 
@@ -21,38 +22,36 @@ const STAGE_LABEL: Record<LessonStage, string> = { Note: 'Notes', Draft: 'Drafts
 const STATUS_LABEL: Record<string, string> = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
 const EMPTY: LessonDraft = { title: '', stage: 'Draft', setup: null, rule: null, from: null, link: null, notes: null };
 
-/** Photos saved on a lesson's Notion page, shown with the same viewer as a trade's. */
-const asTrade = (l: Lesson) => ({ id: l.id, source: l.source, optional: {}, currency_pair: '', setup: l.title });
+/** Photos saved on a lesson's Notion page (or the one it was moved from), shown with the trade viewer. */
+const notionOf = (l: Lesson) => (l.source.kind === 'notion' ? l : l.movedFrom);
+const asTrade = (l: Lesson) => {
+  const n = notionOf(l)!;
+  return { id: n.id, source: n.source, optional: {}, currency_pair: '', setup: l.title };
+};
+const hasNotionPhotos = (l: Lesson, live: boolean) => live && notionOf(l)?.source.kind === 'notion' && notionOf(l)!.source.datasetId !== 'local';
 
-/** New, or edit: a lesson as a page, with free notes and photos. */
-function LessonWindow({ lesson, start, setups, live, onClose, onSave, onDelete }: {
+/** New, or edit: a lesson as a page you write freely (photos, bold, lists), saved in Tradelens. */
+function LessonWindow({ lesson, start, setups, pages, live, onClose, onSave, onDelete }: {
   lesson: Lesson | null;
   start: Partial<LessonDraft>;
   setups: string[];
+  /** Lab pages a lesson can come from, newest first. */
+  pages: PageRow[];
   live: boolean;
   onClose: () => void;
-  onSave: (draft: LessonDraft, shots: Shot[]) => Promise<void>;
+  onSave: (draft: LessonDraft) => Promise<void>;
   onDelete?: () => Promise<void>;
 }) {
   const [d, setD] = useState<LessonDraft>({ ...EMPTY, ...lesson, ...start });
-  const [shots, setShots] = useState<Shot[]>([]);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'confirm' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
   const saveRef = useRef<HTMLButtonElement>(null);
   const set = (patch: Partial<LessonDraft>) => setD((x) => ({ ...x, ...patch }));
   const text = (v: string) => v.trim() || null;
-  const addFiles = async (files: Iterable<File>) => {
-    try {
-      const added = await Promise.all([...files].filter((f) => f.type.startsWith('image/')).map((f) => toShot(f, 'lesson')));
-      setShots((s) => [...s, ...added].slice(0, 6));
-    } catch (e) {
-      setState({ kind: 'error', message: plainError(e, "Couldn't add that photo.") });
-    }
-  };
   const save = async () => {
     setState({ kind: 'sending' });
     try {
-      await onSave({ ...d, title: cleanTitle(d.title), rule: text(d.rule ?? ''), notes: text(d.notes ?? ''), from: text(d.from ?? ''), link: text(d.link ?? '') }, shots);
+      await onSave({ ...d, title: cleanTitle(d.title), rule: text(d.rule ?? ''), notes: text(d.notes ?? ''), from: text(d.from ?? ''), link: text(d.link ?? '') });
       await pulse(saveRef.current);
       onClose();
     } catch (e) {
@@ -69,20 +68,22 @@ function LessonWindow({ lesson, start, setups, live, onClose, onSave, onDelete }
       setState({ kind: 'error', message: plainError(e, "Couldn't delete the lesson.") });
     }
   };
+  const doc = useMemo(() => lesson?.doc ?? (lesson?.notes ? lesson.notes.split('\n').filter((l) => l.trim()).map((l) => ({ type: 'paragraph', content: l })) : []), [lesson]);
 
   return (
     <PageWindow open title={lesson ? 'Edit lesson' : d.stage === 'Note' ? 'New note' : 'New lesson'} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : undefined} onClose={onClose}>
-      <div className="moment-page" onPaste={(e) => void addFiles(e.clipboardData.files)}>
-        <div className="moment-page__tags">
-          <span className="moment-page__group" role="radiogroup" aria-label="Stage">
+      <div className="moment-page">
+        <div className="moment-page__tags lesson-pick">
+          <div className="segmented segmented--pills" role="radiogroup" aria-label="Stage">
             {LESSON_STAGES.map((s) => (
-              <button key={s} type="button" role="radio" aria-checked={d.stage === s} className={`tag-toggle tag-toggle--neutral ${d.stage === s ? 'is-active' : ''}`} onClick={() => set({ stage: s })} disabled={sending}>
+              <button key={s} type="button" role="radio" aria-checked={d.stage === s} className={d.stage === s ? 'is-active' : ''} onClick={() => set({ stage: s })} disabled={sending}>
                 {s}
               </button>
             ))}
-          </span>
+          </div>
           {setups.length > 0 && (
-            <span className="moment-page__group" role="radiogroup" aria-label="Setup">
+            <span className="moment-page__group lesson-pick__setups" role="radiogroup" aria-label="Setup">
+              <span className="small muted">Setup</span>
               {setups.map((s) => (
                 <button key={s} type="button" role="radio" aria-checked={d.setup === s} className={`tag-toggle tag-toggle--neutral ${d.setup === s ? 'is-active' : ''}`} onClick={() => set({ setup: d.setup === s ? null : s })} disabled={sending}>
                   {s}
@@ -96,10 +97,19 @@ function LessonWindow({ lesson, start, setups, live, onClose, onSave, onDelete }
           <h3>{d.stage === 'Note' ? 'The takeaway' : 'Rule'}</h3>
           <textarea className="moment-page__text" rows={2} aria-label="Rule" placeholder={d.stage === 'Note' ? 'What would you do differently?' : 'One rule you can follow, e.g. No 2 Touch in the first 30 minutes of London'} value={d.rule ?? ''} onChange={(e) => set({ rule: e.target.value })} disabled={sending} />
           <h3>Notes</h3>
-          <textarea className="moment-page__text" rows={4} aria-label="Notes" placeholder="Write freely. Paste charts with Ctrl/⌘ V." value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} disabled={sending} />
-          <PhotoNotes shots={shots} onChange={setShots} onFiles={(f) => void addFiles(f)} disabled={sending} saved={live && lesson && lesson.source.datasetId !== 'local' && <TradeImages trade={asTrade(lesson)} live inline />} />
-          {!live && shots.length > 0 && <span className="small muted">Demo data: photos aren't kept.</span>}
+          <LazyPageEditor doc={doc} remote={live} placeholder="Write freely: paste charts, select text for bold or italic, / for lists" onChange={(next, plain) => set({ doc: next, notes: plain })} />
+          {lesson && hasNotionPhotos(lesson, live) && <TradeImages trade={asTrade(lesson)} live inline />}
           <h3>Source</h3>
+          {pages.length > 0 && (
+            <select className="input input--sm lesson-source__page" aria-label="From a page" value={d.pageId ?? ''} onChange={(e) => set({ pageId: e.target.value || null })} disabled={sending}>
+              <option value="">Not from a Lab page</option>
+              {pages.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {pageLabel(p, fmtDate)}
+                </option>
+              ))}
+            </select>
+          )}
           <div className="lesson-source">
             <input className="input input--sm" aria-label="Source" placeholder="Webinar, book, mentor…" value={d.from ?? ''} onChange={(e) => set({ from: e.target.value })} disabled={sending} />
             <input className="input input--sm" aria-label="Link" placeholder="Link" value={d.link ?? ''} onChange={(e) => set({ link: e.target.value })} disabled={sending} />
@@ -132,7 +142,16 @@ function LessonWindow({ lesson, start, setups, live, onClose, onSave, onDelete }
   );
 }
 
-function LessonDetail({ lesson, trades, live, onEdit, onStage }: { lesson: Lesson; trades: StandardTrade[]; live: boolean; onEdit: (start?: Partial<LessonDraft>) => void; onStage: (s: LessonStage) => Promise<void> }) {
+function LessonDetail({ lesson, trades, live, page, onPage, onEdit, onStage }: {
+  lesson: Lesson;
+  trades: StandardTrade[];
+  live: boolean;
+  /** The Lab page it came from, if it's still there. */
+  page?: PageRow;
+  onPage: (id: string) => void;
+  onEdit: (start?: Partial<LessonDraft>) => void;
+  onStage: (s: LessonStage) => Promise<void>;
+}) {
   const ex = useMemo(() => lessonExamples(lesson.title, trades), [lesson.title, trades]);
   const [busy, setBusy] = useState(false);
   const promote = async () => {
@@ -192,13 +211,21 @@ function LessonDetail({ lesson, trades, live, onEdit, onStage }: { lesson: Lesso
         </div>
       )}
 
-      {(lesson.notes || lesson.from || lesson.link) && (
+      {page && (
+        <button type="button" className="lesson__page" onClick={() => onPage(page.id)}>
+          <Icon name="book" size={14} />
+          <span>
+            <span className="small muted">From</span> {pageLabel(page, fmtDate)}
+          </span>
+        </button>
+      )}
+      {(lesson.notes || lesson.doc?.length || lesson.from || lesson.link) && (
         <section className="lesson__notes">
-          {lesson.notes && <p className="lesson__text">{lesson.notes}</p>}
-          {(lesson.from || lesson.link) && (
+          {lesson.doc?.length ? <LazyPageEditor key={lesson.notes ?? ''} doc={lesson.doc} remote={live} editable={false} /> : lesson.notes && <p className="lesson__text">{lesson.notes}</p>}
+          {((lesson.from && !page) || lesson.link) && (
             <p className="small muted">
-              {lesson.from}
-              {lesson.from && lesson.link && ' · '}
+              {!page && lesson.from}
+              {!page && lesson.from && lesson.link && ' · '}
               {lesson.link && /^https?:\/\//i.test(lesson.link) ? (
                 <a className="link" href={lesson.link} target="_blank" rel="noreferrer">
                   Open source <Icon name="external" size={12} />
@@ -210,7 +237,7 @@ function LessonDetail({ lesson, trades, live, onEdit, onStage }: { lesson: Lesso
           )}
         </section>
       )}
-      {live && lesson.source.datasetId !== 'local' && <TradeImages trade={asTrade(lesson)} live />}
+      {hasNotionPhotos(lesson, live) && <TradeImages trade={asTrade(lesson)} live />}
 
       <section>
         <h3 className="lesson__sub">Examples</h3>
@@ -239,8 +266,8 @@ function LessonDetail({ lesson, trades, live, onEdit, onStage }: { lesson: Lesso
         <button className="btn btn--sm" onClick={() => onEdit()}>
           Edit
         </button>
-        {lesson.source.recordUrl && (
-          <a className="link small" href={lesson.source.recordUrl} target="_blank" rel="noreferrer">
+        {notionOf(lesson)?.source.recordUrl && (
+          <a className="link small" href={notionOf(lesson)!.source.recordUrl} target="_blank" rel="noreferrer">
             Open in Notion <Icon name="external" size={12} />
           </a>
         )}
@@ -249,20 +276,32 @@ function LessonDetail({ lesson, trades, live, onEdit, onStage }: { lesson: Lesso
   );
 }
 
-/** Lab › Lessons: notes become drafts, drafts with enough examples become rules. */
+type Area = 'knowledge' | 'pages' | 'tests';
+const AREA_LABEL: Record<Area, string> = { knowledge: 'Knowledge', pages: 'Pages', tests: 'Testing' };
+
+/** Lab: Knowledge (notes become drafts, drafts with enough examples become rules), Pages and Testing. */
 export function LabPage({ trades: repo, services }: { trades: TradeRepository; services: LessonServices }) {
   const [all, setAll] = useState<StandardTrade[] | null>(null);
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const [selected, setSelected] = useState<string | null>(params.get('lesson'));
-  const [area, setArea] = useState<'lessons' | 'tests'>(params.has('test') || params.get('tab') === 'tests' ? 'tests' : 'lessons');
+  const [area, setArea] = useState<Area>(params.has('test') || params.get('tab') === 'tests' ? 'tests' : params.get('tab') === 'pages' ? 'pages' : 'knowledge');
+  const [newPage, setNewPage] = useState(0);
+  const [openPage, setOpenPage] = useState<string | null>(params.get('page'));
   const [tests, setTests] = useState<StrategyTest[] | null>(null);
   useEffect(() => void services.tests.list().then(setTests), [services.tests]);
   const [stage, setStage] = useState<LessonStage | null>(null);
   const [editing, setEditing] = useState<{ lesson: Lesson | null; start: Partial<LessonDraft> } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
   useEffect(() => void repo.list().then(setAll), [repo]);
-  useEffect(() => void services.repo.list().then(setLessons), [services.repo]);
+  const reload = async () => setLessons(await services.repo.list());
+  useEffect(() => {
+    void reload();
+    // Lessons saved on another device arrive with the pages sync.
+    void services.pages.pull().then(reload);
+    return services.pages.subscribe(() => void reload());
+  }, [services.repo, services.pages]); // eslint-disable-line react-hooks/exhaustive-deps
   const setups = useMemo(() => strategySetups(all ?? []).map((s) => s.label), [all]);
   if (!all || !lessons || !tests) return null;
 
@@ -272,14 +311,20 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
   const tab = stage ?? current?.stage ?? (counts.Draft ? 'Draft' : counts.Rule ? 'Rule' : counts.Note ? 'Note' : 'Draft');
   const list = lessons.filter((l) => l.stage === tab).sort((a, b) => a.title.localeCompare(b.title));
   const shown = current && current.stage === tab ? current : (list[0] ?? null);
-  const select = (l: Lesson) => {
+  const select = (l: Lesson, scroll = false) => {
     setSelected(l.id);
     history.replaceState(null, '', `#/lab?lesson=${encodeURIComponent(l.id)}`);
+    // Phones stack the list above the lesson: bring the lesson into view.
+    if (scroll && matchMedia('(max-width: 860px)').matches) requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
-  const reload = async () => setLessons(await services.repo.list());
+  const goTo = (a: Area) => {
+    setOpenPage(null);
+    setArea(a);
+    history.replaceState(null, '', a === 'knowledge' ? '#/lab' : `#/lab?tab=${a}`);
+  };
 
-  const save = async (draft: LessonDraft, existing: Lesson | null, shots: Shot[] = []) => {
-    const saved = await saveLesson(draft, existing, services, shots.map(({ preview: _p, ...img }) => img));
+  const save = async (draft: LessonDraft, existing: Lesson | null) => {
+    const saved = saveLesson(draft, existing, services);
     await reload();
     setStage(saved.stage);
     select(saved);
@@ -298,26 +343,21 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
         title="Lab"
         description="What your trades and your study are teaching you, from first note to rule."
         actions={
-          area === 'lessons' && (
+          area === 'knowledge' ? (
             <button className="btn btn--primary btn--sm" onClick={() => setEditing({ lesson: null, start: { stage: tab } })}>
               + New {tab === 'Note' ? 'note' : 'lesson'}
             </button>
-          )
+          ) : area === 'pages' ? (
+            <button className="btn btn--primary btn--sm" onClick={() => setNewPage((n) => n + 1)}>
+              + New page
+            </button>
+          ) : null
         }
       />
       <div className="segmented lab-area" role="tablist" aria-label="Lab">
-        {(['lessons', 'tests'] as const).map((a) => (
-          <button
-            key={a}
-            role="tab"
-            aria-selected={area === a}
-            className={area === a ? 'is-active' : ''}
-            onClick={() => {
-              setArea(a);
-              history.replaceState(null, '', a === 'tests' ? '#/lab?tab=tests' : '#/lab');
-            }}
-          >
-            {a === 'lessons' ? 'Lessons' : 'Testing'}
+        {(['knowledge', 'pages', 'tests'] as const).map((a) => (
+          <button key={a} role="tab" aria-selected={area === a} className={area === a ? 'is-active' : ''} onClick={() => goTo(a)}>
+            {AREA_LABEL[a]}
           </button>
         ))}
       </div>
@@ -329,10 +369,24 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
           services={services}
           reload={async () => setTests(await services.tests.list())}
           onLesson={async (id) => {
-            setLessons(await services.repo.list());
+            await reload();
             setStage('Rule');
             setSelected(id);
-            setArea('lessons');
+            goTo('knowledge');
+            history.replaceState(null, '', `#/lab?lesson=${encodeURIComponent(id)}`);
+          }}
+        />
+      ) : area === 'pages' ? (
+        <PagesView
+          store={services.pages}
+          remote={services.live}
+          newAt={newPage}
+          openId={openPage}
+          onLesson={(id) => {
+            setOpenPage(null);
+            setStage(null);
+            goTo('knowledge');
+            setSelected(id);
             history.replaceState(null, '', `#/lab?lesson=${encodeURIComponent(id)}`);
           }}
         />
@@ -342,28 +396,25 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
             <Icon name="book" size={20} />
           </span>
           <h2 className="section-title">Your first lesson</h2>
-          <p className="muted">
-            Write what a trade or a webinar taught you. Then tag trades with it from the Journal (+ Lesson) and Tradelens adds up what it's worth across taken, missed and backtested trades.
-            {services.live && ' Lessons save to a Lessons database in your Trading Centre.'}
-          </p>
+          <p className="muted">Write what a trade or a webinar taught you. Then tag trades with it from the Journal (+ Lesson) and Tradelens adds up what it's worth across taken, missed and backtested trades.</p>
           <button className="btn btn--primary" onClick={() => setEditing({ lesson: null, start: {} })}>
             + New lesson
           </button>
         </div>
       ) : (
         <div className="lab-grid">
-          <section className="panel lab-list" aria-label="Lessons">
+          <section className="panel lab-list" aria-label="Knowledge">
             <div className="segmented segmented--block" role="radiogroup" aria-label="Stage">
               {LESSON_STAGES.map((s) => (
                 <button key={s} role="radio" aria-checked={tab === s} className={tab === s ? 'is-active' : ''} onClick={() => setStage(s)}>
-                  {STAGE_LABEL[s]} <span className="muted">{counts[s]}</span>
+                  {STAGE_LABEL[s]} <span className="lab-list__n">{counts[s]}</span>
                 </button>
               ))}
             </div>
             {list.map((l) => {
               const ex = lessonExamples(l.title, all);
               return (
-                <button key={l.id} className={`lab-item ${shown?.id === l.id ? 'is-active' : ''}`} onClick={() => select(l)} aria-current={shown?.id === l.id}>
+                <button key={l.id} className={`lab-item ${shown?.id === l.id ? 'is-active' : ''}`} onClick={() => select(l, true)} aria-current={shown?.id === l.id}>
                   <span className="strong">{l.title}</span>
                   <span className="small muted">
                     {[l.setup, ex.trades.length ? `${ex.trades.length} example${ex.trades.length === 1 ? '' : 's'}` : l.stage === 'Note' ? l.from : 'No examples yet'].filter(Boolean).join(' · ')}
@@ -375,20 +426,25 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
             {!list.length && <p className="small muted lab-list__empty">No {STAGE_LABEL[tab].toLowerCase()} yet.</p>}
             {tab === 'Note' && <p className="small muted lab-list__empty">Notes from webinars and study. Turn one into a lesson when you want to test it.</p>}
           </section>
-          {shown ? (
-            <LessonDetail
-              key={shown.id}
-              lesson={shown}
-              trades={all}
-              live={services.live}
-              onEdit={(start = {}) => setEditing({ lesson: shown, start })}
-              onStage={(s) => save({ ...shown, stage: s }, shown)}
-            />
-          ) : (
-            <div className="panel lesson lesson--empty">
-              <p className="muted">Pick a lesson, or make a new one.</p>
-            </div>
-          )}
+          <div ref={detailRef} className="lab-detail">
+            {shown ? (
+              <LessonDetail
+                key={shown.id}
+                lesson={shown}
+                trades={all}
+                live={services.live}
+                page={shown.pageId ? services.pages.get(shown.pageId) : undefined}
+                onPage={(id) => {
+                  goTo('pages');
+                  setOpenPage(id);
+                }}
+                onEdit={(start = {}) => setEditing({ lesson: shown, start })} onStage={(s) => save({ ...shown, stage: s }, shown)} />
+            ) : (
+              <div className="panel lesson lesson--empty">
+                <p className="muted">Pick a lesson, or make a new one.</p>
+              </div>
+            )}
+          </div>
         </div>
       )}
       {editing && (
@@ -396,9 +452,10 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
           lesson={editing.lesson}
           start={editing.start}
           setups={setups}
+          pages={services.pages.list('page')}
           live={services.live}
           onClose={() => setEditing(null)}
-          onSave={(draft, shots) => save(draft, editing.lesson, shots)}
+          onSave={(draft) => save(draft, editing.lesson)}
           onDelete={
             editing.lesson
               ? async () => {

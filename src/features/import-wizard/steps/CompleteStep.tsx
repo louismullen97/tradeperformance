@@ -68,7 +68,9 @@ export function CompleteStep({ wizard }: { wizard: ImportWizardModel }) {
       )}
 
       <footer className="action-bar">
-        <span className="action-bar__hint">Saved in this browser. Re-importing updates records rather than duplicating them.</span>
+        <span className="action-bar__hint">
+          {wizard.connector.kind === 'csv' ? 'Saved to your account.' : 'Saved in this browser.'} Re-importing updates records rather than duplicating them.
+        </span>
         <button className="btn" onClick={wizard.restart}>
           Import another database
         </button>

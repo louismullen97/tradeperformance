@@ -72,7 +72,7 @@
 }
 .calendar__row {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 0.8fr)) minmax(0, 1.1fr);
   gap: 6px;
 }
 .calendar__row--head {
@@ -221,6 +221,17 @@
   border-radius: 50%;
   background: var(--news);
   box-shadow: 0 0 0 2px var(--surface);
+}
+.news-dot--expected {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--news), 0 0 0 2px var(--surface);
+}
+.news-dot--inline.news-dot--expected {
+  box-shadow: inset 0 0 0 1.5px var(--news);
+}
+/* Weekends: quieter, for Sunday forecasts and the odd weekend trade. */
+.day-cell--weekend .day--empty {
+  opacity: 0.6;
 }
 .news-dot--inline {
   margin-right: 6px;
@@ -1233,7 +1244,7 @@ button.highlight:hover {
     gap: 3px;
   }
   .calendar__row {
-    grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.15fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 0.85fr)) minmax(0, 1.15fr);
     gap: 3px;
   }
   .calendar__dow {
@@ -1659,6 +1670,10 @@ button.highlight:hover {
   --cols: 5;
   border-radius: 0;
   box-shadow: inset 0 1px 0 var(--divider);
+}
+/* Six figures: two rows of three (phones still drop to two). */
+.metrics--three {
+  --cols: 3;
 }
 .metrics--stack {
   --cols: 1;
@@ -2980,6 +2995,11 @@ button.highlight:hover {
   padding: var(--space-4) var(--space-5) 0;
   white-space: normal;
 }
+.trade-images__add {
+  margin: 0;
+  padding: var(--space-3) var(--space-5) 0;
+  white-space: normal;
+}
 .trade-images__list {
   display: flex;
   flex-wrap: wrap;
@@ -3746,7 +3766,7 @@ button.highlight:hover {
 /* ── Dashboard: calendar on the left, Today on the right ── */
 .dash-top {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 280px);
   gap: var(--space-5);
   align-items: start;
 }
@@ -4029,6 +4049,57 @@ button.tp-more:hover {
 .tp-pill--live {
   background: var(--gain-soft);
   color: var(--gain-text);
+}
+/* Review day's steps: a grey line joins the bullets; amber = still to do, a tick = done. */
+.tp-steps {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.tp-steps li {
+  position: relative;
+  padding: 0 0 var(--space-2) 22px;
+}
+.tp-steps li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--warning-mark);
+}
+.tp-steps li.is-done::before {
+  width: 11px;
+  height: 11px;
+  left: 3px;
+  top: 4px;
+  background: var(--gain) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat;
+}
+.tp-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 17px;
+  bottom: 1px;
+  width: 1px;
+  background: var(--border-strong);
+}
+.tp-steps a {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+  font-size: var(--text-sm);
+}
+.tp-steps__sub {
+  color: var(--text-3);
+  text-align: right;
+}
+.tp-steps .is-todo .tp-steps__sub {
+  color: var(--warning);
 }
 .tp-links {
   display: flex;
@@ -4969,3 +5040,226 @@ button.tp-more:hover {
   cursor: pointer;
 }
 .tplan__list button.tplan__row:hover .small:first-child { text-decoration: underline; }
+
+/* Page editor (BlockNote): pages, lesson notes. Sits flush with the sheet's text. */
+.page-editor .bn-container { margin-inline: -8px; }
+.page-editor .bn-editor { padding-inline: 8px; min-height: 160px; background: transparent; }
+.page-editor .bn-editor:focus-visible { outline: none; box-shadow: none; }
+.page-sheet .page-editor .bn-editor { min-height: 50dvh; }
+.lesson__notes .page-editor .bn-editor { min-height: 0; }
+.page-editor__loading { display: flex; align-items: center; gap: 8px; min-height: 160px; }
+
+/* Lab › Pages: a panel per type, then a type's pages by date. */
+.pages { display: grid; gap: var(--space-4); }
+.pages__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.pages__search { margin-left: auto; width: min(100%, 18rem); }
+.page-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: var(--space-3); }
+.page-type { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: var(--space-4); border: 0; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; transition: box-shadow var(--duration-fast) var(--ease); }
+.page-type:hover { box-shadow: 0 0 0 1px var(--text-1); }
+.page-type__name { font-size: var(--text-lg); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.pages__type { padding: var(--space-4) var(--space-5); }
+.pages__type .section-title { margin: 0 0 var(--space-2); }
+.page-list { list-style: none; margin: 0; padding: 0; }
+.page-list button { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: var(--space-3); align-items: baseline; width: 100%; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.page-list li:last-child button { border-bottom: 0; }
+.page-list button:hover { background: var(--surface-hover); }
+.page-list__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.page-list__text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-sheet__meta { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-3); }
+.page-sheet__meta label { display: grid; gap: 2px; }
+.page-sheet__type { flex: 1 1 12rem; }
+/* The page alone in its own window (Pop out). */
+.page-popout { min-height: 100dvh; display: flex; flex-direction: column; background: var(--surface); }
+.page-popout__status { margin: 0; padding: var(--space-2) var(--space-5); border-bottom: var(--border-width) solid var(--divider); }
+.page-popout .moment-page__sheet { padding-inline: var(--space-5); }
+/* A separate window on a phone is just another tab: keep the page here instead. */
+@media (pointer: coarse) { .page-popout-btn { display: none; } }
+
+/* + Lesson inside a page: its lessons as chips, and a small form to capture one. */
+.page-lessons { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.page-lessons__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.page-lessons__chip { padding-right: 10px; border: 0; background: transparent; color: var(--text-1); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+span.page-lessons__chip { cursor: default; }
+.page-lessons__form { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: 12px; background: var(--surface-subtle); box-shadow: inset 0 0 0 1px var(--border); cursor: auto; }
+.page-lessons__notes { min-height: 4.5em; resize: vertical; font: inherit; }
+.page-lessons__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.page-lessons__foot .small { margin-right: auto; }
+.lesson__page { display: flex; align-items: center; gap: 8px; align-self: flex-start; padding: 8px 12px; border: 0; border-radius: 10px; background: var(--surface-subtle); box-shadow: inset 0 0 0 1px var(--border); color: var(--text-1); font: inherit; text-align: left; cursor: pointer; }
+.lesson__page:hover { box-shadow: inset 0 0 0 1px var(--text-1); }
+.lesson-source__page { width: 100%; margin-bottom: var(--space-2); }
+
+/* Lab: the stage is one choice (a pill row); the setup sits apart, labelled. */
+.lesson-pick { gap: var(--space-2) var(--space-4); }
+.lesson-pick__setups { align-items: center; }
+.lab-list__n { color: inherit; opacity: 0.6; }
+.lesson-title:focus-visible { outline: none; }
+
+/* Tradelens database card (Settings) */
+.db-card__body { padding: 0 var(--space-5, 20px) var(--space-5, 20px); display: grid; gap: 10px; }
+.db-card__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tag-group {
+  margin-left: 8px;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-2);
+}
+@media (max-width: 600px) {
+  .tag-group,
+  .tag-table .tag-wide {
+    display: none;
+  }
+}
+
+/* Today: your own habits. The box fills and the tick draws itself when you complete one. */
+.habits {
+  border-top: var(--border-width) solid var(--divider);
+  padding: var(--space-3) var(--space-5) var(--space-2);
+}
+.habits__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+.habits__title {
+  font-weight: var(--weight-medium);
+}
+.habits__edit {
+  margin-left: auto;
+}
+.habits__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.habits__list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.habit {
+  all: unset;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 7px 0;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.habit:focus-visible {
+  outline: 2px solid var(--accent-ring, var(--accent));
+  outline-offset: 2px;
+}
+.habit__box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong);
+  transition: background var(--duration-fast) var(--ease), box-shadow var(--duration-fast) var(--ease);
+}
+.habit__box svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  transition: stroke-dashoffset 260ms var(--ease) 80ms;
+}
+.habit.is-done .habit__box {
+  background: var(--gain);
+  box-shadow: none;
+}
+.habit.is-done .habit__box svg {
+  stroke-dashoffset: 0;
+}
+.habit.is-done .habit__name {
+  color: var(--text-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--border-strong);
+}
+.habit__name {
+  font-size: var(--text-sm);
+  transition: color var(--duration-fast) var(--ease);
+}
+.habits__new {
+  all: unset;
+  padding: 6px 0;
+  font-size: var(--text-sm);
+  color: var(--text-3);
+  cursor: pointer;
+}
+.habits__new:hover,
+.habits__new:focus-visible {
+  color: var(--text-1);
+}
+.habits__add .input {
+  width: 100%;
+  margin: 4px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .habit__box svg {
+    transition: none;
+  }
+}
+
+/* Weekly review › Reflect: mistakes this week. */
+.week-mistakes { grid-column: 1 / -1; display: grid; gap: var(--space-2); }
+.week-mistakes__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: var(--space-2); align-items: center; }
+.week-mistakes__add { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+@media (max-width: 600px) {
+  .week-mistakes__row { grid-template-columns: minmax(0, 1fr) auto; }
+  .week-mistakes__row select { grid-row: 2; }
+}
+
+/* Month/quarter review › Mistake patterns: mistake × week. */
+.mistake-grid th[scope='row'] { font-weight: var(--weight-medium); color: var(--text-1); white-space: nowrap; }
+.mistake-grid__week { text-align: center !important; white-space: nowrap; }
+.mistake-grid__cell { text-align: center; padding: 4px !important; }
+.mistake-grid__cell span { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: var(--loss-soft); font-size: var(--text-sm); }
+.mistake-grid__cell span.is-on { background: var(--loss); color: #fff; font-weight: var(--weight-medium); }
+.mistake-grid__act { white-space: nowrap; text-align: right; }
+.mistake-grid tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+
+/* Weekly review finished: streak line, and a tick-and-burst that plays once (phase E). */
+.week-steps__streak { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-sm); color: var(--gain-text, var(--text-2)); }
+.week-done {
+  position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 60; transform: translateX(-50%);
+  display: grid; justify-items: center; gap: 2px; padding: 20px 28px 16px; border-radius: 16px;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--divider), 0 18px 40px -12px rgba(0, 0, 0, 0.35);
+  animation: week-done-in 2.8s ease both;
+}
+.week-done__tick { position: relative; display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 6px; border-radius: 50%; background: var(--gain); color: #fff; animation: week-done-tick 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.1s both; }
+.week-done__burst { position: absolute; top: 46px; left: 50%; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; color: var(--gain);
+  box-shadow: 0 -40px 0 currentColor, 28px -28px 0 var(--chart-2, currentColor), 40px 0 0 currentColor, 28px 28px 0 var(--chart-2, currentColor), 0 40px 0 currentColor, -28px 28px 0 var(--chart-2, currentColor), -40px 0 0 currentColor, -28px -28px 0 var(--chart-2, currentColor);
+  animation: week-done-burst 0.7s ease-out 0.25s both; }
+@keyframes week-done-in { 0% { opacity: 0; transform: translate(-50%, 16px); } 8%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 8px); } }
+@keyframes week-done-tick { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes week-done-burst { 0% { opacity: 1; transform: scale(0.3); } 100% { opacity: 0; transform: scale(1.4); } }
+:root[data-motion='off'] .week-done { animation: none; }
+:root[data-motion='off'] .week-done__tick { animation: none; }
+:root[data-motion='off'] .week-done__burst { display: none; }
+
+/* Progress you can see: first sync, imports. */
+.progress { height: 6px; border-radius: 999px; background: var(--surface-2, var(--divider)); overflow: hidden; }
+.progress__fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.3s ease; }
+:root[data-motion='off'] .progress__fill { transition: none; }
+.first-run__bar { display: grid; gap: 6px; padding: 0 var(--space-5) var(--space-3); }
+.import-progress { display: grid; gap: 6px; margin-block: var(--space-3); }
+/* Photos saving from the page editor: a ring per photo, then a tick. */
+.page-editor { position: relative; }
+.upload-rings { position: absolute; top: 4px; right: 4px; z-index: 2; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--surface); box-shadow: 0 0 0 1px var(--divider); }
+.upload-ring { transform: rotate(-90deg); }
+.upload-ring circle { fill: none; stroke-width: 3; }
+.upload-ring__track { stroke: var(--divider); }
+.upload-ring__fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 0.2s linear; }
+.upload-ring.is-done .upload-ring__fill { stroke: var(--gain); }
+.upload-ring__tick { fill: none; stroke: var(--gain); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transform: rotate(90deg); transform-origin: 12px 12px; }
+:root[data-motion='off'] .upload-ring__fill { transition: none; }
