@@ -29,7 +29,7 @@ const DAY = 86_400_000;
 const TARGET_KEY = 'tradelens.daily.target.v1';
 const SYNC_KEY = 'tradelens.daily.sync.v1';
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-const todayIso = () => iso(new Date());
+const todayIso = () => new Date().toLocaleDateString('en-CA'); // your own calendar day, not UTC's
 const longFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const shortFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
 

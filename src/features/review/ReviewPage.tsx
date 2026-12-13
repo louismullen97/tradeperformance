@@ -61,7 +61,7 @@ const TABS = [
   { key: 'quarter', label: 'Quarterly', href: '#/review/quarter' },
 ];
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => new Date().toLocaleDateString('en-CA');
 
 function Delta({ value, unit, invert, vs = 'vs prior' }: { value: number | null; unit: 'R' | 'pts' | 'count'; invert?: boolean; vs?: string }) {
   if (value === null) return <span className="delta delta--flat">No prior data</span>;
