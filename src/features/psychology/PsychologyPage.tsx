@@ -34,12 +34,16 @@ function CountBar({ value, max, kind, suffix = '' }: { value: number; max: numbe
   );
 }
 
+/** The tag table opens on the most common tags; the rest are one tap away. */
+const TAG_ROWS = 8;
+
 export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRepo }: { trades: TradeRepository; flow?: FlowRepository; moments?: LocalStorageRows<Moment> }) {
   const [moments, setMoments] = useState<Moment[]>([]);
   useEffect(() => void momentRepo?.list().then(setMoments), [momentRepo]);
   const [everything, setAll] = useState<StandardTrade[] | null>(null);
   const [setup, setSetup] = useState('');
   const [tf, setTf] = useState('');
+  const [allTags, setAllTags] = useState(false);
   const [tag, setTag] = useState('');
   const [by, setBy] = useState<'setup' | 'timeframe'>('setup');
   const all = useMemo(
@@ -82,7 +86,7 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
 
       {/* Headline figures first, then the written insights, then feelings, then the detail tables. */}
       {rows.length > 0 && (
-        <div className="metrics metrics--5">
+        <div className="metrics metrics--5 metrics--words">
           <Stat label="Tagged trades" value={tagged.length} foot={`${Math.round((tagged.length / Math.max(taken.length, 1)) * 100)}% of taken trades`} />
           <Stat label="Most frequent" value={frequent?.tag ?? '—'} foot={frequent ? `${frequent.taken + frequent.missed} trades` : undefined} />
           <Stat label="Best state" value={best?.tag ?? '—'} tone={best && (best.avgR ?? 0) > 0 ? 'positive' : undefined} foot={best ? `${fmtR(best.avgR)} avg · ${fmtWinRate(best.winRate)} win` : undefined} />
@@ -228,7 +232,7 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r: PsychologyRow) => (
+                  {(allTags ? rows : rows.slice(0, TAG_ROWS)).map((r: PsychologyRow) => (
                     <tr key={r.tag} className={r.lowSample ? 'is-low' : ''}>
                       <td>
                         <span className="strong">{r.tag}</span>
@@ -254,6 +258,11 @@ export function PsychologyPage({ trades: repo, flow: flowRepo, moments: momentRe
                 </tbody>
               </table>
             </div>
+            {rows.length > TAG_ROWS && (
+              <button className="link small show-more" onClick={() => setAllTags(!allTags)}>
+                {allTags ? 'Show fewer' : `Show all ${rows.length} tags`}
+              </button>
+            )}
           </section>
 
         </>

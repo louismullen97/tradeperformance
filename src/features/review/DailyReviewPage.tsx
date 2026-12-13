@@ -6,13 +6,11 @@ import { ASR_STEPS, DAILY_TAGS, emptyDaily, hasContent, type DailyRepository, ty
 import type { SourceDataset } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { isBacktest, isMissed, isTaken } from '../../domain/trades/status';
-import { tagsOf } from '../../domain/tags/tags';
-import { summarise } from '../../domain/trades/summary';
 import type { StandardTrade } from '../../domain/trades/types';
 import { periodRange } from '../../domain/analytics/review';
 import { syncDailyReview } from '../../sources/http/reviewPublisher';
 import { centreTarget } from '../../domain/centre/settings';
-import { fmtR, fmtWinRate, Icon, signTone, Spinner, Stat } from '../../ui/primitives';
+import { fmtR, Icon, signTone, Spinner } from '../../ui/primitives';
 import { TagPicker } from '../../ui/TagPicker';
 import { plainError } from '../../domain/plainError';
 import type { MomentsAccess, ReviewPublishing } from './ReviewPage';
@@ -24,6 +22,8 @@ import { TradeCards } from './RatingReview';
 import { FlowCheckIn } from './FlowCheckIn';
 import { useTradeEditing } from './useTradeEditing';
 import { NotesEditor } from '../../ui/NotesEditor';
+import { reviewState } from '../../domain/review/tradeReview';
+import { StepBar, type WeekStep } from './WeeklyFlow';
 
 const DAY = 86_400_000;
 const TARGET_KEY = 'tradelens.daily.target.v1';
@@ -103,6 +103,12 @@ function TextField({ label, placeholder, value, onChange, bodyId }: { label: str
 }
 
 
+const STEP_HINT = [
+  'How well you executed, and how in-flow you felt.',
+  'Tap what went well, what went wrong and how you felt.',
+  'What you saw, what you decided and the one lesson for tomorrow.',
+];
+
 type SyncState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; url?: string; local: boolean } | { kind: 'error'; message: string };
 
 export function DailyReviewPage({
@@ -125,9 +131,9 @@ export function DailyReviewPage({
   const [date, setDay] = useState(() => routeDate ?? lastWeekday(todayIso()));
   const navRef = useRef<HTMLDivElement>(null);
   useSlide(navRef, date);
-  // The ASR in three short steps (Miller's law); every change still saves as you go.
+  // The day in four short steps, like the weekly review; every change still saves as you go.
   const [step, setStep] = useState(0);
-  const stepsRef = useRef<HTMLElement>(null);
+  const stepsRef = useRef<HTMLDivElement>(null);
   useSlide(stepsRef, String(step));
   // Keep the day in the address, so it survives the page refreshing after a Moment is saved.
   const setDate = (d: string) => {
@@ -160,6 +166,7 @@ export function DailyReviewPage({
   useEffect(() => {
     if (routeDate) setDay(routeDate);
   }, [routeDate]);
+  useEffect(() => setStep(0), [date]);
   useEffect(() => {
     flushRef.current(); // Leaving a day with an edit not yet autosaved: save it first.
     void dailyRepo.get(date).then((e) => {
@@ -187,7 +194,6 @@ export function DailyReviewPage({
   const dayTrades = useMemo(() => (trades ?? []).filter((t) => t.trade_date === date && !isBacktest(t)), [trades, date]);
   const taken = dayTrades.filter((t) => isTaken(t));
   const missed = dayTrades.filter(isMissed);
-  const stats = summarise(taken);
   const checkins = useMemo(() => flow.filter((e) => e.date === date).sort((a, b) => (a.timeOfDay ?? '').localeCompare(b.timeOfDay ?? '')), [flow, date]);
   const flowAvg = dailyFlow(checkins).get(date)?.avg ?? null;
   const week = periodRange('week', date);
@@ -241,6 +247,11 @@ export function DailyReviewPage({
 
   if (!trades) return null;
   const isToday = date === todayIso();
+  const pending = taken.filter((t) => reviewState(t) === 'pending').length;
+  const daySteps: WeekStep[] = [
+    { label: 'Trades', done: pending === 0, detail: taken.length ? `${taken.length - pending} of ${taken.length}` : undefined },
+    ...ASR_STEPS.map((st) => ({ label: st.title, done: st.done(entry) })),
+  ];
 
   return (
     <>
@@ -269,47 +280,68 @@ export function DailyReviewPage({
         ))}
       </nav>
 
-      {forecasts && <DayForecast access={forecasts} date={date} trades={trades} moments={momentList} />}
-      {moments && <DayMoments repo={moments.services.repo} trades={trades} day={date} onOpen={(m) => moments.open(m)} onNew={() => moments.open(null, date === todayIso() ? undefined : date)} />}
+      <StepBar label="Daily review steps" steps={daySteps} active={step} onPick={setStep} />
 
-      {taken.length > 0 && (
-        <section className="panel">
-          <header className="panel__head">
-            <div>
-              <h2 className="section-title">Assess {isToday ? "today's" : "the day's"} trades</h2>
-              <p className="section-sub">Tag what happened, re-rate each trade and note the lesson while it's fresh. Changes save as you go.</p>
-            </div>
-          </header>
-          <TradeCards trades={taken} {...editing} />
-        </section>
-      )}
+      <div className="daily-step" ref={stepsRef}>
+        <div className="daily-step__body" data-slide>
+          {step === 0 && (
+            <>
+              {forecasts && <DayForecast access={forecasts} date={date} trades={trades} moments={momentList} />}
+              {moments && <DayMoments repo={moments.services.repo} trades={trades} day={date} onOpen={(m) => moments.open(m)} onNew={() => moments.open(null, date === todayIso() ? undefined : date)} />}
+              {taken.length > 0 ? (
+                <section className="panel">
+                  <header className="panel__head">
+                    <div>
+                      <h2 className="section-title">Assess {isToday ? "today's" : "the day's"} trades</h2>
+                      <p className="section-sub">Tag what happened, re-rate each trade and note the lesson while it's fresh.</p>
+                    </div>
+                  </header>
+                  <TradeCards trades={taken} {...editing} />
+                </section>
+              ) : (
+                <p className="panel muted week-empty">No trades taken {isToday ? 'yet today' : 'this day'}.</p>
+              )}
+              {missed.length > 0 && (
+                <section className="panel">
+                  <header className="panel__head">
+                    <div>
+                      <h3 className="section-title">Missed</h3>
+                      <p className="section-sub">Shown for context; they don't count towards Net R.</p>
+                    </div>
+                  </header>
+                  <ul className="list">
+                    {missed.map((t) => (
+                      <li key={t.id} className="list__item">
+                        <span className="list__main strong">
+                          {t.currency_pair} <span className="muted">· {t.setup}</span>
+                        </span>
+                        <span className="num muted">{fmtR(t.result_r)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          )}
 
-      <div className="daily-grid">
-        <section className="panel daily-form">
-          <header className="panel__head">
-            <div>
-              <h2 className="section-title">Daily review</h2>
-              <p className="section-sub">The written review of your day: what you saw, how you felt, what you decided and did. Two minutes at the end of the day.</p>
-            </div>
-            {entry.source?.recordUrl && (
-              <a className="link small" href={entry.source.recordUrl} target="_blank" rel="noreferrer">
-                In Notion <Icon name="external" size={12} />
-              </a>
-            )}
-          </header>
-          <nav className="quick-log__steps daily-steps" aria-label="Steps" ref={stepsRef}>
-            {ASR_STEPS.map((st, i) => (
-              <button key={st.title} type="button" className={`quick-log__step ${i === step ? 'is-active' : st.done(entry) ? 'is-done' : ''}`} aria-current={i === step ? 'step' : undefined} onClick={() => setStep(i)}>
-                <span className="quick-log__step-n">{i !== step && st.done(entry) ? <Icon name="check" size={12} /> : i + 1}</span>
-                {st.title}
-              </button>
-            ))}
-          </nav>
-          <div className="daily-form__body" data-slide>
-            {step === 0 && (
-              <>
+          {step > 0 && (
+            <section className="panel daily-form">
+              <header className="panel__head">
+                <div>
+                  <h2 className="section-title">{ASR_STEPS[step - 1].title}</h2>
+                  <p className="section-sub">{STEP_HINT[step - 1]}</p>
+                </div>
+                {entry.source?.recordUrl && (
+                  <a className="link small" href={entry.source.recordUrl} target="_blank" rel="noreferrer">
+                    In Notion <Icon name="external" size={12} />
+                  </a>
+                )}
+              </header>
+              <div className="daily-form__body">
+                {step === 1 && (
+                  <>
                     <div className="daily-scores">
-                      <ScorePicker label="Performance score" value={entry.performanceScore} onChange={(v) => update({ performanceScore: v })} hint="How well did you execute your plan — regardless of P/L?" />
+                      <ScorePicker label="Performance score" value={entry.performanceScore} onChange={(v) => update({ performanceScore: v })} hint="How well did you execute your plan, regardless of P/L?" />
                       <ScorePicker
                         label="Daily flow score"
                         value={entry.flowScore}
@@ -317,7 +349,7 @@ export function DailyReviewPage({
                         hint={
                           flowAvg !== null ? (
                             <>
-                              Flow Log average today: <strong>{flowAvg}</strong> ({checkins.length} check-in{checkins.length === 1 ? '' : 's'}){' '}
+                              Check-in average today: <strong>{flowAvg}</strong> ({checkins.length} check-in{checkins.length === 1 ? '' : 's'}){' '}
                               {entry.flowScore === null && (
                                 <button className="link small" onClick={() => update({ flowScore: Math.round(flowAvg) })}>
                                   Use
@@ -330,156 +362,123 @@ export function DailyReviewPage({
                         }
                       />
                     </div>
-              </>
-            )}
-            {step === 1 && (
-              <>
+                    {checkins.length > 0 && (
+                      <ul className="list">
+                        {checkins.map((c) => (
+                          <li key={c.id} className="list__item">
+                            <div className="list__main">
+                              <span className="strong">{c.timeOfDay ?? 'Check-in'}</span>
+                              <span className="list__sub">{[...c.positive, ...c.negative].join(' · ') || '—'}</span>
+                            </div>
+                            <span className="num">{c.score}/10</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {isToday && flowRepo && <FlowCheckIn date={date} repo={flowRepo} publishing={publishing} onAdded={(e) => setFlow((f) => [...f, e])} />}
+                  </>
+                )}
+                {step === 2 && (
+                  <>
                     <TagPicker label="Wins" tone="gain" options={usedTags('wins')} value={entry.wins} onChange={(v) => update({ wins: v })} />
                     <TagPicker label="Mistakes" tone="loss" options={usedTags('mistakes')} value={entry.mistakes} onChange={(v) => update({ mistakes: v })} />
                     <TagPicker label="Emotions" tone="neutral" options={usedTags('emotions')} value={entry.emotions} onChange={(v) => update({ emotions: v })} />
-              </>
-            )}
-            {step === 2 && (
-              <>
-                    <TextField label="Observations" placeholder="What did you notice in the market — and in yourself?" value={entry.observations} onChange={(v) => update({ observations: v })} key={`observations-${loads}`} bodyId={`daily:${date}:observations`} />
+                  </>
+                )}
+                {step === 3 && (
+                  <>
+                    <TextField label="Observations" placeholder="What did you notice in the market, and in yourself?" value={entry.observations} onChange={(v) => update({ observations: v })} key={`observations-${loads}`} bodyId={`daily:${date}:observations`} />
                     <TextField label="Decisions" placeholder="Key decisions today and why (including trades you didn't take)." value={entry.decisions} onChange={(v) => update({ decisions: v })} key={`decisions-${loads}`} bodyId={`daily:${date}:decisions`} />
                     <TextField label="Lesson" placeholder="The one thing to carry into tomorrow." value={entry.lesson} onChange={(v) => update({ lesson: v })} key={`lesson-${loads}`} bodyId={`daily:${date}:lesson`} />
-              </>
-            )}
-            <div className="daily-steps__nav">
-              {step > 0 && (
-                <button className="btn btn--sm btn--ghost" onClick={() => setStep(step - 1)}>
-                  Back
-                </button>
-              )}
-              {step < ASR_STEPS.length - 1 && (
-                <button className="btn btn--sm" onClick={() => setStep(step + 1)}>
-                  Next: {ASR_STEPS[step + 1].title}
-                </button>
-              )}
-            </div>
-          </div>
-          <footer className="daily-form__foot">
-            {publishing.live && centreDaily ? (
-              <span className="muted small">Saves automatically to Tradelens and your Daily reviews database in Notion.</span>
-            ) : publishing.live ? (
-              <div className="daily-sync">
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={toNotion}
-                    onChange={(e) => {
-                      setToNotion(e.target.checked);
-                      write(SYNC_KEY, e.target.checked ? '1' : '0');
-                    }}
-                  />
-                  Also save to Notion
-                </label>
-                {toNotion && (
-                  <span className="select select--sm">
-                    <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Daily reviews database">
-                      <option value="">{datasets ? 'Choose database…' : 'Loading…'}</option>
-                      {datasets?.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                    <Icon name="chevronDown" size={12} className="select__chevron" />
-                  </span>
+                  </>
                 )}
               </div>
-            ) : (
-              <span className="muted small">Saves automatically in Tradelens. Connect Notion to also sync to a Daily reviews database.</span>
-            )}
-            <div className="daily-form__actions">
-              {forecasts && nextDay >= todayIso() && (
-                <button className="btn btn--sm" onClick={() => forecasts.open(nextDay)}>
-                  Forecast {nextDay === stepCalendarDay(date) ? 'tomorrow' : shortFmt.format(new Date(`${nextDay}T00:00:00Z`))}
-                </button>
-              )}
-              {sync.kind === 'saved' && (
-                <span className="small num-gain is-saved" role="status">
-                  <Icon name="check" size={12} /> Saved{!sync.local && ' · synced to Notion'}{' '}
-                  {sync.url && (
-                    <a className="link" href={sync.url} target="_blank" rel="noreferrer">
-                      Open
-                    </a>
-                  )}
-                </span>
-              )}
-              {sync.kind === 'error' && (
-                <span className="small num-loss" role="alert">
-                  {sync.message}
-                </span>
-              )}
-              {sync.kind === 'saving' && (
-                <span className="small muted" role="status">
-                  <Spinner /> Saving…
-                </span>
-              )}
-              {sync.kind === 'error' && (
-                <button className="btn btn--sm btn--ghost" onClick={() => void save()}>
-                  Try again
-                </button>
-              )}
-            </div>
-          </footer>
-        </section>
+            </section>
+          )}
+        </div>
 
-        <aside className="daily-side">
-          <div className="metrics metrics--stack">
-            <Stat label="Net R" value={taken.length ? fmtR(stats.netR) : '—'} tone={stats.netR > 0 ? 'positive' : stats.netR < 0 ? 'negative' : undefined} foot={`${taken.length} trade${taken.length === 1 ? '' : 's'} · ${fmtWinRate(stats.winRate)} win`} />
-          </div>
-          <section className="panel">
-            <header className="panel__head">
-              <h3 className="section-title">Trades</h3>
-            </header>
-            {dayTrades.length === 0 ? (
-              <p className="panel__body muted">No trades logged {isToday ? 'yet today' : 'this day'}.</p>
-            ) : (
-              <ul className="list">
-                {dayTrades.map((t) => (
-                  <li key={t.id} className="list__item">
-                    <div className="list__main">
-                      <span className="strong">
-                        {t.currency_pair} <span className="muted">· {t.setup}</span>
-                      </span>
-                      <span className="list__sub">
-                        {isMissed(t) ? 'Missed' : [t.optional.trading_session, ...tagsOf(t).prePositive, ...tagsOf(t).preNegative].filter(Boolean).join(' · ') || 'Taken'}
-                      </span>
-                    </div>
-                    <span className={`num ${isMissed(t) ? 'muted' : signTone(t.result_r)}`}>{fmtR(t.result_r)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {missed.length > 0 && <p className="panel__note muted small">Missed trades are shown for context and don't count towards Net R.</p>}
-          </section>
-          <section className="panel">
-            <header className="panel__head">
-              <div>
-                <h3 className="section-title">Flow check-ins</h3>
-                <p className="section-sub">Quick 1–10 readings through the day. Separate from the daily flow score.</p>
-              </div>
-            </header>
-            {checkins.length > 0 && (
-              <ul className="list">
-                {checkins.map((c) => (
-                  <li key={c.id} className="list__item">
-                    <div className="list__main">
-                      <span className="strong">{c.timeOfDay ?? 'Check-in'}</span>
-                      <span className="list__sub">{[...c.positive, ...c.negative].join(' · ') || '—'}</span>
-                    </div>
-                    <span className="num">{c.score}/10</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {isToday && flowRepo && <FlowCheckIn date={date} repo={flowRepo} publishing={publishing} onAdded={(e) => setFlow((f) => [...f, e])} />}
-          </section>
-        </aside>
+        <div className="week-next">
+          {step > 0 && (
+            <button className="btn btn--ghost" onClick={() => setStep(step - 1)}>
+              Back
+            </button>
+          )}
+          {step < daySteps.length - 1 ? (
+            <button className="btn btn--primary" onClick={() => setStep(step + 1)}>
+              Next: {daySteps[step + 1].label}
+            </button>
+          ) : (
+            forecasts &&
+            nextDay >= todayIso() && (
+              <button className="btn btn--primary" onClick={() => forecasts.open(nextDay)}>
+                Forecast {nextDay === stepCalendarDay(date) ? 'tomorrow' : shortFmt.format(new Date(`${nextDay}T00:00:00Z`))}
+              </button>
+            )
+          )}
+        </div>
       </div>
+
+      <footer className="daily-form__foot daily-save">
+        {publishing.live && centreDaily ? (
+          <span className="muted small">Saves as you go, to Tradelens and your Daily reviews database in Notion.</span>
+        ) : publishing.live ? (
+          <div className="daily-sync">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={toNotion}
+                onChange={(e) => {
+                  setToNotion(e.target.checked);
+                  write(SYNC_KEY, e.target.checked ? '1' : '0');
+                }}
+              />
+              Also save to Notion
+            </label>
+            {toNotion && (
+              <span className="select select--sm">
+                <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Daily reviews database">
+                  <option value="">{datasets ? 'Choose database…' : 'Loading…'}</option>
+                  {datasets?.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+                <Icon name="chevronDown" size={12} className="select__chevron" />
+              </span>
+            )}
+          </div>
+        ) : (
+          <span className="muted small">Saves as you go in Tradelens. Connect Notion to also sync to a Daily reviews database.</span>
+        )}
+        <div className="daily-form__actions">
+          {sync.kind === 'saved' && (
+            <span className="small num-gain is-saved" role="status">
+              <Icon name="check" size={12} /> Saved{!sync.local && ' · synced to Notion'}{' '}
+              {sync.url && (
+                <a className="link" href={sync.url} target="_blank" rel="noreferrer">
+                  Open
+                </a>
+              )}
+            </span>
+          )}
+          {sync.kind === 'saving' && (
+            <span className="small muted" role="status">
+              <Spinner /> Saving…
+            </span>
+          )}
+          {sync.kind === 'error' && (
+            <>
+              <span className="small num-loss" role="alert">
+                {sync.message}
+              </span>
+              <button className="btn btn--sm btn--ghost" onClick={() => void save()}>
+                Try again
+              </button>
+            </>
+          )}
+        </div>
+      </footer>
     </>
   );
 }

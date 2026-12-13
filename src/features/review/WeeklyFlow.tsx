@@ -43,23 +43,7 @@ export function WeekChecklist({ weekKey, steps, active, onPick, published, onPub
   }, [weekKey, finished, start]);
   const streak = finished ? weekStreak(reviewedWeeks(), start) : 0;
   return (
-    <nav className="panel week-steps" aria-label="Weekly review steps" id="week-steps">
-      <ol className="week-steps__list">
-        {steps.map((s, i) => (
-          <li key={s.label}>
-            <button className={`week-steps__step ${s.done ? 'is-done' : ''} ${i === active ? 'is-active' : ''}`} aria-current={i === active ? 'step' : undefined} onClick={() => onPick(i)}>
-              <span className="week-steps__mark" aria-hidden="true">
-                {s.done ? <Icon name="check" size={12} /> : i + 1}
-              </span>
-              <span>
-                {s.label}
-                {s.detail && <span className="week-steps__detail">{s.detail}</span>}
-              </span>
-              <span className="sr-only">{s.done ? '(done)' : '(to do)'}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
+    <StepBar id="week-steps" label="Weekly review steps" steps={steps} active={active} onPick={onPick}>
       {streak > 0 && (
         <span className="week-steps__streak">
           <Icon name="check" size={12} /> Week reviewed{streak > 1 ? ` · ${streak} in a row` : ''}
@@ -78,6 +62,31 @@ export function WeekChecklist({ weekKey, steps, active, onPick, published, onPub
       <button className={`btn btn--sm ${ready && !published ? 'btn--primary' : 'btn--ghost'}`} onClick={onPublish}>
         <Icon name={published ? 'check' : 'send'} size={14} /> {published ? 'Review page created · again' : 'Create review page'}
       </button>
+    </StepBar>
+  );
+}
+
+/** The step bar shared by the daily and weekly reviews: one step on screen at a time, done steps ticked. */
+export function StepBar({ id, label, steps, active, onPick, children }: { id?: string; label: string; steps: WeekStep[]; active: number; onPick: (i: number) => void; children?: React.ReactNode }) {
+  return (
+    <nav className="panel week-steps" aria-label={label} id={id}>
+      <ol className="week-steps__list">
+        {steps.map((s, i) => (
+          <li key={s.label}>
+            <button className={`week-steps__step ${s.done ? 'is-done' : ''} ${i === active ? 'is-active' : ''}`} aria-current={i === active ? 'step' : undefined} onClick={() => onPick(i)}>
+              <span className="week-steps__mark" aria-hidden="true">
+                {s.done ? <Icon name="check" size={12} /> : i + 1}
+              </span>
+              <span>
+                {s.label}
+                {s.detail && <span className="week-steps__detail">{s.detail}</span>}
+              </span>
+              <span className="sr-only">{s.done ? '(done)' : '(to do)'}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      {children}
     </nav>
   );
 }
