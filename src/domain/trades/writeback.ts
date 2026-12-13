@@ -42,6 +42,25 @@ export type SendEdit = (req: UpdateTradeRequest) => Promise<{ id: string; url: s
 
 const KEY = 'tradelens.tradeSync.v1';
 
+/** The journal kept in Tradelens itself (no Notion page): trades logged there have this dataset id. */
+export const LOCAL_JOURNAL = 'tradelens';
+const LOG_TO = 'tradelens.logTo.v1';
+/** Where Log trade saves new trades on a site connected to Notion: Notion (default) or Tradelens. */
+export const logsToTradelens = () => {
+  try {
+    return localStorage.getItem(LOG_TO) === 'tradelens';
+  } catch {
+    return false;
+  }
+};
+export function setLogsToTradelens(on: boolean) {
+  try {
+    localStorage.setItem(LOG_TO, on ? 'tradelens' : 'notion');
+  } catch {
+    /* storage unavailable: stays on Notion */
+  }
+}
+
 /** Merges an edit into the queue: later values for the same column win, the original sync time is kept. */
 export function enqueue(queue: PendingEdit[], edit: Omit<PendingEdit, 'state'>): PendingEdit[] {
   const prev = queue.find((q) => q.tradeId === edit.tradeId);
@@ -163,11 +182,11 @@ export class TradeSync {
     toNotion: (key: string, v: TradeFieldValue) => TradeFieldValue = (_k, v) => v,
     body: Pick<UpdateTradeRequest, 'images' | 'notes'> = {},
   ): Promise<StandardTrade> {
-    // No Notion (a tester's account): the trade lives in Tradelens only, with a fresh id that is unique across accounts.
-    const local = !this.send;
+    // No Notion (a tester's account, or logging to Tradelens): the trade lives in Tradelens only, with a fresh id that is unique across accounts.
+    const local = !this.send || dataset.id === LOCAL_JOURNAL;
     const cols: Record<string, string> = local ? {} : await this.columnsOf(dataset.id);
     const values = Object.fromEntries(Object.entries(fields).filter(([k, v]) => cols[k] && v !== null && v !== '').map(([k, v]) => [cols[k], toNotion(k, v)]));
-    const page = this.send
+    const page = !local && this.send
       ? await this.send({ dataSourceId: dataset.id, values, ...(body.images?.length && { images: body.images }), ...(body.notes?.trim() && { notes: body.notes }) })
       : { id: crypto.randomUUID(), url: '', lastEditedTime: new Date().toISOString() };
     if (local && body.notes?.trim() && !fields.trade_notes) fields = { ...fields, trade_notes: body.notes.trim() };

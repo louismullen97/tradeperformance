@@ -19,7 +19,7 @@ import { analysedView, selectionKey, setAnalyseCounts, useAnalyseMode, type Perf
 import type { ConnectionStatus } from '../sources/http/httpConnector';
 import type { FlowRepository } from '../domain/flow/flow';
 import type { TradeRepository } from '../domain/trades/repository';
-import type { TradeSync } from '../domain/trades/writeback';
+import { LOCAL_JOURNAL, logsToTradelens, type TradeSync } from '../domain/trades/writeback';
 import type { AccountRepository } from '../domain/accounts/accounts';
 import { FlowZonePage } from '../features/psychology/FlowZonePage';
 import { TagsPerformance } from '../features/performance/TagsPerformance';
@@ -197,14 +197,17 @@ export function App({
 
   // Log trade from anywhere: into the Notion journal with the latest trade first.
   const [journals, setJournals] = useState<{ id: string; name: string }[] | null>(null);
-  const [localTrades, setLocalTrades] = useState<StandardTrade[]>([]);
+  const [localTrades, setLocalTrades] = useState<StandardTrade[] | undefined>();
   const [logPrefill, setLogPrefill] = useState<Record<string, TradeFieldValue> | undefined>();
   const openLog = async (prefill?: Record<string, TradeFieldValue>) => {
     // One at a time: a second trade can't start while the last one is still reaching Notion.
     if (logSave === 'saving') return;
     setLogPrefill(prefill);
     const all = await trades.list();
-    if (member) return (setLocalTrades(all), setJournals([{ id: 'tradelens', name: 'Tradelens journal' }]));
+    // Testers always, and you when Settings says so: the trade is saved in Tradelens, not Notion.
+    const local = member || (!demo && logsToTradelens());
+    setLocalTrades(local ? all : undefined);
+    if (local) return setJournals([{ id: LOCAL_JOURNAL, name: 'Tradelens journal' }]);
     if (!all.some((t) => t.source.kind === 'notion')) return void (location.hash = '#/settings');
     setJournals([...new Map([...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date)).filter((t) => t.source.kind === 'notion').map((t) => [t.source.datasetId, { id: t.source.datasetId, name: t.source.datasetName }])).values()]);
   };
@@ -378,7 +381,7 @@ export function App({
         setups={suggest.setups}
         planned={moment.current ? [] : suggest.planned}
       />
-      {(!demo || member) && <QuickLogDialog local={member ? localTrades : undefined} prefill={logPrefill} open={!!journals?.length} onClose={() => {
+      {(!demo || member) && <QuickLogDialog local={localTrades} prefill={logPrefill} open={!!journals?.length} onClose={() => {
             setJournals(null);
             setLinkMoment(null);
           }}

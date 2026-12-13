@@ -4,7 +4,7 @@ import type { MappingConfig } from '../mapping/types';
 import { reviewProgress, reviewState, statusChange } from '../review/tradeReview';
 import { InMemoryTradeRepository } from '../trades/repository';
 import type { StandardTrade } from '../trades/types';
-import { EditConflict, TradeSync, type SendEdit, type UpdateTradeRequest } from '../trades/writeback';
+import { EditConflict, LOCAL_JOURNAL, TradeSync, type SendEdit, type UpdateTradeRequest } from '../trades/writeback';
 
 const trade = (id: string, optional: StandardTrade['optional'] = {}): StandardTrade =>
   ({
@@ -96,6 +96,15 @@ describe('quick log', () => {
     expect(sent).toEqual([{ dataSourceId: 'ds', values: { d: '2026-12-08', r: 0.25, pl: 0.005 } }]);
     expect(t).toMatchObject({ id: 'notion:ds:new', result_r: 2, profit_loss_percentage: 0.5, source: { recordUrl: 'https://notion.so/new' } });
     expect((await trades.list()).some((x) => x.id === 'notion:ds:new')).toBe(true);
+  });
+
+  it("logs to the Tradelens journal without touching Notion, even when Notion is connected", async () => {
+    const sent: UpdateTradeRequest[] = [];
+    const { trades, sync } = await setup(async (req) => (sent.push(req), { id: 'x', url: '', lastEditedTime: '' }));
+    const t = await sync.log({ id: LOCAL_JOURNAL, name: 'Tradelens journal' }, { trade_date: '2026-12-13', currency_pair: 'GBPUSD', setup: 'A', risk_percentage: 1, profit_loss_percentage: 2 });
+    expect(sent).toEqual([]);
+    expect(t).toMatchObject({ result_r: 2, source: { kind: 'csv', datasetId: LOCAL_JOURNAL } });
+    expect((await trades.list()).map((x) => x.id)).toContain(t.id);
   });
 
   it('logs into Tradelens only when there is no Notion, with notes and statuses kept', async () => {

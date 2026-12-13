@@ -8,6 +8,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { ruleReminderOn, setRuleReminder } from '../forecast/ForecastDialog';
 import { countUpOn, motionOn, setMotionPref } from '../../ui/motion';
 import { NotionEmbedsCard } from '../centre/NotionEmbedsCard';
+import { logsToTradelens, setLogsToTradelens } from '../../domain/trades/writeback';
 import { TradingCentreCard } from '../centre/TradingCentreCard';
 import type { ImportServices } from '../import-wizard/useImportWizard';
 
@@ -42,6 +43,7 @@ export function SettingsPage({ services, trades: repo, live, account }: { servic
       // Private mode: it still applies until the page is closed.
     }
   };
+  const [logLocal, setLogLocal] = useState(logsToTradelens);
   const [reminder, setReminder] = useState(ruleReminderOn);
   const [motion, setMotion] = useState(() => ({ motion: motionOn(), countUp: countUpOn() }));
   const pickMotion = (key: 'motion' | 'countUp', on: boolean) => {
@@ -120,6 +122,24 @@ export function SettingsPage({ services, trades: repo, live, account }: { servic
           </div>
         </header>
       </section>
+
+      {live ? (
+        <section className="panel">
+          <header className="panel__head">
+            <div>
+              <h2 className="section-title">Log new trades to</h2>
+              <p className="small muted">Tradelens keeps them here with their photos and notes, next to your Notion trades. Trades already in Notion stay there.</p>
+            </div>
+            <div className="segmented" role="radiogroup" aria-label="Log new trades to">
+              {[false, true].map((on) => (
+                <button key={String(on)} role="radio" aria-checked={logLocal === on} className={logLocal === on ? 'is-active' : ''} onClick={() => (setLogsToTradelens(on), setLogLocal(on))}>
+                  {on ? 'Tradelens' : 'Notion'}
+                </button>
+              ))}
+            </div>
+          </header>
+        </section>
+      ) : null}
 
       <TradingCentreCard services={services} onOpenWizard={() => (location.hash = '#/imports')} />
 

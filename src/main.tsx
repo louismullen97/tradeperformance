@@ -1,4 +1,4 @@
-import { TradeSync } from './domain/trades/writeback';
+import { LOCAL_JOURNAL, TradeSync } from './domain/trades/writeback';
 import { sendTradeEdit } from './sources/http/reviewPublisher';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -151,14 +151,34 @@ async function main() {
   }
   const copyToDb = async () => {
     try {
-      if ((await pushTrades(await trades.list())) !== null && shown !== trades) await pullTrades(shown);
+      // Trades logged in Tradelens live only in the shown copy when reading from the database: send those too.
+      const logged = shown !== trades ? (await shown.list()).filter((t) => t.source.datasetId === LOCAL_JOURNAL) : [];
+      if ((await pushTrades([...(await trades.list()), ...logged])) !== null && shown !== trades) await pullTrades(shown);
     } catch {
       /* the database is a copy for now; Notion keeps working without it */
     }
   };
 
   const hasTrades = (await shown.count()) > 0;
-  const tradeRepo = withPlaybook(shown, playbook);
+  // A trade logged in Tradelens has no Notion copy: back it up to the database as soon as it changes.
+  const isLogged = (id: string) => id.includes(`:${LOCAL_JOURNAL}:`);
+  const backedUp: TradeRepository = demo
+    ? shown
+    : {
+        list: () => shown.list(),
+        count: () => shown.count(),
+        removeDataset: (id) => shown.removeDataset(id),
+        upsertMany: async (t) => {
+          const r = await shown.upsertMany(t);
+          if (t.some((x) => isLogged(x.id))) void copyToDb();
+          return r;
+        },
+        remove: async (id) => {
+          await shown.remove(id);
+          if (isLogged(id)) void copyToDb();
+        },
+      };
+  const tradeRepo = withPlaybook(backedUp, playbook);
   const tradeSync = new TradeSync(tradeRepo, mappings, demo ? null : (req) => sendTradeEdit(NOTION_API, req));
   if (!demo) window.addEventListener('online', () => void tradeSync.flush());
 
