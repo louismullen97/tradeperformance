@@ -1,6 +1,8 @@
 import { RatingCircles } from '../../ui/RatingCircles';
 import { useSlide } from '../../ui/motion';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { NotesEditor, saveBody } from '../../ui/NotesEditor';
+import { LessonsContext } from '../lab/saveLesson';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
 import { PairPicker } from '../../ui/PairPicker';
 import type { DataSourceConnector, SourceProperty } from '../../domain/source/types';
@@ -110,6 +112,8 @@ export function QuickLogDialog({
   const [kind, setKind] = useState<keyof typeof KIND_LABEL>('taken');
   const [shots, setShots] = useState<Shot[]>([]);
   const [notes, setNotes] = useState('');
+  const doc = useRef<unknown[]>([]);
+  const pages = useContext(LessonsContext)?.pages;
   const missedTrade = kind === 'missed';
   // × or Escape keeps a half-filled trade for next time; Cancel and logging it start fresh.
   const keep = useRef(false);
@@ -212,7 +216,11 @@ export function QuickLogDialog({
     const saving = local && images.length ? Promise.all(images.map(uploadImage)).then((urls) => log({ ...fields, screenshots: urls })) : log(fields);
     // Close now and save behind it. Nothing typed is lost: a failed save keeps this trade for the window to reopen with.
     saving.then(
-      () => remember(values),
+      (t) => {
+        // The formatted notes (photos inline, bold...) stay in Tradelens; the column has the text.
+        if (inColumn && notes.trim()) saveBody(pages, `trade:${t.id}`, doc.current, notes);
+        remember(values);
+      },
       (e) => {
         keep.current = true;
         failed.current = `Not saved${local ? '' : ' to Notion'}: ${plainError(e)} Your trade is still here.`;
@@ -344,7 +352,14 @@ export function QuickLogDialog({
                 {current.last && (
                   <>
                     <h3>Notes</h3>
-                    <textarea className="moment-page__text" rows={3} aria-label="Notes" placeholder="Write freely. Paste charts with Ctrl/⌘ V." maxLength={20000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                    <NotesEditor
+                      text={notes}
+                      placeholder="Write freely: paste charts into the text, select words for bold or italic"
+                      onChange={(text, next) => {
+                        doc.current = next;
+                        setNotes(text);
+                      }}
+                    />
                     <PhotoNotes shots={shots} onChange={setShots} onFiles={(f) => void addFiles(f)} />
                   </>
                 )}

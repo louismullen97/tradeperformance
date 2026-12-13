@@ -51,8 +51,9 @@ export default function PageEditor({ doc, remote, editable = true, onChange, pla
   });
   const dark = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
   return (
-    <div className="page-editor">
-      <BlockNoteView editor={editor} editable={editable} theme={dark ? 'dark' : 'light'} onChange={() => onChange?.(editor.document, docText(editor.document))} />
+    // A photo pasted here goes into the text; the page around it mustn't also take it as an attachment.
+    <div className="page-editor" onPaste={(e) => e.stopPropagation()}>
+      <BlockNoteView editor={editor} editable={editable} theme={dark ? 'dark' : 'light'} emojiPicker={false} onChange={() => onChange?.(editor.document, docText(editor.document))} />
     </div>
   );
 }

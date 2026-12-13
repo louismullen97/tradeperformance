@@ -4,6 +4,7 @@ import { tradeStatus } from '../../domain/trades/status';
 import type { StandardTrade } from '../../domain/trades/types';
 import { PageWindow } from '../../ui/PageWindow';
 import { fmtDate, fmtPct, fmtR, Icon, signTone } from '../../ui/primitives';
+import { NotesEditor } from '../../ui/NotesEditor';
 import { TradeImages } from './TradeImages';
 
 const KIND: Record<string, string> = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest', open: 'Open' };
@@ -40,7 +41,7 @@ export function TradeWindow({ trade: t, live, onClose }: { trade: StandardTrade 
             </span>
           </div>
         ))}
-        {notes && <p className="trade-window__notes">{notes}</p>}
+        {notes && <NotesEditor key={notes} bodyId={`trade:${t.id}`} text={notes} editable={false} />}
         <TradeImages trade={t} live={live} />
         <p className="trade-window__links">
           {status === 'taken' && (

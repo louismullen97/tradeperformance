@@ -5044,7 +5044,7 @@ button.tp-more:hover {
 /* Page editor (BlockNote): pages, lesson notes. Sits flush with the sheet's text. */
 .page-editor .bn-container { margin-inline: -8px; }
 .page-editor .bn-editor { padding-inline: 8px; min-height: 160px; background: transparent; }
-.page-editor .bn-editor:focus-visible { outline: none; }
+.page-editor .bn-editor:focus-visible { outline: none; box-shadow: none; }
 .page-sheet .page-editor .bn-editor { min-height: 50dvh; }
 .lesson__notes .page-editor .bn-editor { min-height: 0; }
 .page-editor__loading { display: flex; align-items: center; gap: 8px; min-height: 160px; }

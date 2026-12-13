@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { handleDbApi } from './handler';
 import { syncSql } from './sql';
 import { PageStore } from '../../src/sources/http/pages';
-import { docText, rowToLesson, visibleLessons } from '../../src/domain/pages/pages';
+import { bodyFor, docText, rowToLesson, textDoc, visibleLessons } from '../../src/domain/pages/pages';
 import { saveLesson } from '../../src/features/lab/saveLesson';
 
 const memory = (): Storage => {
@@ -68,5 +68,15 @@ describe('PageStore', () => {
     const notion = { id: 'notion:ds:p1', title: 'Wait', stage: 'Draft' as const, setup: null, rule: null, from: null, link: null, notes: null, source: { kind: 'notion' as const, datasetId: 'ds', datasetName: 'Lessons', recordId: 'p1' } };
     const moved = rowToLesson({ ...page('x', 'Wait'), kind: 'lesson', props: { stage: 'Rule', movedFrom: { id: notion.id, source: notion.source } }, version: 1, updated_at: '' });
     expect(visibleLessons([notion, moved]).map((l) => [l.id, l.stage])).toEqual([['csv:tradelens:x', 'Rule']]);
+  });
+});
+
+describe('bodyFor', () => {
+  it('keeps the formatting while the record has the same text, and falls back to the text once it was changed elsewhere', () => {
+    const doc = [{ type: 'paragraph', content: [{ type: 'text', text: 'Waited for ', styles: {} }, { type: 'text', text: 'the retest', styles: { bold: true } }] }];
+    const row = { id: 'trade:1', kind: 'body' as const, title: '', type: 'trade', day: '2027-01-04', doc, text: 'Waited for the retest', props: {}, version: 1, updated_at: '' };
+    expect(bodyFor(row, 'Waited for  the retest\n')).toBe(doc);
+    expect(bodyFor(row, 'Edited in Notion')).toEqual(textDoc('Edited in Notion'));
+    expect(bodyFor(undefined, 'Plain')).toEqual(textDoc('Plain'));
   });
 });

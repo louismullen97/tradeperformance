@@ -156,11 +156,12 @@ CREATE INDEX login_codes_by_email ON login_codes (email, created_at);
 `,
   `
 -- Pages (Lab › Pages) and lessons (Lab › Knowledge): a title, a type you name (Webinar, Trade recap, ...) and a
--- BlockNote body. Lesson fields (stage, setup, rule, ...) sit in props.
+-- BlockNote body. Lesson fields (stage, setup, rule, ...) sit in props. kind 'body' is the formatted notes of
+-- another record (id "<type>:<record id>", e.g. "trade:notion:ds:p1"), whose plain text stays on that record.
 CREATE TABLE pages (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
   version INTEGER NOT NULL DEFAULT 1, seq INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, notion_id TEXT,
-  kind TEXT NOT NULL DEFAULT 'page' CHECK (kind IN ('page', 'lesson')),
+  kind TEXT NOT NULL DEFAULT 'page' CHECK (kind IN ('page', 'lesson', 'body')),
   title TEXT NOT NULL DEFAULT '',
   type TEXT,
   day TEXT NOT NULL,                               -- YYYY-MM-DD

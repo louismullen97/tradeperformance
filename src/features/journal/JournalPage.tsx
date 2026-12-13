@@ -21,6 +21,7 @@ import { CloseTradeDialog } from './CloseTradeDialog';
 import { amountOf, outcomeOf, summarise, type Outcome } from '../../domain/trades/summary';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import { PageHeader } from '../../ui/PageHeader';
+import { NotesEditor } from '../../ui/NotesEditor';
 import { Badge, fmtAmount, fmtDate, fmtPct, fmtR, fmtRisk, Icon, signTone, Stat } from '../../ui/primitives';
 
 type SortKey = 'trade_date' | 'result_r' | 'profit_loss_percentage' | 'risk_percentage';
@@ -57,6 +58,35 @@ const ROW_FIELDS = ['direction', 'trading_session'];
 
 /** Tags the assessment doesn't edit: the general tags column and custom tag columns. */
 /** Ticks the trade as a model example for its setup's trading plan, adding a "Trading plan" checkbox column to the journal the first time. */
+/** The trade's notes as a page: saved as you type (to Notion's Notes column, or the Tradelens journal), formatting kept in Tradelens. */
+function TradeNotes({ t, sync, onEdit }: { t: StandardTrade; sync: TradeSync; onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void }) {
+  // A Notion journal without a Notes column would lose what's written here at the next sync.
+  const [canWrite, setCanWrite] = useState(t.source.kind !== 'notion');
+  useEffect(() => void (t.source.kind === 'notion' && sync.columns(t).then((c) => setCanWrite(!!c.trade_notes))), [t.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const latest = useRef({ t, onEdit, text: optionalText(t, 'trade_notes') ?? '' });
+  latest.current = { ...latest.current, t, onEdit };
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const send = () => {
+    const { t: now, onEdit: edit, text } = latest.current;
+    if (text !== (optionalText(now, 'trade_notes') ?? '')) edit(now, { trade_notes: text || null });
+  };
+  // Leaving the trade sends what's still waiting.
+  useEffect(() => () => (clearTimeout(timer.current), send()), []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!canWrite) return <p className={latest.current.text ? '' : 'muted'}>{latest.current.text || 'No notes. Add a Notes column to this journal in Notion to write them here.'}</p>;
+  return (
+    <NotesEditor
+      bodyId={`trade:${t.id}`}
+      text={latest.current.text}
+      placeholder="No notes yet. Write here, paste charts, select text for bold or italic."
+      onChange={(text) => {
+        latest.current.text = text;
+        clearTimeout(timer.current);
+        timer.current = setTimeout(send, 1200);
+      }}
+    />
+  );
+}
+
 function PlanTick({ t, sync, live, onEdit }: { t: StandardTrade; sync: TradeSync; live: boolean; onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void }) {
   const [note, setNote] = useState<string | null>(null);
   const on = t.optional.trading_plan === 'Yes';
@@ -380,7 +410,6 @@ export function JournalPage({
                 const open = expanded === t.id;
                 const outcome = outcomeOf(t);
                 const direction = optionalText(t, 'direction');
-                const notes = optionalText(t, 'trade_notes');
                 return (
                   <Fragment key={t.id}>
                     <tr data-flip={t.id} className={`row ${open ? 'is-open' : ''}`} onClick={(e) => keepPlace(e.currentTarget, () => setExpanded(open ? null : t.id))}>
@@ -422,7 +451,7 @@ export function JournalPage({
                           <div className="trade-detail">
                             <div>
                               <div className="eyebrow">Notes</div>
-                              <p className={notes ? '' : 'muted'}>{notes ?? 'No notes for this trade.'}</p>
+                              <TradeNotes t={t} sync={sync} onEdit={editing.onEdit} />
                               {t.source.recordUrl && (
                                 <a className="link" href={t.source.recordUrl} target="_blank" rel="noreferrer">
                                   Open in Notion <Icon name="external" size={12} />

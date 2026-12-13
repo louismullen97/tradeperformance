@@ -189,7 +189,7 @@ export class PageStore {
           else
             this.data.rows[id] = {
               id,
-              kind: s.kind === 'lesson' ? 'lesson' : 'page',
+              kind: s.kind === 'lesson' || s.kind === 'body' ? s.kind : 'page',
               title: String(s.title ?? ''),
               type: (s.type as string | null) ?? null,
               day: String(s.day),

@@ -6,7 +6,7 @@ import type { Lesson, LessonStage } from '../lessons/lessons';
  */
 export interface PageRow {
   id: string;
-  kind: 'page' | 'lesson';
+  kind: 'page' | 'lesson' | 'body';
   title: string;
   /** The page's type, e.g. "Webinar"; your own words, separate from trade tags. */
   type: string | null;
@@ -113,3 +113,11 @@ export function visibleLessons(lessons: Lesson[]): Lesson[] {
 
 /** How a page is named in a list or a link: "Webinar · 10 Dec 2026 · London open". */
 export const pageLabel = (p: PageRow, fmt: (day: string) => string) => [p.type || 'Page', fmt(p.day), p.title].filter(Boolean).join(' · ');
+
+const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+
+/**
+ * The formatted notes kept for a record, if they still match the text saved on it; otherwise (edited in
+ * Notion since, or never formatted) that text as plain paragraphs, so nothing written elsewhere is lost.
+ */
+export const bodyFor = (row: PageRow | undefined, text: string | null | undefined): unknown[] => (row && norm(row.text) === norm(text) ? row.doc : textDoc(text));

@@ -1,6 +1,8 @@
 import { PairPicker } from '../../ui/PairPicker';
 import { pulse } from '../../ui/motion';
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
+import { NotesEditor, saveBody } from '../../ui/NotesEditor';
+import { LessonsContext } from '../lab/saveLesson';
 import {
   appendUpdate,
   localIsoNow,
@@ -138,6 +140,8 @@ export function MomentDialog({
   const lastFeelings = moment ? (parseUpdates(moment.updates).filter((u) => u.emotions.length).at(-1)?.emotions ?? moment.emotions) : [];
   const [emotions, setEmotions] = useState<string[]>(lastFeelings);
   const [thoughts, setThoughts] = useState(moment?.thoughts ?? '');
+  const thoughtsDoc = useRef<unknown[] | null>(null);
+  const pages = useContext(LessonsContext)?.pages;
   const [note, setNote] = useState('');
   const [acting, setActing] = useState(moment?.actingOnIt ?? '');
   const [profitable, setProfitable] = useState(moment?.profitableResponse ?? '');
@@ -198,6 +202,8 @@ export function MomentDialog({
         services,
         shots.map(({ preview: _p, ...img }) => img),
       );
+      // The thoughts keep their formatting in Tradelens; the Moment itself has the text.
+      if (thoughtsDoc.current && thoughts.trim()) saveBody(pages, `moment:${saved.id}`, thoughtsDoc.current, thoughts);
       setShots([]);
       setNote('');
       setState({ kind: 'idle' });
@@ -311,7 +317,7 @@ export function MomentDialog({
                   <span className="moment__when num">{time ?? 'Start'}</span>
                   <span>
                     {startFeelings.length > 0 && <span className="moment__feel">{startFeelings.join(', ')}</span>}
-                    {moment.thoughts ?? <span className="muted">Logged as {moment.type}.</span>}
+                    {moment.thoughts ? <NotesEditor key={moment.thoughts} bodyId={`moment:${moment.id}`} text={moment.thoughts} editable={false} /> : <span className="muted">Logged as {moment.type}.</span>}
                   </span>
                 </li>
                 {updates.map((u, i) => (
@@ -335,7 +341,14 @@ export function MomentDialog({
               />
             </>
           ) : (
-            <textarea className="moment-page__text" rows={3} aria-label="Thoughts and feelings" placeholder="What's going on?" value={thoughts} onChange={(e) => setThoughts(e.target.value)} disabled={sending} />
+            <NotesEditor
+              text={thoughts}
+              placeholder="What's going on? Paste the chart right into the text."
+              onChange={(text, doc) => {
+                thoughtsDoc.current = doc;
+                setThoughts(text);
+              }}
+            />
           )}
           <FeelingTags label={moment ? 'How you feel now' : 'Feelings'} value={emotions} onChange={setEmotions} disabled={sending} />
 
@@ -380,7 +393,15 @@ export function MomentDialog({
           {moment && (
             <details className="quick-log__more">
               <summary>Edit first thoughts</summary>
-              <textarea className="moment-page__text" rows={2} aria-label="First thoughts" value={thoughts} onChange={(e) => setThoughts(e.target.value)} disabled={sending} />
+              <NotesEditor
+                bodyId={`moment:${moment.id}`}
+                text={moment.thoughts}
+                autosave={false}
+                onChange={(text, doc) => {
+                  thoughtsDoc.current = doc;
+                  setThoughts(text);
+                }}
+              />
             </details>
           )}
 
