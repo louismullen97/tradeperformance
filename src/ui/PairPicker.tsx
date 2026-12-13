@@ -44,9 +44,10 @@ export function PairPicker({ value, options, onChange, label = 'Pair', placehold
               disabled={disabled}
               // Keep focus in the box (Safari doesn't focus buttons, so the list would vanish mid-click).
               onPointerDown={(e) => e.preventDefault()}
+              // Typing already picks the matching pill, so a tap always chooses it; clear the box to unset.
               onClick={() => {
-                onChange(o === value ? '' : o);
-                setChoosing(o === value);
+                onChange(o);
+                setChoosing(false);
               }}
             >
               {o}
