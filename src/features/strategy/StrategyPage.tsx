@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { hasTags, strategySetups, strategyTrades, tagResults, tradeYears, type TagRef, type TagResult } from '../../domain/analytics/strategy';
+import { hasTags, setupKey, strategySetups, strategyTrades, tagResults, tradeYears, type TagRef, type TagResult } from '../../domain/analytics/strategy';
 import type { TradeRepository } from '../../domain/trades/repository';
 import type { TradeStatus } from '../../domain/trades/status';
 import { summarise } from '../../domain/trades/summary';
 import type { StandardTrade } from '../../domain/trades/types';
 import { journalLink } from '../../domain/journal/journalQuery';
+import { FILTER_SEP } from '../../domain/analytics/analytics';
 import { PerformanceTabs, setAnalyseMode, useAnalyseMode } from '../performance/PerformanceTabs';
 import { fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
 
@@ -140,8 +141,8 @@ export function StrategyPage({ trades: repo, setup: routeSetup }: { trades: Trad
           </span>
         )}
         {active.counts.taken > 0 && (
-          // shortcut: matches the setup's main spelling only; variants ("3 touch") need a setup-key filter in the Journal.
-          <a className="link small filter-bar__end" href={journalLink({ dims: { setup: active.label } })}>
+          // Every spelling of the setup ("3 Touch", "3 touch"), as the Journal filter matches any of them.
+          <a className="link small filter-bar__end" href={journalLink({ dims: { setup: [...new Set((all ?? []).filter((t) => setupKey(t.setup) === active.key).map((t) => t.setup))].join(FILTER_SEP) } })}>
             View {active.counts.taken} live trade{active.counts.taken === 1 ? '' : 's'} in the Journal <Icon name="arrowRight" size={12} />
           </a>
         )}

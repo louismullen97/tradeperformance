@@ -2,7 +2,8 @@ import { LOCAL_JOURNAL, TradeSync } from './domain/trades/writeback';
 import { sendTradeEdit } from './sources/http/reviewPublisher';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './app/App';
+import { App, NOTION_SYNCED } from './app/App';
+import { syncPrefs } from './sources/http/prefsSync';
 import { installMotion } from './ui/motion';
 import { LocalStorageFlowRepository } from './domain/flow/flow';
 import { createDailyTarget, createFlowTarget, createPlanTarget, createPlaybookTarget, createTradeTarget, createAccountTarget, createMomentTarget, createLessonTarget, createTestTarget } from './domain/import/targets';
@@ -132,6 +133,12 @@ async function main() {
   const moments = new LocalStorageRows<Moment>('tradelens.moments.v1');
   const pages = new PageStore(!demo);
   const lessons = new LessonRows('tradelens.lessons.v1', pages);
+  if (!demo) {
+    // Habits, reflections and mistakes from your other devices; the page re-reads them when they change.
+    const refreshPrefs = syncPrefs(pages, () => window.dispatchEvent(new Event(NOTION_SYNCED)));
+    void refreshPrefs();
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void refreshPrefs());
+  }
   const tests = new LocalStorageRows<StrategyTest>('tradelens.tests.v1');
   const mappings = demo ? new LocalStorageMappingRepository() : withEmbedSync(new LocalStorageMappingRepository());
   if (!demo) void pushEmbedConfig(mappings);
