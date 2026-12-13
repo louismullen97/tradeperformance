@@ -163,10 +163,14 @@ export class TradeSync {
     toNotion: (key: string, v: TradeFieldValue) => TradeFieldValue = (_k, v) => v,
     body: Pick<UpdateTradeRequest, 'images' | 'notes'> = {},
   ): Promise<StandardTrade> {
-    if (!this.send) throw new Error('Connect your Notion workspace to log trades.');
-    const cols = await this.columnsOf(dataset.id);
+    // No Notion (a tester's account): the trade lives in Tradelens only, with a fresh id that is unique across accounts.
+    const local = !this.send;
+    const cols: Record<string, string> = local ? {} : await this.columnsOf(dataset.id);
     const values = Object.fromEntries(Object.entries(fields).filter(([k, v]) => cols[k] && v !== null && v !== '').map(([k, v]) => [cols[k], toNotion(k, v)]));
-    const page = await this.send({ dataSourceId: dataset.id, values, ...(body.images?.length && { images: body.images }), ...(body.notes?.trim() && { notes: body.notes }) });
+    const page = this.send
+      ? await this.send({ dataSourceId: dataset.id, values, ...(body.images?.length && { images: body.images }), ...(body.notes?.trim() && { notes: body.notes }) })
+      : { id: crypto.randomUUID(), url: '', lastEditedTime: new Date().toISOString() };
+    if (local && body.notes?.trim() && !fields.trade_notes) fields = { ...fields, trade_notes: body.notes.trim() };
     const { trade_date, currency_pair, setup, risk_percentage, profit_loss_percentage, ...rest } = fields;
     // Keep the local copy in Tradelens' own terms ("Missed" → missed, "Open" → open) until the next sync reads it back.
     const optional = Object.fromEntries(
@@ -179,7 +183,7 @@ export class TradeSync {
     const risk = Number(risk_percentage) || 0;
     const pl = Number(profit_loss_percentage) || 0;
     const trade: StandardTrade = {
-      id: tradeId('notion', dataset.id, page.id),
+      id: tradeId(local ? 'csv' : 'notion', dataset.id, page.id),
       trade_date: String(trade_date),
       currency_pair: String(currency_pair ?? ''),
       setup: String(setup ?? ''),
@@ -188,7 +192,7 @@ export class TradeSync {
       result_r: risk ? Math.round((pl / risk) * 100) / 100 : 0,
       optional,
       source: {
-        kind: 'notion', datasetId: dataset.id, datasetName: dataset.name, recordId: page.id, recordUrl: page.url,
+        kind: local ? 'csv' : 'notion', datasetId: dataset.id, datasetName: dataset.name, recordId: page.id, recordUrl: page.url,
         recordLastEditedTime: page.lastEditedTime, mappingConfigId: '', batchId: 'quick-log', importedAt: new Date().toISOString(), originalValues: {},
       },
     };

@@ -11,6 +11,8 @@ const STATUS = TRADE_FIELDS.find((f) => f.key === 'trade_status')!;
 const today = () => new Date().toLocaleDateString('en-CA');
 
 /** Close an open trade: enter its P/L; it becomes a taken trade, ready to assess, in Tradelens and Notion. */
+const LOCAL: SourceProperty = { id: '', name: '', type: 'date', nativeType: 'local' };
+
 export function CloseTradeDialog({
   trade,
   sync,
@@ -42,6 +44,8 @@ export function CloseTradeDialog({
     setProps(null);
     void (async () => {
       try {
+        // Logged in Tradelens (no Notion page): every closing field is kept locally.
+        if (trade.source.kind !== 'notion') return setProps({ date_closed: LOCAL, exit_price: { ...LOCAL, type: 'number' } });
         const [cols, schema] = await Promise.all([sync.columns(trade), connector.getSchema(trade.source.datasetId)]);
         const byId = new Map(schema.properties.map((p) => [p.id, p]));
         setProps(Object.fromEntries(Object.entries(cols).flatMap(([k, id]) => (byId.has(id) ? [[k, byId.get(id)!]] : []))));

@@ -50,6 +50,29 @@ const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');
 export { matchPair } from '../../ui/PairPicker';
 
+/**
+ * The journal for an account with no Notion: every Log trade field, with pairs and tags already used
+ * offered as choices (new ones can still be typed).
+ */
+export function localJournal(trades: StandardTrade[]): Record<string, SourceProperty> {
+  const used = (k: string) =>
+    [...new Set(trades.flatMap((t) => {
+      const v = k in t ? (t as unknown as Record<string, TradeFieldValue>)[k] : t.optional[k];
+      return Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : [];
+    }))].sort();
+  const fixed: Record<string, string[]> = { direction: ['Long', 'Short'], trade_status: ['Taken', 'Missed', 'Open', 'Backtest'] };
+  const keys = [...STEPS.flatMap((s) => s.fields).filter((k) => !OLD_PRE.includes(k)), 'trade_status', 'trade_notes'];
+  return Object.fromEntries(
+    keys.map((k) => {
+      const def = DEF.get(k)!;
+      const list = def.valueKind === 'string_list';
+      const options = fixed[k] ?? (list || k === 'currency_pair' ? used(k) : undefined);
+      const type = list ? 'multi_select' : options ? 'select' : def.valueKind === 'number' ? 'number' : def.valueKind === 'date' ? 'date' : 'text';
+      return [k, { id: k, name: def.label, type, nativeType: type, options } as SourceProperty];
+    }),
+  );
+}
+
 /** "Log trade": the pre-trade basics, written straight to a new page in the Notion journal. */
 export function QuickLogDialog({
   open,
@@ -59,8 +82,11 @@ export function QuickLogDialog({
   connector,
   datasets,
   prefill,
+  local,
 }: {
   open: boolean;
+  /** An account with no Notion: the account's trades, and the trade is saved in Tradelens only. */
+  local?: StandardTrade[];
   /** Values to start with, e.g. a Moment's pair and setup on "Took it". */
   prefill?: Record<string, TradeFieldValue>;
   onClose: () => void;
@@ -112,6 +138,7 @@ export function QuickLogDialog({
     setProps(null);
     void (async () => {
       try {
+        if (local) return setProps(localJournal(local));
         const schema = await connector.getSchema(datasetId);
         const cols = await sync.columnsFor(datasetId, schema);
         const byId = new Map(schema.properties.map((p) => [p.id, p]));
@@ -125,7 +152,7 @@ export function QuickLogDialog({
         setState({ kind: 'error', message: plainError(e, "Couldn't read the journal's columns.") });
       }
     })();
-  }, [open, datasetId, sync, connector]);
+  }, [open, datasetId, sync, connector, local]);
 
   const statusOption = (re: RegExp) => props?.trade_status?.options?.find((o) => re.test(o)) ?? null;
   const canMiss = !!statusOption(/miss/i);
@@ -179,7 +206,7 @@ export function QuickLogDialog({
       () => remember(values),
       (e) => {
         keep.current = true;
-        failed.current = `Not saved to Notion: ${plainError(e)} Your trade is still here.`;
+        failed.current = `Not saved${local ? '' : ' to Notion'}: ${plainError(e)} Your trade is still here.`;
       },
     );
     onSaving(saving);
@@ -265,7 +292,7 @@ export function QuickLogDialog({
   const date = typeof values.trade_date === 'string' && values.trade_date ? values.trade_date : today();
   return (
     <PageWindow open={open} title={`Log trade${pair ? ` · ${pair}` : ''}`} status={state.kind === 'error' ? 'Not saved' : undefined} onClose={() => ((keep.current = true), onClose())}>
-      <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(e.clipboardData.files)}>
+      <div className="moment-page" onPaste={(e) => !local && e.clipboardData.files.length && void addFiles(e.clipboardData.files)}>
         {kinds.length > 1 && (
           <div className="moment-page__tags">
             {kinds.length > 1 && (
@@ -323,8 +350,9 @@ export function QuickLogDialog({
                 {current.last && (
                   <>
                     <h3>Notes</h3>
-                    <textarea className="moment-page__text" rows={3} aria-label="Notes" placeholder="Write freely. Paste charts with Ctrl/⌘ V." maxLength={20000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-                    <PhotoNotes shots={shots} onChange={setShots} onFiles={(f) => void addFiles(f)} />
+                    <textarea className="moment-page__text" rows={3} aria-label="Notes" placeholder={local ? 'Write freely.' : 'Write freely. Paste charts with Ctrl/⌘ V.'} maxLength={20000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                    {/* shortcut: photos need Notion for now; save them to the account's image store when testers ask. */}
+                    {!local && <PhotoNotes shots={shots} onChange={setShots} onFiles={(f) => void addFiles(f)} />}
                   </>
                 )}
               </div>

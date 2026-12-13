@@ -97,6 +97,18 @@ describe('quick log', () => {
     expect(t).toMatchObject({ id: 'notion:ds:new', result_r: 2, profit_loss_percentage: 0.5, source: { recordUrl: 'https://notion.so/new' } });
     expect((await trades.list()).some((x) => x.id === 'notion:ds:new')).toBe(true);
   });
+
+  it('logs into Tradelens only when there is no Notion, with notes and statuses kept', async () => {
+    const trades = new InMemoryTradeRepository();
+    const sync = new TradeSync(trades, new InMemoryMappingRepository(), null, memStorage());
+    const fields = { trade_date: '2026-12-13', currency_pair: 'EURUSD', setup: 'Breakout', risk_percentage: 0.5, profit_loss_percentage: -0.5, trade_status: 'Taken', direction: 'Short' };
+    const a = await sync.log({ id: 'tradelens', name: 'Tradelens journal' }, fields, undefined, { notes: ' Chased it ' });
+    const b = await sync.log({ id: 'tradelens', name: 'Tradelens journal' }, fields);
+    expect(a).toMatchObject({ result_r: -1, source: { kind: 'csv', datasetId: 'tradelens' }, optional: { trade_status: 'taken', direction: 'short', trade_notes: 'Chased it' } });
+    expect(a.id).toMatch(/^csv:tradelens:/);
+    expect(a.id).not.toBe(b.id);
+    expect(await trades.count()).toBe(2);
+  });
 });
 
 describe('review status', () => {

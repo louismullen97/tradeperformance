@@ -137,6 +137,8 @@ export function App({
   const member = !!account && !account.owner;
   // Set again after a sync, so a first sync shows Log trade and the Dashboard without a reload.
   const [hasTrades, setHasTrades] = useState(hadTrades);
+  // Testers log into their account (no Notion), even before importing anything.
+  const canLog = member || (!demo && hasTrades);
   const [firstRun, setFirstRun] = useState<FirstRunState | null>(null);
   const fallback: View = hasTrades ? 'overview' : 'settings';
   const [route, setRoute] = useState<Route>(() => routeFromHash(fallback));
@@ -195,12 +197,14 @@ export function App({
 
   // Log trade from anywhere: into the Notion journal with the latest trade first.
   const [journals, setJournals] = useState<{ id: string; name: string }[] | null>(null);
+  const [localTrades, setLocalTrades] = useState<StandardTrade[]>([]);
   const [logPrefill, setLogPrefill] = useState<Record<string, TradeFieldValue> | undefined>();
   const openLog = async (prefill?: Record<string, TradeFieldValue>) => {
     // One at a time: a second trade can't start while the last one is still reaching Notion.
     if (logSave === 'saving') return;
     setLogPrefill(prefill);
     const all = await trades.list();
+    if (member) return (setLocalTrades(all), setJournals([{ id: 'tradelens', name: 'Tradelens journal' }]));
     if (!all.some((t) => t.source.kind === 'notion')) return void (location.hash = '#/settings');
     setJournals([...new Map([...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date)).filter((t) => t.source.kind === 'notion').map((t) => [t.source.datasetId, { id: t.source.datasetId, name: t.source.datasetName }])).values()]);
   };
@@ -212,7 +216,7 @@ export function App({
   const momentServices = { repo: moments, sync: tradeSync, live: !demo };
   const logRef = useRef(openLog);
   logRef.current = openLog;
-  const lessonServices = useMemo(() => ({ repo: lessons, tests, sync: tradeSync, live: !demo, log: demo ? undefined : (p: Record<string, TradeFieldValue>) => void logRef.current(p) }), [lessons, tests, tradeSync, demo]);
+  const lessonServices = useMemo(() => ({ repo: lessons, tests, sync: tradeSync, live: !demo, log: !canLog ? undefined : (p: Record<string, TradeFieldValue>) => void logRef.current(p) }), [lessons, tests, tradeSync, demo, canLog]);
   // "Took it": the Moment waiting for its trade to be logged, so the two get linked.
   const [linkMoment, setLinkMoment] = useState<Moment | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -233,6 +237,7 @@ export function App({
     saving.then(
       async (t) => {
         await linkTrade(t, link);
+        setHasTrades(true);
         setDataVersion((v) => v + 1);
         setLogSave('saved');
         setTimeout(() => setLogSave((s) => (s === 'saved' ? 'idle' : s)), 2200);
@@ -295,13 +300,13 @@ export function App({
     <AppShell
       view={view}
       sub={crumb}
-      onLog={!demo && hasTrades ? { label: 'Log', run: () => void openLog() } : { label: 'Moment', run: () => openMoment(null) }}
+      onLog={canLog ? { label: 'Log', run: () => void openLog() } : { label: 'Moment', run: () => openMoment(null) }}
       action={
         <>
           <button className="btn btn--sm btn--pill" onClick={() => openMoment(null)} title="New Moment (M)" aria-keyshortcuts="M">
             + Moment
           </button>
-          {!demo && hasTrades && (
+          {canLog && (
             <button className={`btn btn--sm btn--pill topbar__log ${logSave === 'saved' ? 'is-saved' : ''}`} onClick={() => void openLog()} disabled={logSave === 'saving'} aria-live="polite">
               {logSave === 'saving' ? (
                 <>
@@ -373,7 +378,7 @@ export function App({
         setups={suggest.setups}
         planned={moment.current ? [] : suggest.planned}
       />
-      {!demo && <QuickLogDialog prefill={logPrefill} open={!!journals?.length} onClose={() => {
+      {(!demo || member) && <QuickLogDialog local={member ? localTrades : undefined} prefill={logPrefill} open={!!journals?.length} onClose={() => {
             setJournals(null);
             setLinkMoment(null);
           }}
@@ -397,7 +402,7 @@ export function App({
       {firstRun && <FirstRun state={firstRun} onClose={() => setFirstRun(null)} />}
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && !member && <ModeBanner status={status} />}
-        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={!demo && hasTrades ? () => void openLog() : undefined} live={!demo} />}
+        {view === 'overview' && <OverviewPage trades={trades} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={canLog ? () => void openLog() : undefined} live={!demo} />}
         {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview key={analyseMode} trades={analysed} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance key={analyseMode} trades={analysed} />}
