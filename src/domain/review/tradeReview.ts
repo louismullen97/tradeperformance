@@ -1,3 +1,4 @@
+import { mirrored } from '../sync/mirror';
 import type { StandardTrade, TradeFieldValue } from '../trades/types';
 
 /**
@@ -61,6 +62,7 @@ export function publishedReviews(storage: Storage | undefined = globalThis.local
 export function markPublished(key: string, storage: Storage | undefined = globalThis.localStorage) {
   try {
     storage?.setItem(PUBLISHED_KEY, JSON.stringify([...publishedReviews(storage), key]));
+    mirrored(PUBLISHED_KEY, storage);
   } catch {
     /* optional */
   }
@@ -82,6 +84,7 @@ export function reviewedWeeks(storage: Storage | undefined = globalThis.localSto
 export function markWeekReviewed(key: string, storage: Storage | undefined = globalThis.localStorage) {
   try {
     storage?.setItem(REVIEWED_KEY, JSON.stringify([...reviewedWeeks(storage), key]));
+    mirrored(REVIEWED_KEY, storage);
   } catch {
     /* optional */
   }

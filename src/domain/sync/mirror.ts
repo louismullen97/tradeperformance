@@ -2,7 +2,16 @@
  * Data saved in the browser that should follow you to your other devices. The save functions call
  * `mirrored(key)`; sources/http/prefsSync.ts sends it to Tradelens' database and brings back newer copies.
  */
-export const MIRRORED = ['tradelens.habits.v1', 'tradelens.reflections.v1', 'tradelens.mistakes.v1'] as const;
+export const MIRRORED = [
+  'tradelens.habits.v1',
+  'tradelens.reflections.v1',
+  'tradelens.mistakes.v1',
+  // Weeks reviewed (the streak) and review pages made, ticked in Previous.
+  'tradelens.weeksReviewed.v1',
+  'tradelens.reviewsPublished.v1',
+  // Which stat boxes the Dashboard shows.
+  'tradelens.dashboard.v1',
+] as const;
 
 let hook: ((key: string) => void) | null = null;
 export const onMirroredSave = (fn: ((key: string) => void) | null) => void (hook = fn);
