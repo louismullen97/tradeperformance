@@ -14,5 +14,11 @@
   "keep_vars": true,
   "observability": { "enabled": true },
   // Storage for widget settings and caches (namespace "tradelens").
-  "kv_namespaces": [{ "binding": "TRADELENS_KV", "id": "d9ea833b38c7468493a5bd2d18117ecd" }]
+  "kv_namespaces": [{ "binding": "TRADELENS_KV", "id": "d9ea833b38c7468493a5bd2d18117ecd" }],
+  // Tradelens' own database (pages, lessons, formatted notes, trade copies) and photo storage.
+  // Tables are created on first use. Live only: the test site must get its own (tradelens-staging).
+  "d1_databases": [{ "binding": "DB", "database_name": "tradelens", "database_id": "1ec0112d-7b08-479b-bdb9-610175aa09c6" }],
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "tradelens" }],
+  // Nightly database backup to R2 (backups/YYYY-MM-DD.json).
+  "triggers": { "crons": ["17 3 * * *"] }
 }
