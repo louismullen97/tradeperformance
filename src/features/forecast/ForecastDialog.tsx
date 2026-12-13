@@ -11,6 +11,38 @@ import { PageWindow } from '../../ui/PageWindow';
 import { PhotoNotes } from '../../ui/PhotoNotes';
 import { TagChip } from '../../ui/TagChip';
 import { toShot, type Shot } from '../moments/MomentDialog';
+import { expectedNews, groupByLocalDate, type NewsEvent } from '../../domain/news/types';
+import { fetchNews } from '../../sources/news/newsClient';
+
+/** The day's red (high-impact) news, as on the Overview calendar: what the feed has, plus the projected jobs report beyond it. */
+function DayNews({ date }: { date: string }) {
+  const [news, setNews] = useState<NewsEvent[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fetchNews(date, date).then(({ events }) => {
+      const covered = events.reduce((m, e) => (e.datetime.slice(0, 10) > m ? e.datetime.slice(0, 10) : m), new Date().toLocaleDateString('en-CA'));
+      if (live) setNews(groupByLocalDate([...events, ...expectedNews(date, date, covered)]).get(date) ?? []);
+    });
+    return () => void (live = false);
+  }, [date]);
+  if (!news) return null;
+  return (
+    <div className="forecast__news" aria-label="Red news">
+      <span className="label">Red news</span>
+      {news.length ? (
+        news.map((n) => (
+          <span key={n.id} className="forecast__news-item">
+            <span className={`news-dot news-dot--inline ${n.expected ? 'news-dot--expected' : ''}`} aria-hidden="true" />
+            {n.time && <span className="num">{n.time}</span>} <b>{n.currency}</b> {n.title}
+            {n.expected && <span className="muted"> (expected)</span>}
+          </span>
+        ))
+      ) : (
+        <span className="muted small">None today</span>
+      )}
+    </div>
+  );
+}
 
 interface Card {
   key: number;
@@ -101,7 +133,8 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
 
   const save = async () => {
     const todo = cards.filter(filled);
-    const unnamed = todo.findIndex((c) => !/^[A-Za-z0-9/ ]{3,12}$/.test(c.pair.trim()));
+    // Any spelling your journal uses (EUR/AUD, EUR-AUD, EURAUD…); Notion only refuses commas.
+    const unnamed = todo.findIndex((c) => !/^[^,]{3,20}$/.test(c.pair.trim()));
     const dayFilled = !!(day.notes.trim() || day.shots.length);
     if (!todo.length && !dayFilled) return setState({ kind: 'error', message: 'Write about the day or add a pair first.' });
     if (unnamed >= 0) return setState({ kind: 'error', message: 'Each forecast needs its pair, e.g. EURUSD.' });
@@ -146,6 +179,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
           <p className="moment-page__date">{fmtDate(date)}</p>
           <h2 className="moment-page__title">Forecast</h2>
           <p className="muted small">Start with the day as a whole, then one section per pair you're watching. Tag the setups you're waiting for, so your reviews can show what you took, missed and avoided.</p>
+          {open && <DayNews date={date} />}
 
           {existing === undefined && open && <p className="muted small"><Spinner /> Checking for a forecast already saved…</p>}
           {existing && (existing.pairs?.length || existing.day) ? (
