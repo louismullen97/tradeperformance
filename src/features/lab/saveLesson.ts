@@ -78,9 +78,9 @@ export function saveLesson(draft: LessonDraft, existing: Lesson | null, { pages 
   const id = own ? existing!.source.recordId : crypto.randomUUID();
   const doc = draft.doc?.length ? draft.doc : textDoc(draft.notes);
   const movedFrom = own ? existing!.movedFrom : existing ? { id: existing.id, source: existing.source } : undefined;
-  const { stage, setup, rule, from, link } = draft;
+  const { stage, setup, rule, from, link, pageId = null } = draft;
   const day = pages.get(id)?.day ?? new Date().toLocaleDateString('en-CA');
-  return rowToLesson(pages.save({ id, kind: 'lesson', title: draft.title, type: null, day, doc, text: docText(doc), props: { stage, setup, rule, from, link, movedFrom } }));
+  return rowToLesson(pages.save({ id, kind: 'lesson', title: draft.title, type: null, day, doc, text: docText(doc), props: { stage, setup, rule, from, link, movedFrom, pageId } }));
 }
 
 /** Notion lessons (from the last sync) and Tradelens ones, each lesson once. */

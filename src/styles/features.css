@@ -5075,6 +5075,19 @@ button.tp-more:hover {
 /* A separate window on a phone is just another tab: keep the page here instead. */
 @media (pointer: coarse) { .page-popout-btn { display: none; } }
 
+/* + Lesson inside a page: its lessons as chips, and a small form to capture one. */
+.page-lessons { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.page-lessons__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.page-lessons__chip { padding-right: 10px; border: 0; background: transparent; color: var(--text-1); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+span.page-lessons__chip { cursor: default; }
+.page-lessons__form { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: 12px; background: var(--surface-subtle); box-shadow: inset 0 0 0 1px var(--border); cursor: auto; }
+.page-lessons__notes { min-height: 4.5em; resize: vertical; font: inherit; }
+.page-lessons__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.page-lessons__foot .small { margin-right: auto; }
+.lesson__page { display: flex; align-items: center; gap: 8px; align-self: flex-start; padding: 8px 12px; border: 0; border-radius: 10px; background: var(--surface-subtle); box-shadow: inset 0 0 0 1px var(--border); color: var(--text-1); font: inherit; text-align: left; cursor: pointer; }
+.lesson__page:hover { box-shadow: inset 0 0 0 1px var(--text-1); }
+.lesson-source__page { width: 100%; margin-bottom: var(--space-2); }
+
 /* Lab: the stage is one choice (a pill row); the setup sits apart, labelled. */
 .lesson-pick { gap: var(--space-2) var(--space-4); }
 .lesson-pick__setups { align-items: center; }

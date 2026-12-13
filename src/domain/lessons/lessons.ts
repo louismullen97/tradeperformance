@@ -55,6 +55,8 @@ export interface Lesson {
   doc?: unknown[];
   /** The Notion lesson this one was moved from: it keeps its photos there, and is hidden from lists. */
   movedFrom?: { id: string; source: Lesson['source'] };
+  /** The Lab page (webinar, recap...) it was captured from. */
+  pageId?: string | null;
   source: { kind: SourceKind; datasetId: string; datasetName: string; recordId: string; recordUrl?: string };
 }
 

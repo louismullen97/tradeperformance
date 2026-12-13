@@ -85,7 +85,7 @@ export function searchPages(pages: PageRow[], q: string): PageRow[] {
 
 /** A Tradelens lesson as the Lab and the Journal see it. */
 export function rowToLesson(r: PageRow): Lesson {
-  const p = r.props as { stage?: LessonStage; setup?: string | null; rule?: string | null; from?: string | null; link?: string | null; movedFrom?: Lesson['movedFrom'] };
+  const p = r.props as { stage?: LessonStage; setup?: string | null; rule?: string | null; from?: string | null; link?: string | null; movedFrom?: Lesson['movedFrom']; pageId?: string | null };
   return {
     id: `csv:${PAGES_DATASET}:${r.id}`,
     title: r.title,
@@ -97,6 +97,7 @@ export function rowToLesson(r: PageRow): Lesson {
     notes: r.text || null,
     doc: r.doc,
     movedFrom: p.movedFrom,
+    pageId: p.pageId ?? null,
     source: { kind: 'csv', datasetId: PAGES_DATASET, datasetName: 'Tradelens', recordId: r.id },
   };
 }
@@ -109,3 +110,6 @@ export function visibleLessons(lessons: Lesson[]): Lesson[] {
   const moved = new Set(lessons.map((l) => l.movedFrom?.id).filter(Boolean));
   return lessons.filter((l) => !moved.has(l.id));
 }
+
+/** How a page is named in a list or a link: "Webinar · 10 Dec 2026 · London open". */
+export const pageLabel = (p: PageRow, fmt: (day: string) => string) => [p.type || 'Page', fmt(p.day), p.title].filter(Boolean).join(' · ');

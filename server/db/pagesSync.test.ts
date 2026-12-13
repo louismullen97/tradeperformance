@@ -4,6 +4,7 @@ import { handleDbApi } from './handler';
 import { syncSql } from './sql';
 import { PageStore } from '../../src/sources/http/pages';
 import { docText, rowToLesson, visibleLessons } from '../../src/domain/pages/pages';
+import { saveLesson } from '../../src/features/lab/saveLesson';
 
 const memory = (): Storage => {
   const m = new Map<string, string>();
@@ -43,6 +44,15 @@ describe('PageStore', () => {
     await a.pull();
     expect(a.list('page')).toEqual([]);
     expect(a.state).toBe('saved');
+  });
+
+  it('saves a lesson captured in a page, linked to it, and shows it on the other device', async () => {
+    const [a, b] = devices();
+    a.save(page('p1', 'Webinar'));
+    const l = saveLesson({ title: 'Wait for the break', stage: 'Note', setup: null, rule: null, from: 'Webinar', link: null, notes: 'Said twice', pageId: 'p1' }, null, { pages: a });
+    await a.push();
+    await b.pull();
+    expect(b.list('lesson').map(rowToLesson)).toMatchObject([{ id: l.id, title: 'Wait for the break', stage: 'Note', pageId: 'p1', notes: 'Said twice' }]);
   });
 
   it('keeps pages on the device when the site has no database', async () => {

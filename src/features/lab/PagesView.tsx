@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { isType, pageTypes, searchPages, type PageRow } from '../../domain/pages/pages';
+import { isType, pageTypes, rowToLesson, searchPages, textDoc, type PageRow } from '../../domain/pages/pages';
 import type { PageStore, PageSync } from '../../sources/http/pages';
 import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { PageWindow } from '../../ui/PageWindow';
 import { fmtDate, Icon } from '../../ui/primitives';
+import { cleanTitle, saveLesson } from './saveLesson';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const SYNC_LABEL: Record<PageSync, string> = { saved: 'Saved', saving: 'Saving…', device: 'Saved on this device', offline: 'Offline: will send when back' };
@@ -19,8 +20,75 @@ export function usePages(store: PageStore, kind: PageRow['kind']) {
 
 export const blankPage = (type: string | null): Omit<PageRow, 'version' | 'updated_at'> => ({ id: crypto.randomUUID(), kind: 'page', title: '', type, day: today(), doc: [], text: '', props: {} });
 
+/**
+ * "+ Lesson" while writing a page: paste the point, and it's saved as a Knowledge note linked to this page
+ * (and so its date), without leaving the page. The page's lessons show as chips.
+ */
+function PageLessons({ store, page, onOpen, ensure }: { store: PageStore; page: { id: string; type: string | null; title: string }; onOpen?: (lessonId: string) => void; ensure: () => void }) {
+  const { pages: rows } = usePages(store, 'lesson');
+  const mine = rows.map(rowToLesson).filter((l) => l.pageId === page.id);
+  const [form, setForm] = useState<{ title: string; notes: string } | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const save = () => {
+    if (!form || !cleanTitle(form.title)) return;
+    ensure();
+    const from = [page.type, page.title].filter(Boolean).join(': ') || null;
+    saveLesson({ title: cleanTitle(form.title), stage: 'Note', setup: null, rule: null, from, link: null, notes: form.notes.trim() || null, doc: textDoc(form.notes), pageId: page.id }, null, { pages: store });
+    setSaved(cleanTitle(form.title));
+    setForm(null);
+  };
+  return (
+    <div className="page-lessons">
+      <div className="page-lessons__row">
+        {mine.map((l) =>
+          onOpen ? (
+            <button key={l.id} type="button" className="lesson-chip__tag page-lessons__chip" onClick={() => onOpen(l.id)} title="Open in Knowledge">
+              <Icon name="book" size={12} /> {l.title}
+            </button>
+          ) : (
+            <span key={l.id} className="lesson-chip__tag page-lessons__chip">
+              <Icon name="book" size={12} /> {l.title}
+            </span>
+          ),
+        )}
+        {!form && (
+          <button type="button" className="btn btn--sm" onClick={() => (setForm({ title: '', notes: '' }), setSaved(null))}>
+            + Lesson
+          </button>
+        )}
+        {saved && !form && (
+          <span className="small muted" role="status">
+            Saved “{saved}” to Knowledge.
+          </span>
+        )}
+      </div>
+      {form && (
+        <form
+          className="page-lessons__form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <input className="input input--sm" aria-label="Lesson" placeholder="The lesson in a few words" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={120} autoFocus />
+          <textarea className="input page-lessons__notes" rows={3} aria-label="Detail" placeholder="Paste the detail: what was said, the example, the numbers" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+          <div className="page-lessons__foot">
+            <span className="small muted">Saved as a note in Knowledge, linked to this page.</span>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setForm(null)}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn--primary btn--sm" disabled={!cleanTitle(form.title)}>
+              Save lesson
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 /** The page itself: type, date, title and the free-flowing body. Used in the window and the popped-out tab. */
-export function PageSheet({ store, start, types, remote }: { store: PageStore; start: Omit<PageRow, 'version' | 'updated_at'>; types: string[]; remote: boolean }) {
+export function PageSheet({ store, start, types, remote, onLesson }: { store: PageStore; start: Omit<PageRow, 'version' | 'updated_at'>; types: string[]; remote: boolean; onLesson?: (lessonId: string) => void }) {
   const [page, setPage] = useState(start);
   const current = useRef(start);
   const [isNew] = useState(() => !store.get(start.id));
@@ -48,6 +116,7 @@ export function PageSheet({ store, start, types, remote }: { store: PageStore; s
         </label>
       </div>
       <input className="moment-page__title lesson-title" aria-label="Title" placeholder="Untitled" value={page.title} onChange={(e) => save({ title: e.target.value.slice(0, 120) })} autoFocus={isNew} />
+      <PageLessons store={store} page={page} onOpen={onLesson} ensure={() => !store.get(page.id) && save({})} />
       <LazyPageEditor doc={page.doc} remote={remote} placeholder="Write, paste photos, or type / for headings and lists" onChange={(doc, text) => save({ doc, text })} />
     </article>
   );
@@ -58,7 +127,7 @@ export function popOut(id: string, remote: boolean) {
   window.open(`${location.pathname}#/popout/page/${encodeURIComponent(id)}${remote ? '' : '?local=1'}`, `tradelens-page-${id}`, 'popup,width=600,height=900');
 }
 
-function PageWindowFor({ store, start, types, remote, onClose }: { store: PageStore; start: Omit<PageRow, 'version' | 'updated_at'>; types: string[]; remote: boolean; onClose: () => void }) {
+function PageWindowFor({ store, start, types, remote, onClose, onLesson }: { store: PageStore; start: Omit<PageRow, 'version' | 'updated_at'>; types: string[]; remote: boolean; onClose: () => void; onLesson?: (lessonId: string) => void }) {
   const { state } = usePages(store, 'page');
   const saved = store.get(start.id);
   const [confirm, setConfirm] = useState(false);
@@ -99,7 +168,7 @@ function PageWindowFor({ store, start, types, remote, onClose }: { store: PageSt
       }
     >
       <div className="moment-page">
-        <PageSheet store={store} start={saved ?? start} types={types} remote={remote} />
+        <PageSheet store={store} start={saved ?? start} types={types} remote={remote} onLesson={onLesson && ((id) => (onClose(), onLesson(id)))} />
       </div>
     </PageWindow>
   );
@@ -124,7 +193,15 @@ function PageList({ pages, onOpen, showType }: { pages: PageRow[]; onOpen: (p: P
 }
 
 /** Lab › Pages: one panel per type (Webinar, Trade recap…), each listing its pages by date. */
-export function PagesView({ store, remote, newAt }: { store: PageStore; remote: boolean; /** Changes when "+ New page" is pressed. */ newAt: number }) {
+export function PagesView({ store, remote, newAt, openId, onLesson }: {
+  store: PageStore;
+  remote: boolean;
+  /** Changes when "+ New page" is pressed. */
+  newAt: number;
+  /** A page to open, e.g. from a lesson's "From" link. */
+  openId?: string | null;
+  onLesson?: (lessonId: string) => void;
+}) {
   const { pages } = usePages(store, 'page');
   const [type, setType] = useState<string | null>(() => new URLSearchParams(location.hash.split('?')[1] ?? '').get('type'));
   const [q, setQ] = useState('');
@@ -134,6 +211,10 @@ export function PagesView({ store, remote, newAt }: { store: PageStore; remote: 
   useEffect(() => {
     if (newAt) setOpen(blankPage(type));
   }, [newAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const p = openId ? store.get(openId) : undefined;
+    if (p) setOpen(p);
+  }, [openId, store]);
   const pick = (t: string | null) => {
     setType(t);
     history.replaceState(null, '', t ? `#/lab?tab=pages&type=${encodeURIComponent(t)}` : '#/lab?tab=pages');
@@ -191,7 +272,7 @@ export function PagesView({ store, remote, newAt }: { store: PageStore; remote: 
           )}
         </section>
       )}
-      {open && <PageWindowFor key={open.id} store={store} start={open} types={types.map((t) => t.name).filter((n) => n !== 'Other')} remote={remote} onClose={() => setOpen(null)} />}
+      {open && <PageWindowFor key={open.id} store={store} start={open} types={types.map((t) => t.name).filter((n) => n !== 'Other')} remote={remote} onClose={() => setOpen(null)} onLesson={onLesson} />}
     </>
   );
 }
