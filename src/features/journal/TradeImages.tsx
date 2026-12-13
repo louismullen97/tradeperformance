@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { plainError } from '../../domain/plainError';
 import { tradeImages, type TradeImage } from '../../domain/trades/images';
-import type { StandardTrade } from '../../domain/trades/types';
+import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
+import { uploadImage } from '../../sources/http/db';
+import { toShot } from '../moments/MomentDialog';
 import { fetchTradeImages } from '../../sources/http/reviewPublisher';
 import { Icon, Spinner } from '../../ui/primitives';
 
@@ -110,5 +112,33 @@ export function TradeImages({
         )}
       </dialog>
     </div>
+  );
+}
+
+/** Adds photos to a trade kept in Tradelens (not Notion): they go to the account's image store. */
+export function AddPhotos({ trade, onEdit }: { trade: StandardTrade; onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void }) {
+  const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
+  const add = async (files: FileList | null) => {
+    const picked = [...(files ?? [])].filter((f) => f.type.startsWith('image/')).slice(0, 6);
+    if (!picked.length) return;
+    setState({ busy: true });
+    try {
+      const urls = await Promise.all(picked.map(async (f) => uploadImage(await toShot(f, 'trade'))));
+      const have = Array.isArray(trade.optional.screenshots) ? (trade.optional.screenshots as string[]) : [];
+      onEdit(trade, { screenshots: [...have, ...urls] });
+      setState({});
+    } catch (e) {
+      setState({ error: plainError(e, "Couldn't save the photos.") });
+    }
+  };
+  return (
+    <p className="trade-images__add">
+      <label className="photos__add">
+        {state.busy ? <Spinner /> : <Icon name="image" size={14} />}
+        {state.busy ? 'Saving photos…' : 'Add photos'}
+        <input type="file" accept="image/*" multiple hidden disabled={state.busy} onChange={(e) => (void add(e.target.files), (e.target.value = ''))} />
+      </label>
+      {state.error && <span className="small num--neg" role="alert"> {state.error}</span>}
+    </p>
   );
 }

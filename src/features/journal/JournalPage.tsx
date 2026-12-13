@@ -3,7 +3,7 @@ import { momentDay, momentTime, tradeMoment, type Moment } from '../../domain/mo
 import { filterTrades, journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
 import { TradeFilters } from './TradeFilters';
 import { REVIEW_STATUS, reviewState, type ReviewState } from '../../domain/review/tradeReview';
-import { TradeImages } from './TradeImages';
+import { AddPhotos, TradeImages } from './TradeImages';
 import { plainError } from '../../domain/plainError';
 import { ensureColumn, trashPage } from '../../sources/http/reviewPublisher';
 import { TradeAssessment } from '../review/RatingReview';
@@ -416,7 +416,9 @@ export function JournalPage({
                     {open && (
                       <tr className="detail-row">
                         <td colSpan={10 + Number(hasAmount) + Number(hasManagement)}>
-                          <TradeImages trade={t} live={live} />
+                          {/* Keyed by its photos so one just added shows at once. */}
+                          <TradeImages key={String(t.optional.screenshots)} trade={t} live={live} />
+                          {t.source.kind !== 'notion' && <AddPhotos trade={t} onEdit={editing.onEdit} />}
                           <div className="trade-detail">
                             <div>
                               <div className="eyebrow">Notes</div>

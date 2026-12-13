@@ -2980,6 +2980,11 @@ button.highlight:hover {
   padding: var(--space-4) var(--space-5) 0;
   white-space: normal;
 }
+.trade-images__add {
+  margin: 0;
+  padding: var(--space-3) var(--space-5) 0;
+  white-space: normal;
+}
 .trade-images__list {
   display: flex;
   flex-wrap: wrap;
