@@ -6,15 +6,15 @@ const mem = (): Storage => {
   const m = new Map<string, string>();
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k), clear: () => m.clear(), key: () => null, length: 0 } as Storage;
 };
-const p: LabProject = { datasetId: 'ds1', name: 'Trade recaps', goal: 60, verdict: 'Testing', created: '2026-12-14' };
+const p: LabProject = { datasetId: 'ds1', name: 'Trade recaps', verdict: 'Testing', created: '2026-12-14' };
 const t = (status?: string, source?: string) => ({ id: 'x', source: { datasetId: 'ds1' }, optional: { trade_status: status, trade_source: source } }) as unknown as StandardTrade;
 
 describe('lab projects', () => {
   it('saves, replaces and removes', () => {
     const s = mem();
     saveLabProject(p, s);
-    saveLabProject({ ...p, goal: 30 }, s);
-    expect(loadLabProjects(s)).toEqual([{ ...p, goal: 30 }]);
+    saveLabProject({ ...p, verdict: 'Adopt' }, s);
+    expect(loadLabProjects(s)).toEqual([{ ...p, verdict: 'Adopt' }]);
     removeLabProject('ds1', s);
     expect(loadLabProjects(s)).toEqual([]);
   });

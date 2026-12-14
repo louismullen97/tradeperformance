@@ -59,7 +59,7 @@ export function ProjectPage({ datasetId, tab, trades: repo, sync, connector, liv
         title={p.name}
         description={
           <>
-            {n}/{p.goal} trades
+            {n} trade{n === 1 ? '' : 's'}
             {s.summary.avgR !== null && (
               <>
                 {' · '}
@@ -83,9 +83,6 @@ export function ProjectPage({ datasetId, tab, trades: repo, sync, connector, liv
         activeTab={tab}
       />
       <div className="project-bar">
-        <div className="test-bar" role="progressbar" aria-valuemin={0} aria-valuemax={p.goal} aria-valuenow={n} aria-label="Trades logged">
-          <span style={{ width: `${Math.min(1, n / Math.max(1, p.goal)) * 100}%` }} />
-        </div>
         <div className="segmented" role="radiogroup" aria-label="Verdict">
           {LAB_VERDICTS.map((v) => (
             <button key={v} role="radio" aria-checked={p.verdict === v} className={p.verdict === v ? 'is-active' : ''} onClick={() => save({ ...p, verdict: v })}>
@@ -93,10 +90,6 @@ export function ProjectPage({ datasetId, tab, trades: repo, sync, connector, liv
             </button>
           ))}
         </div>
-        <label className="small muted">
-          Goal{' '}
-          <input className="input input--sm" type="number" min={1} max={999} style={{ width: '5em' }} value={p.goal} onChange={(e) => save({ ...p, goal: Math.max(1, Math.min(999, Number(e.target.value) || 1)) })} />
-        </label>
         <button
           className="link small"
           onClick={() => {

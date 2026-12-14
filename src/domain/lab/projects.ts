@@ -14,8 +14,6 @@ export type LabVerdict = (typeof LAB_VERDICTS)[number];
 export interface LabProject {
   datasetId: string;
   name: string;
-  /** Trades to log before deciding. */
-  goal: number;
   verdict: LabVerdict;
   created: string;
 }
