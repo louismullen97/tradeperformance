@@ -20,3 +20,10 @@ Saved 13 Dec 2026. Nothing here is being worked on until Louis picks it up.
    showing just that forecast, read-only, with no sign-in. Can follow the embed widgets' pattern
    (`server/embed/`, secret token in the address). Needs: stored snapshot or live read, images served
    publicly for that page only, an Unpublish button, and care that nothing else leaks.
+
+## Next: test journals (agreed 14 Dec 2026)
+
+1. **v1** — Lab → Testing: "New test journal" asks only for a name and creates a Notion database with the main journal's columns. Log trade gets a clear "Log to: Live / <test journal>" choice (remembered for the session only). Each test journal is its own source in Analyse and in the gap analysis. Retire the old Tests form.
+2. **v2** — Tags per test journal, with "promote to main journal".
+3. **v3** — Tags per setup, ticked on each setup page in the Trading plan (one tag list, filtered by setup).
+4. **With sign-up** — Strategy starter lists (5 good / 5 bad tags per strategy), built from what v1–v3 show.
