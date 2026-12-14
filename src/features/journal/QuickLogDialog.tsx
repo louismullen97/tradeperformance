@@ -22,7 +22,7 @@ import { uploadImage } from '../../sources/http/db';
 /** Three short steps instead of one long sheet; you can log from any step once the trade's basics are in. */
 const STEPS = [
   { title: 'The trade', fields: ['currency_pair', 'setup', 'direction', 'risk_percentage', 'trade_date', 'account', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style'] },
-  { title: 'Why you took it', fields: ['pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'execution_rating'] },
+  { title: 'Why you took it', fields: ['pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'trade_location', 'trade_grade', 'execution_rating'] },
   { title: 'Notes & photos', fields: [] },
 ];
 /** Older tag columns, hidden once the journal has the pre-trade ones. */
