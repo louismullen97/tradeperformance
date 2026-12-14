@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { backtestOnly, tradeStatus, type TradeStatus } from '../../domain/trades/status';
+import { HQ_RATING, isHQ } from '../../domain/trades/hq';
 import type { StandardTrade } from '../../domain/trades/types';
 import { testQuery, type StrategyTest } from '../../domain/tests/tests';
 import { filterTrades } from '../../domain/journal/journalQuery';
@@ -25,6 +26,8 @@ export interface AnalyseSelection {
   modes: AnalyseMode[];
   /** Backtest projects (Lab tests) to include; empty means every backtest. */
   tests: string[];
+  /** Only high-quality trades (see isHQ). */
+  hq?: boolean;
 }
 const MODES: { key: AnalyseMode; label: string }[] = [
   { key: 'taken', label: 'Taken' },
@@ -41,7 +44,7 @@ export function parseSelection(raw: string | null): AnalyseSelection {
   try {
     const v = JSON.parse(raw ?? '');
     const modes = MODES.map((m) => m.key).filter((k) => Array.isArray(v?.modes) && v.modes.includes(k));
-    return modes.length ? { modes, tests: Array.isArray(v.tests) ? v.tests.filter((t: unknown) => typeof t === 'string') : [] } : TAKEN;
+    return modes.length ? { modes, tests: Array.isArray(v.tests) ? v.tests.filter((t: unknown) => typeof t === 'string') : [], ...(v.hq === true && { hq: true }) } : TAKEN;
   } catch {
     return TAKEN;
   }
@@ -54,9 +57,9 @@ const readSelection = (): AnalyseSelection => {
   }
 };
 /** Which trades Analyse reads; `tests` narrows the backtests to those projects (empty = all). */
-export function setAnalyseMode(modes: AnalyseMode[], tests: string[] = []) {
+export function setAnalyseMode(modes: AnalyseMode[], tests: string[] = [], hq = readSelection().hq) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ modes: modes.length ? modes : ['taken'], tests }));
+    localStorage.setItem(KEY, JSON.stringify({ modes: modes.length ? modes : ['taken'], tests, hq }));
   } catch {
     /* optional */
   }
@@ -71,7 +74,7 @@ export function useAnalyseMode() {
   }, []);
   return sel;
 }
-export const selectionKey = (s: AnalyseSelection) => `${s.modes.join('+')}:${s.tests.join('+')}`;
+export const selectionKey = (s: AnalyseSelection) => `${s.modes.join('+')}:${s.tests.join('+')}:${s.hq ? 'hq' : ''}`;
 
 // Trades per mode for the switch labels; App counts them from the full list.
 let counts: Partial<Record<AnalyseMode, number>> = {};
@@ -92,19 +95,20 @@ export function analysedTrades(all: StandardTrade[], sel: AnalyseSelection, test
   return all
     .filter((t) => {
       const s = tradeStatus(t);
-      return s !== 'open' && sel.modes.includes(s) && (s !== 'backtest' || !inTests || inTests.has(t.id));
+      return s !== 'open' && sel.modes.includes(s) && (s !== 'backtest' || !inTests || inTests.has(t.id)) && (!sel.hq || isHQ(t));
     })
     .map((t) => ({ ...t, optional: { ...t.optional, trade_status: null, analysed_as: TYPE_LABEL[tradeStatus(t) as AnalyseMode] } }));
 }
 
 export function analysedView(repo: TradeRepository, sel: AnalyseSelection, tests: { list(): Promise<StrategyTest[]> }): TradeRepository {
   // Taken alone reads the journal as it is (Psychology still compares the missed trades in it).
-  if (sel.modes.length === 1 && sel.modes[0] === 'taken') return repo;
+  if (sel.modes.length === 1 && sel.modes[0] === 'taken' && !sel.hq) return repo;
   const list = async () => analysedTrades(await repo.list(), sel, await tests.list());
   return { list, count: async () => (await list()).length, upsertMany: (t) => repo.upsertMany(t), removeDataset: (id) => repo.removeDataset(id), remove: (id) => repo.remove(id) };
 }
 
 function describe(sel: AnalyseSelection): string | undefined {
+  if (sel.hq) return `Only HQ trades: rated ${HQ_RATING}+ and not graded Invalid.`;
   if (sel.modes.length === 1 && sel.modes[0] === 'taken') return undefined;
   const names = sel.modes.map((m) => ({ taken: 'taken trades', missed: 'missed trades', backtest: 'backtests' })[m]);
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
@@ -144,6 +148,9 @@ export function PerformanceTabs({ active, description, actions }: { active: Anal
                 );
               })}
             </div>
+            <button className={`pill ${sel.hq ? 'is-active' : ''}`} aria-pressed={!!sel.hq} title={`Only trades rated ${HQ_RATING}+ and not graded Invalid`} onClick={() => setAnalyseMode(sel.modes, sel.tests, !sel.hq)}>
+              HQ only
+            </button>
           </>
         }
       />

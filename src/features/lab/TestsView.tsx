@@ -345,9 +345,6 @@ export function TestsView({ trades, tests, services, reload, onLesson }: { trade
       ) : (
         <div className="lab-grid">
           <section className="panel lab-list" aria-label="Tests">
-            <button className="btn btn--primary btn--sm" onClick={() => setEditing({ test: null })}>
-              + New test
-            </button>
             {list.map((t) => {
               const res = testResults(t, trades);
               return (
