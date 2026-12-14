@@ -3,30 +3,22 @@ import { summarise, type TradeSummary } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
 
 /**
- * Lab projects: a backtest, your mentor's trade recaps, or challenge trades. Each is its own
- * Notion database of trades; Tradelens keeps their trades out of your live stats (stamped as
- * backtests, with the project as their Source) and shows them in the Lab and Analyse → Lab.
+ * Lab projects: anything you test away from your live journal (a backtest, mentor recaps,
+ * challenge trades), named by you. Each is its own Notion database of trades; Tradelens keeps
+ * their trades out of your live stats (stamped as backtests, with the project as their Source)
+ * and shows them in the Lab and in Analyse → Lab.
  */
-export const LAB_TYPES = ['Backtest', 'Trade recap', 'Challenge'] as const;
-export type LabType = (typeof LAB_TYPES)[number];
 export const LAB_VERDICTS = ['Testing', 'Adopt', 'Drop'] as const;
 export type LabVerdict = (typeof LAB_VERDICTS)[number];
 
 export interface LabProject {
   datasetId: string;
   name: string;
-  type: LabType;
   /** Trades to log before deciding. */
   goal: number;
   verdict: LabVerdict;
   created: string;
 }
-
-export const LAB_TYPE_HINT: Record<LabType, string> = {
-  Backtest: 'Prove or drop an idea',
-  'Trade recap': "Your mentor's trades",
-  Challenge: 'Small-risk live trades',
-};
 
 const KEY = 'tradelens.labProjects.v1';
 
@@ -53,6 +45,17 @@ export function removeLabProject(datasetId: string, storage: Storage = localStor
   mirrored(KEY, storage);
   return list;
 }
+
+/** A project's own Performance and Journal pages: the Analyse overview and the Journal, showing only its trades. */
+export interface ProjectScope {
+  datasetId: string;
+  performance: string;
+  journal: string;
+}
+export const projectScope = (datasetId: string): ProjectScope => {
+  const base = `#/lab/project/${encodeURIComponent(datasetId)}`;
+  return { datasetId, performance: base, journal: `${base}/journal` };
+};
 
 export const labProjectFor = (datasetId: string, projects = loadLabProjects()) => projects.find((p) => p.datasetId === datasetId) ?? null;
 

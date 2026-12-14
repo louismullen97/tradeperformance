@@ -21,6 +21,7 @@ import { takenOnly } from '../../domain/trades/status';
 import { hasTags, type TagRef } from '../../domain/analytics/strategy';
 import { BreakdownTable, DivergingBar, MIN_SAMPLE } from './BreakdownTable';
 import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
+import type { ProjectScope } from '../../domain/lab/projects';
 import { PerformanceTabs } from './PerformanceTabs';
 import { FilterSelect } from '../../ui/FilterSelect';
 import { fmtDate, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
@@ -29,14 +30,15 @@ import { fmtDate, fmtPct, fmtR, fmtWinRate, Icon, signTone, Stat } from '../../u
 /** Dimensions offered as filters, in the order traders think about them. */
 const FILTER_KEYS = ['strategy', 'timeframe', 'management_style', 'trading_session', 'currency_pair', 'direction', 'entry_type', 'account'];
 
-export function PerformanceOverview({ trades: repo }: { trades: TradeRepository }) {
+/** `scope`: inside a Lab project, without the Analyse header, its links staying in the project. */
+export function PerformanceOverview({ trades: repo, scope }: { trades: TradeRepository; scope?: ProjectScope }) {
   const [all, setAll] = useState<StandardTrade[] | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
   // Filters live in the URL, in the Journal's format, so "these trades" link both ways.
   const [query, setQueryState] = useState<JournalQuery>(() => parseJournalQuery(location.hash));
   const setQuery = (q: JournalQuery) => {
     setQueryState(q);
-    history.replaceState(null, '', journalLink(q, '#/performance'));
+    history.replaceState(null, '', journalLink(q, scope?.performance ?? '#/performance'));
   };
   const dims = query.dims;
   const setDims = (d: Record<string, string>) => setQuery({ ...query, dims: d });
@@ -82,7 +84,7 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
 
   return (
     <div className="page">
-      <PerformanceTabs active="overview" />
+      {!scope && <PerformanceTabs active="overview" />}
 
       {all.length === 0 ? (
         <div className="panel empty-state">
@@ -135,7 +137,7 @@ export function PerformanceOverview({ trades: repo }: { trades: TradeRepository 
               )}
             </div>
             {filtered && (
-              <a className="link small filter-bar__end" href={journalLink(query)}>
+              <a className="link small filter-bar__end" href={journalLink(query, scope?.journal)}>
                 View these {trades.length} trades in the Journal <Icon name="arrowRight" size={12} />
               </a>
             )}

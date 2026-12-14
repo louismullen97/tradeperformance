@@ -4862,6 +4862,8 @@ button.tp-more:hover {
 .test-ring circle { fill: none; stroke-width: 4; }
 .test-ring__track { stroke: var(--border); }
 .test-ring__fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 0.4s ease; }
+.project-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); }
+.project-bar > .test-bar { flex: 1 1 100%; }
 .test-bar { height: 6px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; }
 .test-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.4s ease; }
 .test-table th[scope='row'] { font-weight: var(--weight-medium); color: var(--text-3); }

@@ -121,16 +121,19 @@ export function QuickLogDialog({
 
   // Your Trading Centre journal; Lab projects being tested can be picked instead.
   const home = () => (datasets.some((d) => d.id === centreTarget('trades')) ? centreTarget('trades')! : datasets[0]?.id) || '';
-  const projects = useMemo(() => (open && !local ? loadLabProjects().filter((p) => p.verdict === 'Testing') : []), [open, local]);
+  // Projects still being tested, plus one opened from its own page whatever its verdict.
+  const projects = useMemo(() => (open && !local ? loadLabProjects().filter((p) => p.verdict === 'Testing' || p.datasetId === datasetId) : []), [open, local, datasetId]);
   const project = projects.find((p) => p.datasetId === datasetId) ?? null;
   useEffect(() => {
     if (open) {
       const kept = keep.current;
+      // A project's "Log trade" opens with that project picked.
+      const lab = typeof prefill?.lab_project === 'string' ? prefill.lab_project : null;
       if (!keep.current || prefill) {
         // A test's "+ Log result" prefills trade_status: backtest, which picks the Backtest button instead.
-        const { trade_status: pickKind, ...rest } = prefill ?? {};
+        const { trade_status: pickKind, lab_project: _lab, ...rest } = prefill ?? {};
         setValues({ ...remembered(), trade_date: today(), ...rest });
-        setKind(pickKind === 'backtest' || pickKind === 'missed' ? pickKind : 'taken');
+        setKind(lab ? 'backtest' : pickKind === 'backtest' || pickKind === 'missed' ? pickKind : 'taken');
         setShots([]);
         setNotes('');
         setStep(0);
@@ -138,7 +141,7 @@ export function QuickLogDialog({
       keep.current = false;
       setState(failed.current ? { kind: 'error', message: failed.current } : { kind: 'idle' });
       failed.current = null;
-      setDatasetId((id) => (kept && id) || home());
+      setDatasetId((id) => lab ?? ((kept && id) || home()));
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 

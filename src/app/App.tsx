@@ -30,6 +30,7 @@ import { SettingsPage } from '../features/settings/SettingsPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { MomentDialog } from '../features/moments/MomentDialog';
 import { LabPage } from '../features/lab/LabPage';
+import { ProjectPage } from '../features/lab/ProjectPage';
 import { LessonsContext } from '../features/lab/saveLesson';
 import type { PageStore } from '../sources/http/pages';
 import type { Lesson } from '../domain/lessons/lessons';
@@ -55,6 +56,8 @@ interface Route {
   psych: 'overview' | 'flow';
   /** Strategy page setup key (#/strategy/3%20touch). */
   setup?: string;
+  /** Lab project (#/lab/project/<database id>[/journal]). */
+  project?: { id: string; tab: 'performance' | 'journal' };
 }
 
 const VIEWS: View[] = ['overview', 'journal', 'performance', 'strategy', 'plan', 'review', 'psychology', 'missed', 'lab', 'imports', 'accounts', 'settings'];
@@ -78,6 +81,7 @@ function routeFromHash(fallback: View): Route {
     period: sub === 'month' || sub === 'week' || sub === 'quarter' ? sub : 'day',
     date: sub === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(extra ?? '') ? extra : undefined,
     setup: (head === 'strategy' || head === 'plan') && sub ? safeDecode(sub) : undefined,
+    project: head === 'lab' && sub === 'project' && extra ? { id: safeDecode(extra), tab: location.hash.split('?')[0].endsWith('/journal') ? 'journal' : 'performance' } : undefined,
   };
 }
 
@@ -303,7 +307,7 @@ export function App({
   const analysed = useMemo(() => analysedView(trades, analyseSel, tests), [analyseMode, trades, tests]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => void trades.list().then((l) => setAnalyseCounts({ taken: takenOnly(l).length, missed: missedOnly(l).length, backtest: backtestOnly(l).length })), [trades, route.view]);
 
-  const { view, sub, period, psych, date, setup } = route;
+  const { view, sub, period, psych, date, setup, project } = route;
   const crumb =
     view === 'performance' && sub !== 'overview' ? SUB_LABEL[sub] : view === 'review' ? SUB_LABEL[period] : view === 'psychology' && psych === 'flow' ? SUB_LABEL.flow : undefined;
   return (
@@ -425,7 +429,10 @@ export function App({
         {view === 'psychology' && psych === 'overview' && <PsychologyPage key={analyseMode} trades={analysed} flow={flow} moments={moments} />}
         {view === 'psychology' && psych === 'flow' && <FlowZonePage key={analyseMode} trades={analysed} flow={flow} />}
         {view === 'missed' && <MissedTradesPage trades={trades} />}
-        {view === 'lab' && <LabPage trades={trades} services={lessonServices} />}
+        {view === 'lab' && !project && <LabPage trades={trades} services={lessonServices} />}
+        {view === 'lab' && project && (
+          <ProjectPage datasetId={project.id} tab={project.tab} trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} onLog={canLog ? (p) => void openLog(p) : undefined} />
+        )}
         {view === 'imports' && <ImportWizard services={services} />}
         {view === 'settings' && <SettingsPage services={services} trades={trades} live={!demo} account={account} />}
         {view === 'accounts' && <AccountsPage trades={trades} accounts={accounts} services={services} send={sendEdit ?? null} onSaved={() => void runSync(true)} />}

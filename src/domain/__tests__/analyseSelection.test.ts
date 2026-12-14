@@ -4,7 +4,7 @@ import type { StrategyTest } from '../tests/tests';
 import type { StandardTrade } from '../trades/types';
 
 let n = 0;
-const t = (setup: string, trade_status?: string) => ({ id: `a${++n}`, trade_date: '2026-12-01', setup, result_r: 1, optional: { trade_status } }) as unknown as StandardTrade;
+const t = (setup: string, trade_status?: string, datasetId = 'journal') => ({ id: `a${++n}`, trade_date: '2026-12-01', setup, result_r: 1, optional: { trade_status }, source: { datasetId } }) as unknown as StandardTrade;
 const test = (id: string, setup: string) => ({ id, title: setup, filter: `setup=${encodeURIComponent(setup)}` }) as StrategyTest;
 
 describe('Analyse selection', () => {
@@ -23,6 +23,10 @@ describe('Analyse selection', () => {
   it('keeps only the backtests of the chosen projects', () => {
     const out = analysedTrades(all, { modes: ['backtest'], tests: ['t2', 't3'] }, tests);
     expect(out.map((x) => x.setup)).toEqual(['2 Touch', '3 Touch']);
+  });
+  it('keeps only the trades of the chosen Lab project, by its database', () => {
+    const mixed = [...all, t('3 Touch', 'backtest', 'proj3'), t('Recap', 'backtest', 'recaps')];
+    expect(analysedTrades(mixed, { modes: ['backtest'], tests: ['proj3'] }, tests).map((x) => x.setup)).toEqual(['3 Touch']);
   });
   it('reads the old single choice and falls back to taken', () => {
     expect(parseSelection('missed')).toEqual({ modes: ['missed'], tests: [] });
