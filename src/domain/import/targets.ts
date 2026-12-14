@@ -1,3 +1,4 @@
+import { markLabTrades } from '../lab/projects';
 import { ACCOUNT_FIELDS, type AccountProfile, type AccountRepository } from '../accounts/accounts';
 import { FLOW_FIELDS, type FlowEntry, type FlowRepository } from '../flow/flow';
 import type { FieldDefinition } from '../fields/types';
@@ -76,7 +77,7 @@ export function createTradeTarget(repo: TradeRepository): ImportTarget {
       const batch = buildImportBatch(report, decisions, dataset, config, TRADE_FIELDS);
       // Importing a database by hand switches it back on if it had been turned off.
       if (isExcluded(dataset.id)) setExcluded(dataset.id, false);
-      const trades = markBacktests(batch.trades, dataset.name);
+      const trades = markLabTrades(markBacktests(batch.trades, dataset.name), dataset.id);
       // Saved in batches so a long import shows its count as it goes.
       for (let i = 0; i < trades.length; i += IMPORT_BATCH) {
         onProgress?.(i, trades.length);

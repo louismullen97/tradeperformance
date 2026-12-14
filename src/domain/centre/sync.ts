@@ -5,7 +5,8 @@ import { reconcileMapping } from '../mapping/reconcile';
 import { evaluateMapping } from '../mapping/evaluate';
 import type { DataSourceConnector, SourceDataset, SourceSchema } from '../source/types';
 import { validateRecords } from '../validation/validate';
-import { detectRoles, type CentreRole, type Detection } from './detect';
+import { detectRoles, scoreRole, type CentreRole, type Detection } from './detect';
+import { loadLabProjects } from '../lab/projects';
 import { loadCentre, saveCentre, type CentreSettings } from './settings';
 
 export type SyncOutcome = { status: 'synced'; result: ImportResult } | { status: 'linked' } | { status: 'off' } | { status: 'needs_mapping'; message: string } | { status: 'error'; message: string };
@@ -16,7 +17,9 @@ export async function detectCentre(connector: DataSourceConnector, targets: Impo
   const inputs: { dataset: SourceDataset; schema: SourceSchema }[] = [];
   for (const dataset of datasets) inputs.push({ dataset, schema: await connector.getSchema(dataset.id) });
   const fields = Object.fromEntries(targets.map((t) => [t.key, t.fields])) as Parameters<typeof detectRoles>[1];
-  return detectRoles(inputs, fields);
+  const lab = new Set(loadLabProjects().map((p) => p.datasetId));
+  // A Lab project is always a trade database, whatever its name or columns suggest.
+  return detectRoles(inputs, fields).map((d) => (lab.has(d.dataset.id) && d.role !== 'trades' && fields.trades ? { ...d, role: 'trades', candidate: scoreRole('trades', fields.trades, d.dataset, d.schema) } : d));
 }
 
 /**

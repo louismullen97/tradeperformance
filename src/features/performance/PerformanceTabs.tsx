@@ -29,7 +29,7 @@ export interface AnalyseSelection {
 const MODES: { key: AnalyseMode; label: string }[] = [
   { key: 'taken', label: 'Taken' },
   { key: 'missed', label: 'Missed' },
-  { key: 'backtest', label: 'Backtests' },
+  { key: 'backtest', label: 'Lab' },
 ];
 const TYPE_LABEL: Record<AnalyseMode, string> = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
 const KEY = 'tradelens.analyse.v1';

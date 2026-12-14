@@ -15,6 +15,7 @@ import { TradeImages } from '../journal/TradeImages';
 import type { StrategyTest } from '../../domain/tests/tests';
 import { pageLabel, type PageRow } from '../../domain/pages/pages';
 import { PagesView } from './PagesView';
+import { ProjectsView } from './ProjectsView';
 import { TestsView } from './TestsView';
 import { cleanTitle, deleteLesson, renameOnTrades, saveLesson, type LessonDraft, type LessonServices } from './saveLesson';
 
@@ -363,7 +364,10 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
       </div>
       {note && <p className="small muted" role="status">{note}</p>}
       {area === 'tests' ? (
-        <TestsView
+        <>
+        <ProjectsView trades={all} repo={repo} live={services.live} onTrades={() => void repo.list().then(setAll)} />
+        {tests.length > 0 && <h2 className="section-title">Older tests</h2>}
+        {tests.length > 0 && <TestsView
           trades={all}
           tests={tests}
           services={services}
@@ -375,7 +379,8 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
             goTo('knowledge');
             history.replaceState(null, '', `#/lab?lesson=${encodeURIComponent(id)}`);
           }}
-        />
+        />}
+        </>
       ) : area === 'pages' ? (
         <PagesView
           store={services.pages}
