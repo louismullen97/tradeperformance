@@ -1,5 +1,6 @@
 import { pulse } from '../../ui/motion';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { loadTodayRows, moveRow, saveTodayRows, TODAY_ROW_LABEL, TODAY_ROWS, type TodayRow } from '../../domain/review/todayRows';
 import { createPortal } from 'react-dom';
 import type { LocalStorageRows } from '../../domain/centre/playbook';
 import type { Forecast } from '../../domain/forecast/forecast';
@@ -169,13 +170,47 @@ export function TodayPanel({
   const [peek, setPeek] = useState<Set<string>>(() => new Set(['forecast']));
   const flip = (k: string) => setPeek((p) => (p.has(k) ? new Set([...p].filter((x) => x !== k)) : new Set([...p, k])));
   const [scrolled, setScrolled] = useState(false);
+  // Which rows show, in your order (Customise); hidden rows don't count towards "to do".
+  const [order, setOrderState] = useState(loadTodayRows);
+  const setOrder = (o: TodayRow[]) => (setOrderState(o), saveTodayRows(o));
+  const [customising, setCustomising] = useState(false);
+  const left = (['forecast', 'moment', 'review', 'trade'] as const).filter((k) => order.includes(k) && (rows as unknown as Record<string, DayRow>)[k]?.need).length + (order.includes('habits') ? habitsLeft : 0);
 
   return (
     <section className="panel today-panel" aria-label="Today">
       <header className="today-panel__head">
         <h2 className="today-panel__title">Today</h2>
-        <span className={`today-panel__left ${rows.left + habitsLeft ? '' : 'is-done'}`}>{rows.left + habitsLeft ? `${rows.left + habitsLeft} to do` : 'All done'}</span>
+        <span className={`today-panel__left ${left ? '' : 'is-done'}`}>{left ? `${left} to do` : 'All done'}</span>
+        <button type="button" className="link small today-panel__edit" aria-expanded={customising} onClick={() => setCustomising((c) => !c)}>
+          {customising ? 'Done' : 'Customise'}
+        </button>
       </header>
+      {customising && (
+        <ul className="today-edit" aria-label="Rows in Today">
+          {[...order, ...TODAY_ROWS.filter((k) => !order.includes(k))].map((k) => {
+            const on = order.includes(k);
+            return (
+              <li key={k}>
+                <label>
+                  <input type="checkbox" checked={on} onChange={() => setOrder(on ? order.filter((x) => x !== k) : [...order, k])} /> {TODAY_ROW_LABEL[k]}
+                </label>
+                {on && (
+                  <span className="today-edit__move">
+                    <button type="button" className="icon-btn" aria-label={`Move ${TODAY_ROW_LABEL[k]} up`} disabled={order[0] === k} onClick={() => setOrder(moveRow(order, k, -1))}>
+                      ↑
+                    </button>
+                    <button type="button" className="icon-btn" aria-label={`Move ${TODAY_ROW_LABEL[k]} down`} disabled={order.at(-1) === k} onClick={() => setOrder(moveRow(order, k, 1))}>
+                      ↓
+                    </button>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <RowOrder.Provider value={order}>
+      <div className="tp-rows">
 
       {forecasts && (
         <Row k="forecast" label="Forecast" row={rows.forecast} onOpen={() => forecasts.open(today)} peek={peek} flip={flip}>
@@ -271,6 +306,9 @@ export function TodayPanel({
         <HabitsList today={today} habits={habits} onChange={setHabitsSaved} />
       </Row>
 
+      </div>
+      </RowOrder.Provider>
+
       {createPortal(
       <div className={`toast ${toast ? 'is-on' : ''}`} role="status">
         <span>{toast?.text}</span>
@@ -294,6 +332,8 @@ export function TodayPanel({
   );
 }
 
+const RowOrder = createContext<TodayRow[]>([...TODAY_ROWS]);
+
 function Row({
   k,
   label,
@@ -315,6 +355,8 @@ function Row({
 }) {
   const inside = (Array.isArray(children) ? children : [children]).flat().some(Boolean);
   const isOpen = inside && peek.has(k);
+  const order = useContext(RowOrder);
+  if (!order.includes(k as TodayRow)) return null;
   const body = (
     <>
       <span className="tp-icon" aria-hidden="true">
@@ -329,7 +371,7 @@ function Row({
     </>
   );
   return (
-    <div className={`tp-row ${isOpen ? 'is-open' : ''}`}>
+    <div className={`tp-row ${isOpen ? 'is-open' : ''}`} style={{ order: order.indexOf(k as TodayRow) }}>
       <div className="tp-head">
         {href ? (
           <a className="tp-open" href={href}>

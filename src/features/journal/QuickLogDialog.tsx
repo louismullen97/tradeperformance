@@ -49,6 +49,9 @@ function remember(values: Record<string, TradeFieldValue>) {
 /** Step 1 shows these first, then the rest of the step. */
 const MAIN = ['currency_pair', 'setup', 'direction', 'risk_percentage', 'trade_date', 'account'];
 const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percentage', 'profit_loss_percentage']);
+/** A Lab test: its conditions must be filled in to compare like with like; no account or psychology (it isn't live). */
+const TEST_REQUIRED = new Set([...REQUIRED, 'trading_session', 'timeframe', 'entry_type']);
+const NOT_IN_TESTS = new Set(['account', 'pre_psychology_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'missed_reason']);
 const KIND_LABEL = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -188,13 +191,14 @@ export function QuickLogDialog({
   // A taken trade with no P/L yet is logged as open (when the journal has an Open status) and closed later from the Journal.
   const plOptional = kind === 'taken' && !!openOption;
   const closed = kind === 'taken' && !(plOptional && (values.profit_loss_percentage === undefined || values.profit_loss_percentage === null));
-  const has = (k: string) => !!props?.[k] && (k !== 'missed_reason' || missedTrade) && !(OLD_PRE.includes(k) && props.pre_positive_tags);
+  const required = project ? TEST_REQUIRED : REQUIRED;
+  const has = (k: string) => !!props?.[k] && (k !== 'missed_reason' || missedTrade) && !(OLD_PRE.includes(k) && props.pre_positive_tags) && !(project && NOT_IN_TESTS.has(k));
   // A step with none of its columns in this journal is skipped; Context always has notes and photos.
   const steps = STEPS.map((st, i) => ({ ...st, fields: st.fields.filter(has), last: i === STEPS.length - 1 })).filter((st) => st.fields.length || st.last);
   const at = Math.min(step, steps.length - 1);
   const current = steps[at];
   const set = (k: string, v: TradeFieldValue) => setValues((prev) => ({ ...prev, [k]: v }));
-  const missing = [...REQUIRED].filter((k) => props?.[k] && !(plOptional && k === 'profit_loss_percentage') && (values[k] === undefined || values[k] === null || values[k] === ''));
+  const missing = [...required].filter((k) => props?.[k] && !(plOptional && k === 'profit_loss_percentage') && (values[k] === undefined || values[k] === null || values[k] === ''));
 
   const addFiles = async (files: Iterable<File>) => {
     try {
@@ -247,7 +251,7 @@ export function QuickLogDialog({
     const def = DEF.get(k)!;
     const prop = props![k];
     const base = missedTrade && k === 'profit_loss_percentage' ? 'Would-be P/L %' : def.label;
-    const label = `${base}${plOptional && k === 'profit_loss_percentage' ? ' (blank while it’s open)' : REQUIRED.has(k) ? '' : ' (optional)'}`;
+    const label = `${base}${plOptional && k === 'profit_loss_percentage' ? ' (blank while it’s open)' : required.has(k) ? '' : ' (optional)'}`;
     const v = values[k];
     if (def.valueKind === 'string_list')
       return <TagPicker key={k} label={label} tone="neutral" options={prop.options ?? []} value={Array.isArray(v) ? v : []} onChange={(x) => set(k, x)} />;
@@ -319,7 +323,7 @@ export function QuickLogDialog({
   const pair = typeof values.currency_pair === 'string' ? values.currency_pair : '';
   const date = typeof values.trade_date === 'string' && values.trade_date ? values.trade_date : today();
   return (
-    <PageWindow open={open} title={`Log trade${pair ? ` · ${pair}` : ''}`} status={state.kind === 'error' ? 'Not saved' : undefined} onClose={() => ((keep.current = true), onClose())}>
+    <PageWindow open={open} title={`${project ? 'Log test' : 'Log trade'}${pair ? ` · ${pair}` : ''}`} status={state.kind === 'error' ? 'Not saved' : undefined} onClose={() => ((keep.current = true), onClose())}>
       <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(e.clipboardData.files)}>
         {(kinds.length > 1 || projects.length > 0) && (
           <div className="moment-page__tags">
@@ -344,7 +348,7 @@ export function QuickLogDialog({
           </div>
         )}
         <article className="moment-page__sheet quick-log">
-          <h2 className="moment-page__title">Log trade</h2>
+          <h2 className="moment-page__title">{project ? `Log test · ${project.name}` : 'Log trade'}</h2>
           <p className="moment-page__date">{fmtDate(date)}</p>
           {state.kind === 'error' && (
             <p className="notice notice--error" role="alert">
@@ -406,8 +410,8 @@ export function QuickLogDialog({
             </button>
           )}
           {current?.last || !props ? (
-            <button data-magnetic className="btn btn--primary" onClick={submit} disabled={!props || missing.length > 0 || noTest}>
-              Log trade
+            <button className="btn btn--primary" onClick={submit} disabled={!props || missing.length > 0 || noTest}>
+              {project ? 'Log test' : 'Log trade'}
             </button>
           ) : (
             <button className="btn btn--primary" onClick={() => setStep(at + 1)}>

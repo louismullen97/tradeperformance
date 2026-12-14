@@ -27,3 +27,11 @@ describe('lab projects', () => {
     expect(markLabTrades([t('taken')], 'other', [p])[0].optional.trade_status).toBe('taken');
   });
 });
+
+describe('project balance', () => {
+  it('turns net P/L % into money from the starting balance', async () => {
+    const { projectBalance } = await import('../lab/projects');
+    expect(projectBalance({ ...p, balance: 100000 }, 2.5)).toBe(102500);
+    expect(projectBalance(p, 2.5)).toBeNull();
+  });
+});

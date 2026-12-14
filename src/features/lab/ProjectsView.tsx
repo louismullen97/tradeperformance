@@ -76,11 +76,13 @@ export function ProjectsView({ trades, repo, live, onTrades }: { trades: Standar
 
 function NewProject({ projects, onCancel, onAdded }: { projects: LabProject[]; onCancel: () => void; onAdded: (p: LabProject) => Promise<void> }) {
   const [name, setName] = useState('');
+  const [balance, setBalance] = useState('100000');
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [existing, setExisting] = useState<SourceDataset[] | null>(null);
   const journal = journalId(projects);
-  const project = (datasetId: string, n: string): LabProject => ({ datasetId, name: n, verdict: 'Testing', created: today() });
+  const project = (datasetId: string, n: string): LabProject => ({ datasetId, name: n, verdict: 'Testing', created: today(), ...(Number(balance) > 0 && { balance: Number(balance) }), ...(note.trim() && { note: note.trim() }) });
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -120,6 +122,13 @@ function NewProject({ projects, onCancel, onAdded }: { projects: LabProject[]; o
           {busy ? 'Creating…' : 'Create in Notion'}
         </button>
       </form>
+      <div className="lesson__prompt">
+        <label className="small muted">
+          Starting balance{' '}
+          <input className="input input--sm" type="number" min={0} step={1000} style={{ width: '9em' }} value={balance} onChange={(e) => setBalance(e.target.value)} disabled={busy} />
+        </label>
+        <input className="input input--sm" aria-label="What it is (optional)" placeholder="What it is (optional), e.g. daily swings on majors" value={note} maxLength={140} onChange={(e) => setNote(e.target.value)} disabled={busy} style={{ flex: '1 1 14rem' }} />
+      </div>
       <p className="small muted">Tradelens makes a database next to your journal, with the same pairs, setups and sessions.</p>
       {existing === null ? (
         <p className="small">

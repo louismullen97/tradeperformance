@@ -14,6 +14,10 @@ export type LabVerdict = (typeof LAB_VERDICTS)[number];
 export interface LabProject {
   datasetId: string;
   name: string;
+  /** Starting balance the test is run on (its P/L % turns into money from it). */
+  balance?: number;
+  /** What the project is, in a line. */
+  note?: string;
   verdict: LabVerdict;
   created: string;
 }
@@ -65,6 +69,9 @@ export function markLabTrades<T extends StandardTrade>(trades: T[], datasetId: s
     t.optional.trade_status === 'open' ? t : { ...t, optional: { ...t.optional, trade_status: 'backtest', trade_source: t.optional.trade_source || p.name } },
   );
 }
+
+/** Balance after the project's trades: simple, each trade's P/L % of the starting balance. */
+export const projectBalance = (p: LabProject, netPl: number) => (p.balance ? Math.round(p.balance * (1 + netPl / 100) * 100) / 100 : null);
 
 export interface ProjectStats {
   summary: TradeSummary;

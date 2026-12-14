@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LAB_VERDICTS, loadLabProjects, projectScope, projectStats, removeLabProject, saveLabProject, type LabProject } from '../../domain/lab/projects';
+import { LAB_VERDICTS, loadLabProjects, projectBalance, projectScope, projectStats, removeLabProject, saveLabProject, type LabProject } from '../../domain/lab/projects';
 import type { Moment } from '../../domain/moments/moments';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
@@ -35,7 +35,7 @@ export function ProjectPage({ datasetId, tab, trades: repo, sync, connector, liv
   useEffect(() => void repo.list().then(setAll), [repo]);
   const scope = useMemo(() => projectScope(datasetId), [datasetId]);
   const perf = useMemo(() => performanceView(repo, datasetId), [repo, datasetId]);
-  const back = '#/lab?tab=tests';
+  const back = '#/lab';
 
   if (!p)
     return (
@@ -49,6 +49,8 @@ export function ProjectPage({ datasetId, tab, trades: repo, sync, connector, liv
   const s = projectStats(all, p);
   const n = s.summary.count;
   const save = (next: LabProject) => (saveLabProject(next), setP(next));
+  const money = (v: number) => v.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  const now = projectBalance(p, s.summary.netPl);
 
   return (
     <div className="page">
@@ -59,6 +61,17 @@ export function ProjectPage({ datasetId, tab, trades: repo, sync, connector, liv
         title={p.name}
         description={
           <>
+            {p.note && (
+              <>
+                {p.note}
+                <br />
+              </>
+            )}
+            {now !== null && (
+              <>
+                <span className={signTone(now - p.balance!)}>{money(now)}</span> from {money(p.balance!)} ·{' '}
+              </>
+            )}
             {n} trade{n === 1 ? '' : 's'}
             {s.summary.avgR !== null && (
               <>
@@ -72,7 +85,7 @@ export function ProjectPage({ datasetId, tab, trades: repo, sync, connector, liv
         actions={
           onLog && (
             <button className="btn btn--primary btn--sm" onClick={() => onLog({ lab_project: datasetId })}>
-              Log trade
+              Log test
             </button>
           )
         }
@@ -90,6 +103,10 @@ export function ProjectPage({ datasetId, tab, trades: repo, sync, connector, liv
             </button>
           ))}
         </div>
+        <label className="small muted">
+          Starting balance{' '}
+          <input className="input input--sm" type="number" min={0} step={1000} style={{ width: '8em' }} value={p.balance ?? ''} placeholder="e.g. 100000" onChange={(e) => save({ ...p, balance: Number(e.target.value) > 0 ? Number(e.target.value) : undefined })} />
+        </label>
         <button
           className="link small"
           onClick={() => {

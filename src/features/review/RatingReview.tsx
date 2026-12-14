@@ -107,7 +107,6 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
         <LessonChip t={t} onEdit={onEdit} />
         {has('review_status') && (
           <button
-            data-magnetic
             className={`btn btn--sm trade-card__done ${reviewState(t) === 'reviewed' ? 'is-done' : 'btn--primary'}`}
             aria-pressed={reviewState(t) === 'reviewed'}
             title={reviewState(t) === 'reviewed' ? 'Click to mark it not reviewed' : undefined}

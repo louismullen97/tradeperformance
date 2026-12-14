@@ -133,7 +133,7 @@ function TestWindow({ test, trades, live, onClose, onSave, onDelete }: {
             </button>
           )}
           <span style={{ marginRight: 'auto' }} />
-          <button ref={saveRef} data-magnetic className="btn btn--primary btn--sm" onClick={() => void save()} disabled={sending || !d.title.trim()}>
+          <button ref={saveRef} className="btn btn--primary btn--sm" onClick={() => void save()} disabled={sending || !d.title.trim()}>
             {sending ? (
               <>
                 <Spinner /> Saving…
