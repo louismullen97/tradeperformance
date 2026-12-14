@@ -223,11 +223,13 @@ export function App({
   const [journals, setJournals] = useState<{ id: string; name: string }[] | null>(null);
   const [localTrades, setLocalTrades] = useState<StandardTrade[] | undefined>();
   const [logPrefill, setLogPrefill] = useState<Record<string, TradeFieldValue> | undefined>();
+  const [logPairs, setLogPairs] = useState<string[]>([]);
   const openLog = async (prefill?: Record<string, TradeFieldValue>) => {
     // One at a time: a second trade can't start while the last one is still reaching Notion.
     if (logSave === 'saving') return;
     setLogPrefill(prefill);
     const all = await trades.list();
+    setLogPairs([...new Set(all.map((t) => t.currency_pair).filter(Boolean))].sort());
     // Testers always, and you when Settings says so: the trade is saved in Tradelens, not Notion.
     const local = member || (!demo && logsToTradelens());
     setLocalTrades(local ? all : undefined);
@@ -407,7 +409,7 @@ export function App({
         setups={suggest.setups}
         planned={moment.current ? [] : suggest.planned}
       />
-      {(!demo || member) && <QuickLogDialog local={localTrades} prefill={logPrefill} open={!!journals?.length} onClose={() => {
+      {(!demo || member) && <QuickLogDialog local={localTrades} pairs={logPairs} prefill={logPrefill} open={!!journals?.length} onClose={() => {
             setJournals(null);
             setLinkMoment(null);
           }}

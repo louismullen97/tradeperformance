@@ -12,11 +12,9 @@ import { PageWindow } from '../../ui/PageWindow';
 import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { fmtDate, fmtR, Icon, signTone, Spinner } from '../../ui/primitives';
 import { TradeImages } from '../journal/TradeImages';
-import type { StrategyTest } from '../../domain/tests/tests';
 import { pageLabel, type PageRow } from '../../domain/pages/pages';
 import { PagesView } from './PagesView';
 import { ProjectsView } from './ProjectsView';
-import { TestsView } from './TestsView';
 import { cleanTitle, deleteLesson, renameOnTrades, saveLesson, type LessonDraft, type LessonServices } from './saveLesson';
 
 const STAGE_LABEL: Record<LessonStage, string> = { Note: 'Notes', Draft: 'Drafts', Rule: 'Rules' };
@@ -289,8 +287,6 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
   const [area, setArea] = useState<Area>(params.has('lesson') || params.get('tab') === 'knowledge' ? 'knowledge' : params.get('tab') === 'pages' ? 'pages' : 'tests');
   const [newPage, setNewPage] = useState(0);
   const [openPage, setOpenPage] = useState<string | null>(params.get('page'));
-  const [tests, setTests] = useState<StrategyTest[] | null>(null);
-  useEffect(() => void services.tests.list().then(setTests), [services.tests]);
   const [stage, setStage] = useState<LessonStage | null>(null);
   const [editing, setEditing] = useState<{ lesson: Lesson | null; start: Partial<LessonDraft> } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -304,7 +300,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
     return services.pages.subscribe(() => void reload());
   }, [services.repo, services.pages]); // eslint-disable-line react-hooks/exhaustive-deps
   const setups = useMemo(() => strategySetups(all ?? []).map((s) => s.label), [all]);
-  if (!all || !lessons || !tests) return null;
+  if (!all || !lessons) return null;
 
   const counts = Object.fromEntries(LESSON_STAGES.map((s) => [s, lessons.filter((l) => l.stage === s).length])) as Record<LessonStage, number>;
   const current = lessons.find((l) => l.id === selected) ?? null;
@@ -366,20 +362,6 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
       {area === 'tests' ? (
         <>
         <ProjectsView trades={all} repo={repo} live={services.live} onTrades={() => void repo.list().then(setAll)} />
-        {tests.length > 0 && <h2 className="section-title">Older tests</h2>}
-        {tests.length > 0 && <TestsView
-          trades={all}
-          tests={tests}
-          services={services}
-          reload={async () => setTests(await services.tests.list())}
-          onLesson={async (id) => {
-            await reload();
-            setStage('Rule');
-            setSelected(id);
-            goTo('knowledge');
-            history.replaceState(null, '', `#/lab?lesson=${encodeURIComponent(id)}`);
-          }}
-        />}
         </>
       ) : area === 'pages' ? (
         <PagesView

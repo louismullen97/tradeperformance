@@ -153,3 +153,19 @@ describe('telling the page a trade changed', () => {
     expect(seen).toEqual([0]);
   });
 });
+
+describe('a Lab project tag category', () => {
+  it('stays a category when named like a field, and its tags are written by column id', async () => {
+    const sent: UpdateTradeRequest[] = [];
+    const { sync } = await setup(async (req) => (sent.push(req), { id: 'pg', url: 'u', lastEditedTime: 't' }));
+    const prop = (id: string, name: string, type: string) => ({ id, name, type, nativeType: type });
+    const schema = { datasetId: 'lab', fingerprint: 'f2', properties: [prop('d', 'Date', 'date'), prop('mg', 'Management', 'multi_select')] } as never;
+    const cols = await sync.columnsFor('lab', schema);
+    expect(cols.management_style).toBe('mg'); // matched to the field before the fix-up
+    for (const [k, c] of Object.entries(cols)) if (c === 'mg') await sync.addColumn('lab', k, '', 'Management');
+    expect(Object.values(await sync.columnsFor('lab', schema))).not.toContain('mg');
+    const t = await sync.log({ id: 'lab', name: 'Lab' }, { trade_date: '2026-12-14', 'custom:Management': ['Manual close'] }, undefined, { columns: { mg: ['Manual close'] } });
+    expect(sent.at(-1)).toMatchObject({ values: { d: '2026-12-14', mg: ['Manual close'] } });
+    expect(t.optional['custom:Management']).toEqual(['Manual close']);
+  });
+});

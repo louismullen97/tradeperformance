@@ -17,12 +17,14 @@ import { TagPicker } from '../../ui/TagPicker';
 import { centreTarget } from '../../domain/centre/settings';
 import { loadLabProjects } from '../../domain/lab/projects';
 import { uploadImage } from '../../sources/http/db';
+import { ensureColumn } from '../../sources/http/reviewPublisher';
+import { CUSTOM_TAG_PREFIX } from '../../domain/import/importService';
 
 /** Everything you log at the time of the trade, in one list. Post-trade fields are filled in later, in the weekly review. */
 /** Three short steps instead of one long sheet; you can log from any step once the trade's basics are in. */
 const STEPS = [
   { title: 'The trade', fields: ['currency_pair', 'setup', 'direction', 'risk_percentage', 'trade_date', 'account', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style'] },
-  { title: 'Why you took it', fields: ['pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'trade_location', 'trade_grade', 'execution_rating'] },
+  { title: 'Why you took it', fields: ['tags', 'pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'trade_location', 'trade_grade', 'execution_rating'] },
   { title: 'Notes & photos', fields: [] },
 ];
 /** Older tag columns, hidden once the journal has the pre-trade ones. */
@@ -91,7 +93,10 @@ export function QuickLogDialog({
   datasets,
   prefill,
   local,
+  pairs = [],
 }: {
+  /** Every pair traded, offered next to the journal's own pair options (a new Lab project starts with none). */
+  pairs?: string[];
   open: boolean;
   /** An account with no Notion: the account's trades, and the trade is saved in Tradelens only. */
   local?: StandardTrade[];
@@ -119,6 +124,10 @@ export function QuickLogDialog({
   const [fromLab, setFromLab] = useState(false);
   const [also, setAlso] = useState<string[]>([]);
   const [missedToo, setMissedToo] = useState(false);
+  // A Lab project's own tag categories (e.g. Management → Manual close): its multi-select columns no field uses.
+  const [cats, setCats] = useState<{ id: string; name: string; options: string[] }[]>([]);
+  const [catValues, setCatValues] = useState<Record<string, string[]>>({});
+  const [newCat, setNewCat] = useState('');
   const [shots, setShots] = useState<Shot[]>([]);
   const [notes, setNotes] = useState('');
   const doc = useRef<unknown[]>([]);
@@ -148,6 +157,7 @@ export function QuickLogDialog({
         setFromLab(!!lab);
         setAlso([]);
         setMissedToo(false);
+        setCatValues({});
       }
       keep.current = false;
       setState(failed.current ? { kind: 'error', message: failed.current } : { kind: 'idle' });
@@ -157,12 +167,38 @@ export function QuickLogDialog({
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A journal's columns (by field key) with their options and number formats. A Lab project is in Notion even when you log to Tradelens.
-  const propsOf = async (id: string): Promise<Record<string, SourceProperty>> => {
-    if (local && !loadLabProjects().some((p) => p.datasetId === id)) return localJournal(local);
+  const isProject = (id: string) => loadLabProjects().some((p) => p.datasetId === id);
+  const readJournal = async (id: string) => {
+    if (local && !isProject(id)) return { props: localJournal(local), cats: [] };
     const schema = await connector.getSchema(id);
     const cols = await sync.columnsFor(id, schema);
     const byId = new Map(schema.properties.map((p) => [p.id, p]));
-    return Object.fromEntries(Object.entries(cols).flatMap(([k, c]) => (byId.has(c) ? [[k, byId.get(c)!]] : [])));
+    // In a project every multi-select but Tags is one of its own categories, whatever field its name looks like.
+    // Psychology columns stay out: a test isn't live.
+    const psych = new Set(Object.entries(cols).flatMap(([k, c]) => (NOT_IN_TESTS.has(k) ? [c] : [])));
+    const cat = (c: string, k?: string) => isProject(id) && byId.get(c)?.type === 'multi_select' && k !== 'tags' && c !== cols.tags && !psych.has(c);
+    return {
+      props: Object.fromEntries(Object.entries(cols).flatMap(([k, c]) => (byId.has(c) && !cat(c, k) ? [[k, byId.get(c)!]] : []))) as Record<string, SourceProperty>,
+      cats: schema.properties.filter((p) => cat(p.id)).map((p) => ({ id: p.id, name: p.name, options: p.options ?? [] })),
+    };
+  };
+  const propsOf = async (id: string) => (await readJournal(id)).props;
+  // A new category is a new multi-select column in this project's database only, so its tags stay in the project.
+  const addCategory = async () => {
+    const name = newCat.trim();
+    if (!name || !project) return;
+    if (!/^[\w %&/().-]{1,60}$/.test(name)) return setState({ kind: 'error', message: 'Use letters, numbers and spaces for the category name.' });
+    if (cats.some((c) => c.name.toLowerCase() === name.toLowerCase())) return setNewCat('');
+    try {
+      const id = await ensureColumn('/api/notion', project.datasetId, name, 'multi_select');
+      // A category named like a built-in field ("Management") would be matched to it: keep it a tag category.
+      const cols = await sync.columnsFor(project.datasetId, await connector.getSchema(project.datasetId));
+      for (const [k, c] of Object.entries(cols)) if (c === id) await sync.addColumn(project.datasetId, k, '', name);
+      setCats((cs) => [...cs, { id, name, options: [] }]);
+      setNewCat('');
+    } catch (e) {
+      setState({ kind: 'error', message: plainError(e, "Couldn't add that category.") });
+    }
   };
   useEffect(() => {
     if (!open || !datasetId) return;
@@ -171,9 +207,10 @@ export function QuickLogDialog({
     let stale = false;
     void (async () => {
       try {
-        const next = await propsOf(datasetId);
+        const { props: next, cats: found } = await readJournal(datasetId);
         if (stale) return;
         setProps(next);
+        setCats(found);
         // Drop remembered values this journal can't take (a column it lacks, or an option it doesn't have).
         setValues((prev) =>
           Object.fromEntries(Object.entries(prev).filter(([k, v]) => k === 'trade_date' || (next[k] && (!next[k].options?.length || typeof v !== 'string' || next[k].options!.includes(v))))),
@@ -203,9 +240,10 @@ export function QuickLogDialog({
   const plOptional = kind === 'taken' && !!openOption;
   const closed = kind === 'taken' && !(plOptional && (values.profit_loss_percentage === undefined || values.profit_loss_percentage === null));
   const required = project ? TEST_REQUIRED : REQUIRED;
-  const has = (k: string) => !!props?.[k] && (k !== 'missed_reason' || missedTrade) && !(OLD_PRE.includes(k) && props.pre_positive_tags) && !((project || kind === 'backtest') && NOT_IN_TESTS.has(k));
+  const has = (k: string) => !!props?.[k] && (k !== 'missed_reason' || missedTrade) && (k !== 'tags' || !!project) && !(OLD_PRE.includes(k) && props.pre_positive_tags) && !((project || kind === 'backtest') && NOT_IN_TESTS.has(k));
   // A step with none of its columns in this journal is skipped; Context always has notes and photos.
-  const steps = STEPS.map((st, i) => ({ ...st, fields: st.fields.filter(has), last: i === STEPS.length - 1 })).filter((st) => st.fields.length || st.last);
+  // A project's second step is its tags: its categories, even before any column has a value.
+  const steps = STEPS.map((st, i) => ({ ...st, title: project && i === 1 ? 'Tags' : st.title, cats: !!project && i === 1, fields: st.fields.filter(has), last: i === STEPS.length - 1 })).filter((st) => st.fields.length || st.cats || st.last);
   const at = Math.min(step, steps.length - 1);
   const current = steps[at];
   const set = (k: string, v: TradeFieldValue) => setValues((prev) => ({ ...prev, [k]: v }));
@@ -222,7 +260,8 @@ export function QuickLogDialog({
 
   const submit = () => {
     const ds = datasets.find((d) => d.id === datasetId) ?? (project && { id: project.datasetId, name: project.name });
-    if (!ds || !props || missing.length || noTest) return;
+    if (!ds) return setState({ kind: 'error', message: 'Pick where to log this first.' });
+    if (!props || missing.length || noTest) return;
     const extra: Record<string, TradeFieldValue> = {};
     const status = kind === 'missed' ? statusOption(/miss/i) : kind === 'backtest' ? testOption : closed ? statusOption(/taken/i) : openOption;
     if (status) extra.trade_status = status;
@@ -233,13 +272,17 @@ export function QuickLogDialog({
     // shortcut: a tester's photo notes are kept in the trade's notes, not under each photo; store captions with the image if testers ask.
     const captions = local ? images.flatMap((img, i) => (img.caption?.trim() ? [`Photo ${i + 1}: ${img.caption.trim()}`] : [])) : [];
     const text = [notes.trim(), ...captions].filter(Boolean).join('\n');
-    const fields = { ...values, ...extra, ...(inColumn && text && { trade_notes: text }) };
+    const picked = cats.filter((c) => catValues[c.id]?.length);
+    const fields = { ...values, ...extra, ...(inColumn && text && { trade_notes: text }), ...Object.fromEntries(picked.map((c) => [`${CUSTOM_TAG_PREFIX}${c.name}`, catValues[c.id]])) };
     const toNotion = (p: Record<string, SourceProperty>) => (k: string, v: TradeFieldValue) => (DEF.get(k)?.unit === 'percent' && p[k]?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v);
     const toLocal = (id: string) => local && id === home();
-    const log = (f: Record<string, TradeFieldValue>) => sync.log(ds, f, toNotion(props), { images: toLocal(ds.id) ? [] : images, notes: inColumn ? undefined : notes });
+    const log = (f: Record<string, TradeFieldValue>) =>
+      sync.log(ds, f, toNotion(props), { images: toLocal(ds.id) ? [] : images, notes: inColumn ? undefined : notes, columns: Object.fromEntries(picked.map((c) => [c.id, catValues[c.id]])) });
     // Each other project, and the journal's Missed copy, gets its own page written with that database's columns.
     const copy = async (id: string, name: string, f: Record<string, TradeFieldValue>, asMissed: boolean) => {
       const p = await propsOf(id);
+      // A project's own categories stay in that project.
+      f = Object.fromEntries(Object.entries(f).filter(([k]) => !k.startsWith(CUSTOM_TAG_PREFIX)));
       const status = asMissed ? (p.trade_status?.options?.find((o) => /miss/i.test(o)) ?? 'Missed') : f.trade_status;
       return sync.log({ id, name }, { ...f, trade_status: status ?? null, trade_notes: f.trade_notes ?? (notes.trim() || null) }, toNotion(p), { images: toLocal(id) ? [] : images });
     };
@@ -316,11 +359,12 @@ export function QuickLogDialog({
         </div>
       );
     // Pairs (and, in a Tradelens journal, every text field): a search box with the values used before as buttons; a new one can be typed.
-    if ((k === 'currency_pair' || (local && !project && def.valueKind === 'string')) && prop.options?.length)
+    const choices = k === 'currency_pair' ? [...new Set([...(prop.options ?? []), ...pairs])] : prop.options ?? [];
+    if ((k === 'currency_pair' || (local && !project && def.valueKind === 'string')) && choices.length)
       return (
         <div key={k} className="field quick-log__pair">
           <span className="label">{label}</span>
-          <PairPicker label={label} placeholder={k === 'currency_pair' ? undefined : 'Choose or type…'} value={typeof v === 'string' ? v : ''} options={prop.options} onChange={(x) => set(k, x || null)} />
+          <PairPicker label={label} placeholder={k === 'currency_pair' ? undefined : 'Choose or type…'} value={typeof v === 'string' ? v : ''} options={choices} onChange={(x) => set(k, x || null)} />
         </div>
       );
     if (def.valueKind === 'string' && prop.options?.length)
@@ -434,6 +478,17 @@ export function QuickLogDialog({
               <div className="quick-log__body">
                 {/* Step 1 shows every field at once (main ones first), no "More details" fold. */}
                 {current.fields.length > 0 && <div className="quick-log__grid">{(at === 0 ? [...current.fields.filter(up), ...current.fields.filter((k) => !up(k))] : current.fields).map(input)}</div>}
+                {current.cats && (
+                  <div className="quick-log__cats">
+                    {cats.map((c) => (
+                      <TagPicker key={c.id} label={c.name} tone="neutral" options={c.options} value={catValues[c.id] ?? []} onChange={(x) => setCatValues((v) => ({ ...v, [c.id]: x }))} />
+                    ))}
+                    <form className="quick-log__new-cat" onSubmit={(e) => (e.preventDefault(), void addCategory())}>
+                      <input className="input" value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder={cats.length ? '+ New category' : '+ New category, e.g. Management or Structure'} aria-label="New tag category for this project" />
+                    </form>
+                    <p className="small muted">Categories and their tags belong to {project?.name} only.</p>
+                  </div>
+                )}
                 {current.last && (
                   <>
                     <h3>Notes</h3>

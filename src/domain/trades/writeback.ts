@@ -186,12 +186,15 @@ export class TradeSync {
     dataset: { id: string; name: string },
     fields: Record<string, TradeFieldValue>,
     toNotion: (key: string, v: TradeFieldValue) => TradeFieldValue = (_k, v) => v,
-    body: Pick<UpdateTradeRequest, 'images' | 'notes'> = {},
+    body: Pick<UpdateTradeRequest, 'images' | 'notes'> & {
+      /** Values for columns no field maps to, by column id: a Lab project's own tag categories. */
+      columns?: Record<string, TradeFieldValue>;
+    } = {},
   ): Promise<StandardTrade> {
     // No Notion (a tester's account, or logging to Tradelens): the trade lives in Tradelens only, with a fresh id that is unique across accounts.
     const local = !this.send || dataset.id === LOCAL_JOURNAL;
     const cols: Record<string, string> = local ? {} : await this.columnsOf(dataset.id);
-    const values = Object.fromEntries(Object.entries(fields).filter(([k, v]) => cols[k] && v !== null && v !== '').map(([k, v]) => [cols[k], toNotion(k, v)]));
+    const values = { ...Object.fromEntries(Object.entries(fields).filter(([k, v]) => cols[k] && v !== null && v !== '').map(([k, v]) => [cols[k], toNotion(k, v)])), ...(!local && body.columns) };
     const page = !local && this.send
       ? await this.send({ dataSourceId: dataset.id, values, ...(body.images?.length && { images: body.images }), ...(body.notes?.trim() && { notes: body.notes }) })
       : { id: crypto.randomUUID(), url: '', lastEditedTime: new Date().toISOString() };
