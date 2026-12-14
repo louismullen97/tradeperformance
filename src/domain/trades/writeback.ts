@@ -3,9 +3,11 @@ import { TRADE_FIELDS } from '../fields/registry';
 import { applyVocabulary } from '../validation/coerce';
 import type { MappingConfigRepository } from '../mapping/repository';
 import { reconcileMapping } from '../mapping/reconcile';
+import { createSuggestedConfig } from '../mapping/config';
 import type { SourceSchema } from '../source/types';
 import type { TradeRepository } from './repository';
 import { tradeId, type StandardTrade, type TradeFieldValue } from './types';
+import { markLabTrades } from '../lab/projects';
 
 /**
  * Edits made to a trade in Tradelens: saved locally straight away, then sent
@@ -118,6 +120,8 @@ export class TradeSync {
   async columnsFor(datasetId: string, schema: SourceSchema): Promise<Record<string, string>> {
     const saved = (await this.mappings.find('notion', datasetId, 'trades')) ?? (await this.mappings.find('notion', datasetId));
     if (saved && saved.schemaFingerprint !== schema.fingerprint) await this.mappings.save(reconcileMapping(saved, schema, TRADE_FIELDS).config);
+    // Never synced yet (a Lab project made a moment ago): map its columns as the first sync would.
+    else if (!saved) await this.mappings.save(createSuggestedConfig({ id: datasetId, kind: 'notion', name: '', recordCount: null }, schema, TRADE_FIELDS));
     return this.columnsOf(datasetId);
   }
 
@@ -217,7 +221,8 @@ export class TradeSync {
         recordLastEditedTime: page.lastEditedTime, mappingConfigId: '', batchId: 'quick-log', importedAt: new Date().toISOString(), originalValues: {},
       },
     };
-    await this.trades.upsertMany([trade]);
+    // A Lab project's trade stays out of live stats straight away, as it will after the next sync.
+    await this.trades.upsertMany(markLabTrades([trade], dataset.id));
     this.listeners.forEach((fn) => fn());
     return trade;
   }
