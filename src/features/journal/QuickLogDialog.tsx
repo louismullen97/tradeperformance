@@ -73,8 +73,9 @@ export function localJournal(trades: StandardTrade[]): Record<string, SourceProp
     keys.map((k) => {
       const def = DEF.get(k)!;
       const list = def.valueKind === 'string_list';
-      const options = fixed[k] ?? (list || k === 'currency_pair' ? used(k) : undefined);
-      const type = list ? 'multi_select' : options ? 'select' : def.valueKind === 'number' ? 'number' : def.valueKind === 'date' ? 'date' : 'text';
+      // Every text field offers what's been used before (a new value can still be typed).
+      const options = fixed[k] ?? (list || def.valueKind === 'string' ? used(k) : undefined);
+      const type = list ? 'multi_select' : options?.length ? 'select' : def.valueKind === 'number' ? 'number' : def.valueKind === 'date' ? 'date' : 'text';
       return [k, { id: k, name: def.label, type, nativeType: type, options } as SourceProperty];
     }),
   );
@@ -114,6 +115,10 @@ export function QuickLogDialog({
   // Why the last background save failed, shown when the window reopens with that trade.
   const failed = useRef<string | null>(null);
   const [kind, setKind] = useState<keyof typeof KIND_LABEL>('taken');
+  // Opened from Testing: tests only, no live journal. More projects can take the same test, and a tick also logs it to the journal as missed.
+  const [fromLab, setFromLab] = useState(false);
+  const [also, setAlso] = useState<string[]>([]);
+  const [missedToo, setMissedToo] = useState(false);
   const [shots, setShots] = useState<Shot[]>([]);
   const [notes, setNotes] = useState('');
   const doc = useRef<unknown[]>([]);
@@ -125,7 +130,7 @@ export function QuickLogDialog({
   // Your Trading Centre journal; Lab projects being tested can be picked instead.
   const home = () => (datasets.some((d) => d.id === centreTarget('trades')) ? centreTarget('trades')! : datasets[0]?.id) || '';
   // Projects still being tested, plus one opened from its own page whatever its verdict.
-  const projects = useMemo(() => (open && !local ? loadLabProjects().filter((p) => p.verdict === 'Testing' || p.datasetId === datasetId) : []), [open, local, datasetId]);
+  const projects = useMemo(() => (open ? loadLabProjects().filter((p) => p.verdict === 'Testing' || p.datasetId === datasetId) : []), [open, datasetId]);
   const project = projects.find((p) => p.datasetId === datasetId) ?? null;
   useEffect(() => {
     if (open) {
@@ -140,6 +145,9 @@ export function QuickLogDialog({
         setShots([]);
         setNotes('');
         setStep(0);
+        setFromLab(!!lab);
+        setAlso([]);
+        setMissedToo(false);
       }
       keep.current = false;
       setState(failed.current ? { kind: 'error', message: failed.current } : { kind: 'idle' });
@@ -148,7 +156,14 @@ export function QuickLogDialog({
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The journal's columns (by field key) with their options and number formats.
+  // A journal's columns (by field key) with their options and number formats. A Lab project is in Notion even when you log to Tradelens.
+  const propsOf = async (id: string): Promise<Record<string, SourceProperty>> => {
+    if (local && !loadLabProjects().some((p) => p.datasetId === id)) return localJournal(local);
+    const schema = await connector.getSchema(id);
+    const cols = await sync.columnsFor(id, schema);
+    const byId = new Map(schema.properties.map((p) => [p.id, p]));
+    return Object.fromEntries(Object.entries(cols).flatMap(([k, c]) => (byId.has(c) ? [[k, byId.get(c)!]] : [])));
+  };
   useEffect(() => {
     if (!open || !datasetId) return;
     setProps(null);
@@ -156,12 +171,8 @@ export function QuickLogDialog({
     let stale = false;
     void (async () => {
       try {
-        if (local) return setProps(localJournal(local));
-        const schema = await connector.getSchema(datasetId);
-        const cols = await sync.columnsFor(datasetId, schema);
+        const next = await propsOf(datasetId);
         if (stale) return;
-        const byId = new Map(schema.properties.map((p) => [p.id, p]));
-        const next: Record<string, SourceProperty> = Object.fromEntries(Object.entries(cols).flatMap(([k, id]) => (byId.has(id) ? [[k, byId.get(id)!]] : [])));
         setProps(next);
         // Drop remembered values this journal can't take (a column it lacks, or an option it doesn't have).
         setValues((prev) =>
@@ -192,7 +203,7 @@ export function QuickLogDialog({
   const plOptional = kind === 'taken' && !!openOption;
   const closed = kind === 'taken' && !(plOptional && (values.profit_loss_percentage === undefined || values.profit_loss_percentage === null));
   const required = project ? TEST_REQUIRED : REQUIRED;
-  const has = (k: string) => !!props?.[k] && (k !== 'missed_reason' || missedTrade) && !(OLD_PRE.includes(k) && props.pre_positive_tags) && !(project && NOT_IN_TESTS.has(k));
+  const has = (k: string) => !!props?.[k] && (k !== 'missed_reason' || missedTrade) && !(OLD_PRE.includes(k) && props.pre_positive_tags) && !((project || kind === 'backtest') && NOT_IN_TESTS.has(k));
   // A step with none of its columns in this journal is skipped; Context always has notes and photos.
   const steps = STEPS.map((st, i) => ({ ...st, fields: st.fields.filter(has), last: i === STEPS.length - 1 })).filter((st) => st.fields.length || st.last);
   const at = Math.min(step, steps.length - 1);
@@ -223,25 +234,53 @@ export function QuickLogDialog({
     const captions = local ? images.flatMap((img, i) => (img.caption?.trim() ? [`Photo ${i + 1}: ${img.caption.trim()}`] : [])) : [];
     const text = [notes.trim(), ...captions].filter(Boolean).join('\n');
     const fields = { ...values, ...extra, ...(inColumn && text && { trade_notes: text }) };
-    const log = (f: Record<string, TradeFieldValue>) =>
-      sync.log(ds, f, (k, v) => (DEF.get(k)?.unit === 'percent' && props[k]?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v), {
-        images: local ? [] : images,
-        notes: inColumn ? undefined : notes,
-      });
+    const toNotion = (p: Record<string, SourceProperty>) => (k: string, v: TradeFieldValue) => (DEF.get(k)?.unit === 'percent' && p[k]?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v);
+    const toLocal = (id: string) => local && id === home();
+    const log = (f: Record<string, TradeFieldValue>) => sync.log(ds, f, toNotion(props), { images: toLocal(ds.id) ? [] : images, notes: inColumn ? undefined : notes });
+    // Each other project, and the journal's Missed copy, gets its own page written with that database's columns.
+    const copy = async (id: string, name: string, f: Record<string, TradeFieldValue>, asMissed: boolean) => {
+      const p = await propsOf(id);
+      const status = asMissed ? (p.trade_status?.options?.find((o) => /miss/i.test(o)) ?? 'Missed') : f.trade_status;
+      return sync.log({ id, name }, { ...f, trade_status: status ?? null, trade_notes: f.trade_notes ?? (notes.trim() || null) }, toNotion(p), { images: toLocal(id) ? [] : images });
+    };
     // No Notion page to hold them: photos go to the account's image store, and the trade keeps their addresses.
-    const saving = local && images.length ? Promise.all(images.map(uploadImage)).then((urls) => log({ ...fields, screenshots: urls })) : log(fields);
+    const first = toLocal(ds.id) && images.length ? Promise.all(images.map(uploadImage)).then((urls) => log({ ...fields, screenshots: urls })) : log(fields);
+    const copies = project ? [...also.map((id) => ({ id, missed: false })), ...(missedToo ? [{ id: home(), missed: true }] : [])] : [];
+    const results = Promise.allSettled([
+      first,
+      ...copies.map((c) => first.then(() => copy(c.id, c.missed ? (datasets.find((d) => d.id === c.id)?.name ?? 'Journal') : (projects.find((p) => p.datasetId === c.id)?.name ?? ''), fields, c.missed))),
+    ]);
+    const saving = results.then((r) => {
+      const bad = r.find((x) => x.status === 'rejected');
+      if (bad) throw bad.reason;
+      return (r[0] as PromiseFulfilledResult<StandardTrade>).value;
+    });
     // Close now and save behind it. Nothing typed is lost: a failed save keeps this trade for the window to reopen with.
-    saving.then(
-      (t) => {
-        // The formatted notes (photos inline, bold...) stay in Tradelens; the column has the text.
-        if (inColumn && notes.trim()) saveBody(pages, `trade:${t.id}`, doc.current, notes);
-        remember(values);
-      },
-      (e) => {
-        keep.current = true;
-        failed.current = `Not saved${local ? '' : ' to Notion'}: ${plainError(e)} Your trade is still here.`;
-      },
-    );
+    void results.then((r) => {
+      const ok = r[0].status === 'fulfilled';
+      // The formatted notes (photos inline, bold...) stay in Tradelens; the column has the text.
+      if (ok && inColumn && notes.trim()) saveBody(pages, `trade:${(r[0] as PromiseFulfilledResult<StandardTrade>).value.id}`, doc.current, notes);
+      if (ok) remember(values);
+      const bad = r.find((x): x is PromiseRejectedResult => x.status === 'rejected');
+      if (!bad) return;
+      keep.current = true;
+      failed.current = `Not saved${local ? '' : ' to Notion'}: ${plainError(bad.reason)} Your trade is still here.`;
+      if (!ok) return;
+      // Saved where it could be: reopen with only the places that failed, so nothing is logged twice.
+      const left = copies.filter((_, i) => r[i + 1].status === 'rejected');
+      const projectsLeft = left.filter((c) => !c.missed).map((c) => c.id);
+      if (projectsLeft.length) {
+        setDatasetId(projectsLeft[0]);
+        setAlso(projectsLeft.slice(1));
+        setMissedToo(left.some((c) => c.missed));
+      } else {
+        setFromLab(false);
+        setDatasetId(home());
+        setAlso([]);
+        setMissedToo(false);
+        setKind('missed');
+      }
+    });
     onSaving(saving);
     keep.current = false;
     onClose();
@@ -276,12 +315,12 @@ export function QuickLogDialog({
           </span>
         </div>
       );
-    // Pairs: a search box with the journal's pairs as buttons, as in the Journal filter.
-    if (k === 'currency_pair' && prop.options?.length)
+    // Pairs (and, in a Tradelens journal, every text field): a search box with the values used before as buttons; a new one can be typed.
+    if ((k === 'currency_pair' || (local && !project && def.valueKind === 'string')) && prop.options?.length)
       return (
         <div key={k} className="field quick-log__pair">
           <span className="label">{label}</span>
-          <PairPicker label={label} value={typeof v === 'string' ? v : ''} options={prop.options} onChange={(x) => set(k, x || null)} />
+          <PairPicker label={label} placeholder={k === 'currency_pair' ? undefined : 'Choose or type…'} value={typeof v === 'string' ? v : ''} options={prop.options} onChange={(x) => set(k, x || null)} />
         </div>
       );
     if (def.valueKind === 'string' && prop.options?.length)
@@ -328,13 +367,34 @@ export function QuickLogDialog({
         {(kinds.length > 1 || projects.length > 0) && (
           <div className="moment-page__tags">
             {projects.length > 0 && (
-              <span className="moment-page__group" role="radiogroup" aria-label="Log to">
-                {[{ id: home(), name: 'Journal', kind: 'taken' as const }, ...projects.map((p) => ({ id: p.datasetId, name: p.name, kind: 'backtest' as const }))].map((t) => (
-                  <button key={t.id} type="button" role="radio" aria-checked={datasetId === t.id} className={`tag-toggle tag-toggle--neutral ${datasetId === t.id ? 'is-active' : ''}`} onClick={() => (setDatasetId(t.id), setKind(t.kind))}>
-                    {t.name}
+              <span className="moment-page__group" role="group" aria-label="Log to">
+                {!fromLab && (
+                  <button type="button" aria-pressed={!project} className={`tag-toggle tag-toggle--neutral ${!project ? 'is-active' : ''}`} onClick={() => (setDatasetId(home()), setAlso([]), setMissedToo(false), setKind('taken'))}>
+                    Journal
                   </button>
-                ))}
+                )}
+                {/* A test can go in several projects (e.g. a mentor's recap that is also a 3 touch): each gets its own page. */}
+                {projects.map((p) => {
+                  const on = p.datasetId === datasetId || also.includes(p.datasetId);
+                  const pick = () => {
+                    if (!project) return setDatasetId(p.datasetId), setKind('backtest');
+                    if (!on) return setAlso((a) => [...a, p.datasetId]);
+                    if (p.datasetId !== datasetId) return setAlso((a) => a.filter((x) => x !== p.datasetId));
+                    // Unpicking the first one: the next picked project takes its place (the last one stays picked).
+                    if (also.length) return setDatasetId(also[0]), setAlso(also.slice(1));
+                  };
+                  return (
+                    <button key={p.datasetId} type="button" aria-pressed={on} className={`tag-toggle tag-toggle--neutral ${on ? 'is-active' : ''}`} onClick={pick}>
+                      {p.name}
+                    </button>
+                  );
+                })}
               </span>
+            )}
+            {project && datasets.length > 0 && (
+              <label className="quick-log__also-missed small">
+                <input type="checkbox" checked={missedToo} onChange={(e) => setMissedToo(e.target.checked)} /> Also log in my journal as a missed trade
+              </label>
             )}
             {kinds.length > 1 && !project && (
               <span className="moment-page__group" role="radiogroup" aria-label="Trade type">
