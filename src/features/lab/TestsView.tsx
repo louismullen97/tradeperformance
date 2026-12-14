@@ -35,7 +35,7 @@ const prefillOf = (q: JournalQuery): Record<string, TradeFieldValue> => ({
 const ratio = (n: number | null) => (n === null ? '—' : `${Math.round(n * 100)}%`);
 const num = (n: number | null) => (n === null ? '—' : n.toFixed(2));
 
-function Ring({ value, label }: { value: number; label: string }) {
+export function Ring({ value, label }: { value: number; label: string }) {
   const c = 2 * Math.PI * 16;
   return (
     <span className="test-ring" role="img" aria-label={label}>

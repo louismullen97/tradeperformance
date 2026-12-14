@@ -6,6 +6,7 @@ import { upsertDailyPage, type SyncDailyRequest } from './daily';
 import { syncPlanPage, type SyncPlanRequest } from './plans';
 import { COLUMN_TYPES, ensureColumn, ensureTradeRelation, trashTradePage, updateTradePage, type ColumnType, type UpdateTradeRequest } from './trade';
 import { pageImages } from './images';
+import { createLabDatabase } from './lab';
 import { createForecastDatabase, listForecasts, removeForecastPair, saveForecast, type SaveForecastRequest } from './forecast';
 
 /**
@@ -138,7 +139,7 @@ function isDailyRequest(b: unknown): b is SyncDailyRequest {
 /** `path` is relative to /api/notion, e.g. `/data-sources`. */
 export async function handleNotionApi(request: Request, path: string, config: NotionApiConfig): Promise<Response> {
   path = path.replace(/\/+$/, '') || '/';
-  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations', '/columns', '/forecasts', '/forecast-pair/remove', '/forecast-database', '/trash'].includes(path);
+  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations', '/columns', '/forecasts', '/forecast-pair/remove', '/forecast-database', '/trash', '/lab-project'].includes(path);
   if (request.method !== 'GET' && !isWrite) return json(405, { error: { code: 'method_not_allowed', message: 'Method not allowed' } });
 
   if (!config.token) {
@@ -173,6 +174,12 @@ export async function handleNotionApi(request: Request, path: string, config: No
         const id = (body as { nearDataSourceId?: string } | null)?.nearDataSourceId ?? '';
         if (!NOTION_ID.test(id)) return json(400, { error: { code: 'bad_request', message: 'Expected { nearDataSourceId }.' } });
         return json(200, await createForecastDatabase(client, id));
+      }
+      if (path === '/lab-project') {
+        const r = body as { journalDataSourceId?: string; name?: string; type?: string } | null;
+        if (!NOTION_ID.test(r?.journalDataSourceId ?? '') || typeof r?.name !== 'string' || !/^[\w &/().'+-]{1,60}$/.test(r.name.trim()) || !['Backtest', 'Trade recap', 'Challenge'].includes(r?.type ?? ''))
+          return json(400, { error: { code: 'bad_request', message: 'Expected { journalDataSourceId, name, type }.' } });
+        return json(200, await createLabDatabase(client, { journalDataSourceId: r!.journalDataSourceId!, name: r!.name.trim(), type: r!.type! }));
       }
       if (path === '/columns') {
         const r = body as { dataSourceId?: string; name?: string; type?: ColumnType; options?: string[] } | null;
