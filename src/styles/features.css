@@ -5352,3 +5352,12 @@ span.page-lessons__chip { cursor: default; }
   color: var(--text-2);
   cursor: pointer;
 }
+.quick-log__cats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+.quick-log__new-cat .input {
+  max-width: 320px;
+}
