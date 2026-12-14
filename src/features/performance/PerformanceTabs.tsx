@@ -1,11 +1,11 @@
-import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { backtestOnly, tradeStatus, type TradeStatus } from '../../domain/trades/status';
 import { HQ_RATING, isHQ } from '../../domain/trades/hq';
 import type { StandardTrade } from '../../domain/trades/types';
 import { testQuery, type StrategyTest } from '../../domain/tests/tests';
 import { filterTrades } from '../../domain/journal/journalQuery';
-import { LessonsContext } from '../lab/saveLesson';
+import { loadLabProjects } from '../../domain/lab/projects';
 import { PageHeader } from '../../ui/PageHeader';
 
 export type PerformanceSub = 'overview' | 'tags';
@@ -24,7 +24,7 @@ const TABS = [
 export type AnalyseMode = TradeStatus;
 export interface AnalyseSelection {
   modes: AnalyseMode[];
-  /** Backtest projects (Lab tests) to include; empty means every backtest. */
+  /** Lab projects (their database ids; older test ids still work) to include; empty means every Lab trade. */
   tests: string[];
   /** Only high-quality trades (see isHQ). */
   hq?: boolean;
@@ -91,11 +91,12 @@ const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.del
  */
 export function analysedTrades(all: StandardTrade[], sel: AnalyseSelection, tests: StrategyTest[]): StandardTrade[] {
   const chosen = tests.filter((t) => sel.tests.includes(t.id));
-  const inTests = chosen.length ? new Set(chosen.flatMap((t) => filterTrades(backtestOnly(all), testQuery(t.filter)).map((x) => x.id))) : null;
+  const inTests = new Set(chosen.flatMap((t) => filterTrades(backtestOnly(all), testQuery(t.filter)).map((x) => x.id)));
+  const picked = (t: StandardTrade) => !sel.tests.length || inTests.has(t.id) || sel.tests.includes(t.source.datasetId);
   return all
     .filter((t) => {
       const s = tradeStatus(t);
-      return s !== 'open' && sel.modes.includes(s) && (s !== 'backtest' || !inTests || inTests.has(t.id)) && (!sel.hq || isHQ(t));
+      return s !== 'open' && sel.modes.includes(s) && (s !== 'backtest' || picked(t)) && (!sel.hq || isHQ(t));
     })
     .map((t) => ({ ...t, optional: { ...t.optional, trade_status: null, analysed_as: TYPE_LABEL[tradeStatus(t) as AnalyseMode] } }));
 }
@@ -120,9 +121,7 @@ function describe(sel: AnalyseSelection): string | undefined {
 export function PerformanceTabs({ active, description, actions }: { active: AnalyseTab; description?: ReactNode; actions?: ReactNode }) {
   const sel = useAnalyseMode();
   const n = useSyncExternalStore(subscribe, () => counts);
-  const lab = useContext(LessonsContext);
-  const [tests, setTests] = useState<StrategyTest[]>([]);
-  useEffect(() => void lab?.tests.list().then(setTests), [lab]);
+  const projects = useMemo(() => (sel.modes.includes('backtest') ? loadLabProjects() : []), [sel.modes]);
   // At least one kind stays on.
   const toggle = (m: AnalyseMode) => setAnalyseMode(sel.modes.includes(m) ? sel.modes.filter((x) => x !== m) : MODES.map((x) => x.key).filter((k) => k === m || sel.modes.includes(k)), sel.tests);
   const toggleTest = (id: string) => setAnalyseMode(sel.modes, sel.tests.includes(id) ? sel.tests.filter((x) => x !== id) : [...sel.tests, id]);
@@ -154,15 +153,15 @@ export function PerformanceTabs({ active, description, actions }: { active: Anal
           </>
         }
       />
-      {sel.modes.includes('backtest') && tests.length > 1 && (
-        <div className="analyse-tests" role="group" aria-label="Backtest projects">
-          <span className="small muted">Backtests from</span>
+      {projects.length > 1 && (
+        <div className="analyse-tests" role="group" aria-label="Lab projects">
+          <span className="small muted">Lab trades from</span>
           <button className={`pill ${sel.tests.length === 0 ? 'is-active' : ''}`} aria-pressed={sel.tests.length === 0} onClick={() => setAnalyseMode(sel.modes, [])}>
-            All tests
+            All projects
           </button>
-          {tests.map((t) => (
-            <button key={t.id} className={`pill ${sel.tests.includes(t.id) ? 'is-active' : ''}`} aria-pressed={sel.tests.includes(t.id)} onClick={() => toggleTest(t.id)}>
-              {t.title}
+          {projects.map((p) => (
+            <button key={p.datasetId} className={`pill ${sel.tests.includes(p.datasetId) ? 'is-active' : ''}`} aria-pressed={sel.tests.includes(p.datasetId)} onClick={() => toggleTest(p.datasetId)}>
+              {p.name}
             </button>
           ))}
         </div>

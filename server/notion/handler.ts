@@ -176,10 +176,10 @@ export async function handleNotionApi(request: Request, path: string, config: No
         return json(200, await createForecastDatabase(client, id));
       }
       if (path === '/lab-project') {
-        const r = body as { journalDataSourceId?: string; name?: string; type?: string } | null;
-        if (!NOTION_ID.test(r?.journalDataSourceId ?? '') || typeof r?.name !== 'string' || !/^[\w &/().'+-]{1,60}$/.test(r.name.trim()) || !['Backtest', 'Trade recap', 'Challenge'].includes(r?.type ?? ''))
-          return json(400, { error: { code: 'bad_request', message: 'Expected { journalDataSourceId, name, type }.' } });
-        return json(200, await createLabDatabase(client, { journalDataSourceId: r!.journalDataSourceId!, name: r!.name.trim(), type: r!.type! }));
+        const r = body as { journalDataSourceId?: string; name?: string } | null;
+        if (!NOTION_ID.test(r?.journalDataSourceId ?? '') || typeof r?.name !== 'string' || !/^[\w &/().'+-]{1,60}$/.test(r.name.trim()))
+          return json(400, { error: { code: 'bad_request', message: 'Expected { journalDataSourceId, name }.' } });
+        return json(200, await createLabDatabase(client, { journalDataSourceId: r!.journalDataSourceId!, name: r!.name.trim() }));
       }
       if (path === '/columns') {
         const r = body as { dataSourceId?: string; name?: string; type?: ColumnType; options?: string[] } | null;

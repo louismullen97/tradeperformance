@@ -16,7 +16,8 @@ import { keepPlace, useFlip } from '../../ui/motion';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
 import { TAG_FIELDS, tagsOf, toneOf } from '../../domain/tags/tags';
 import type { TradeRepository } from '../../domain/trades/repository';
-import { openOnly, takenOnly } from '../../domain/trades/status';
+import { openOnly, takenOnly, tradeStatus } from '../../domain/trades/status';
+import type { ProjectScope } from '../../domain/lab/projects';
 import { CloseTradeDialog } from './CloseTradeDialog';
 import { amountOf, outcomeOf, summarise, type Outcome } from '../../domain/trades/summary';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
@@ -171,8 +172,11 @@ export function JournalPage({
   connector,
   live,
   moments,
+  scope,
 }: {
   trades: TradeRepository;
+  /** Inside a Lab project: only its trades, without the Journal header. */
+  scope?: ProjectScope;
   sync: TradeSync;
   connector: DataSourceConnector;
   live: boolean;
@@ -187,7 +191,7 @@ export function JournalPage({
   // Keep the filters in the URL so any page can link to "these trades", without a hashchange re-render.
   const setFilters = (f: Filters) => {
     setFiltersState(f);
-    history.replaceState(null, '', journalLink(f));
+    history.replaceState(null, '', journalLink(f, scope?.journal));
   };
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'trade_date', dir: -1 });
   const [expanded, setExpanded] = useState<string | null>(openId ?? null);
@@ -197,10 +201,11 @@ export function JournalPage({
   const reload = useCallback(
     () =>
       void repo.list().then((l) => {
-        setTrades(takenOnly(l));
-        setOpenTrades(openOnly(l).sort((a, b) => a.trade_date.localeCompare(b.trade_date)));
+        const mine = scope ? l.filter((t) => t.source.datasetId === scope.datasetId) : l;
+        setTrades(scope ? mine.filter((t) => tradeStatus(t) !== 'open') : takenOnly(l));
+        setOpenTrades(openOnly(mine).sort((a, b) => a.trade_date.localeCompare(b.trade_date)));
       }),
-    [repo],
+    [repo, scope?.datasetId],
   );
   useEffect(reload, [reload]);
   useEffect(() => {
@@ -254,7 +259,7 @@ export function JournalPage({
   if (trades.length === 0 && openTrades.length === 0) {
     return (
       <div className="journal">
-        <JournalHead count={0} />
+        {!scope && <JournalHead count={0} />}
         <div className="panel empty-state">
           <span className="empty-state__icon">
             <Icon name="book" size={20} />
@@ -289,7 +294,7 @@ export function JournalPage({
 
   return (
     <div className="journal">
-      <JournalHead count={trades.length} />
+      {!scope && <JournalHead count={trades.length} />}
 
       {openTrades.length > 0 && (
         <section className="panel" id="open-trades">
@@ -318,7 +323,7 @@ export function JournalPage({
           </ul>
         </section>
       )}
-      {backlog.length > 0 && (
+      {backlog.length > 0 && !scope && (
         <section className="panel backlog">
           <div>
             <h2 className="section-title">
@@ -378,7 +383,7 @@ export function JournalPage({
             {filtered && (
               <>
                 {' · '}
-                <a className="link" href={journalLink({ dims: filters.dims, from: filters.from, to: filters.to }, '#/performance')}>
+                <a className="link" href={journalLink({ dims: filters.dims, from: filters.from, to: filters.to }, scope?.performance ?? '#/performance')}>
                   Analyse these trades
                 </a>
               </>

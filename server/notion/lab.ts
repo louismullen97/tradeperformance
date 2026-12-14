@@ -3,7 +3,6 @@ import type { NotionClient } from './client';
 type Options = { name: string; color?: string }[];
 type Props = Record<string, { type: string; select?: { options?: Options }; multi_select?: { options?: Options } }>;
 
-export const LAB_ICONS: Record<string, string> = { Backtest: '🧪', 'Trade recap': '🎓', Challenge: '🎯' };
 
 /** The journal's choices for a column (first name that exists), so a project shares its vocabulary. */
 export function optionsFrom(props: Props, names: string[]): Options {
@@ -40,15 +39,15 @@ export function labColumns(journal: Props) {
 }
 
 /** Creates a Lab project database on the same page as the trade journal. Returns its data source id. */
-export async function createLabDatabase(client: NotionClient, req: { journalDataSourceId: string; name: string; type: string }): Promise<{ dataSourceId: string; url?: string }> {
+export async function createLabDatabase(client: NotionClient, req: { journalDataSourceId: string; name: string }): Promise<{ dataSourceId: string; url?: string }> {
   const journal = await client.retrieveDataSource(req.journalDataSourceId);
   const db = await client.request<{ parent: { type: string; page_id?: string } }>('GET', `/databases/${journal.parent?.database_id}`);
   if (db.parent.type !== 'page_id' || !db.parent.page_id) throw new Error("Couldn't find the page your trade journal lives on. Create the database in Notion, share it with Tradelens, then choose it under \"Use an existing database\".");
   const created = await client.request<{ url?: string; data_sources: { id: string }[] }>('POST', '/databases', {
     parent: { type: 'page_id', page_id: db.parent.page_id },
     title: [{ type: 'text', text: { content: req.name } }],
-    description: [{ type: 'text', text: { content: `Tradelens Lab · ${req.type}` } }],
-    icon: { type: 'emoji', emoji: LAB_ICONS[req.type] ?? '🧪' },
+    description: [{ type: 'text', text: { content: 'Tradelens Lab project' } }],
+    icon: { type: 'emoji', emoji: '🧪' },
     initial_data_source: { properties: labColumns(journal.properties as unknown as Props) },
   });
   return { dataSourceId: created.data_sources[0].id, url: created.url };

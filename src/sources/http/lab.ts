@@ -1,7 +1,5 @@
-import type { LabType } from '../../domain/lab/projects';
-
 /** Make a project's Notion database next to the journal, with the journal's options. */
-export async function createLabDatabase(baseUrl: string, body: { journalDataSourceId: string; name: string; type: LabType }): Promise<{ dataSourceId: string; url?: string }> {
+export async function createLabDatabase(baseUrl: string, body: { journalDataSourceId: string; name: string }): Promise<{ dataSourceId: string; url?: string }> {
   const res = await fetch(`${baseUrl}/lab-project`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
