@@ -1,6 +1,6 @@
 import { RatingCircles } from '../../ui/RatingCircles';
 import { useSlide } from '../../ui/motion';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { NotesEditor, saveBody } from '../../ui/NotesEditor';
 import { LessonsContext } from '../lab/saveLesson';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
@@ -15,6 +15,7 @@ import { toShot, type Shot } from '../moments/MomentDialog';
 import { plainError } from '../../domain/plainError';
 import { TagPicker } from '../../ui/TagPicker';
 import { centreTarget } from '../../domain/centre/settings';
+import { loadLabProjects } from '../../domain/lab/projects';
 import { uploadImage } from '../../sources/http/db';
 
 /** Everything you log at the time of the trade, in one list. Post-trade fields are filled in later, in the weekly review. */
@@ -118,8 +119,13 @@ export function QuickLogDialog({
   // × or Escape keeps a half-filled trade for next time; Cancel and logging it start fresh.
   const keep = useRef(false);
 
+  // Your Trading Centre journal; Lab projects being tested can be picked instead.
+  const home = () => (datasets.some((d) => d.id === centreTarget('trades')) ? centreTarget('trades')! : datasets[0]?.id) || '';
+  const projects = useMemo(() => (open && !local ? loadLabProjects().filter((p) => p.verdict === 'Testing') : []), [open, local]);
+  const project = projects.find((p) => p.datasetId === datasetId) ?? null;
   useEffect(() => {
     if (open) {
+      const kept = keep.current;
       if (!keep.current || prefill) {
         // A test's "+ Log result" prefills trade_status: backtest, which picks the Backtest button instead.
         const { trade_status: pickKind, ...rest } = prefill ?? {};
@@ -132,8 +138,7 @@ export function QuickLogDialog({
       keep.current = false;
       setState(failed.current ? { kind: 'error', message: failed.current } : { kind: 'idle' });
       failed.current = null;
-      // Always your Trading Centre journal; you only choose Taken or Missed.
-      setDatasetId((id) => id || (datasets.some((d) => d.id === centreTarget('trades')) ? centreTarget('trades')! : datasets[0]?.id) || '');
+      setDatasetId((id) => (kept && id) || home());
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -141,11 +146,14 @@ export function QuickLogDialog({
   useEffect(() => {
     if (!open || !datasetId) return;
     setProps(null);
+    // Switching Log to before the first journal's columns arrive: ignore the older reply.
+    let stale = false;
     void (async () => {
       try {
         if (local) return setProps(localJournal(local));
         const schema = await connector.getSchema(datasetId);
         const cols = await sync.columnsFor(datasetId, schema);
+        if (stale) return;
         const byId = new Map(schema.properties.map((p) => [p.id, p]));
         const next: Record<string, SourceProperty> = Object.fromEntries(Object.entries(cols).flatMap(([k, id]) => (byId.has(id) ? [[k, byId.get(id)!]] : [])));
         setProps(next);
@@ -154,9 +162,10 @@ export function QuickLogDialog({
           Object.fromEntries(Object.entries(prev).filter(([k, v]) => k === 'trade_date' || (next[k] && (!next[k].options?.length || typeof v !== 'string' || next[k].options!.includes(v))))),
         );
       } catch (e) {
-        setState({ kind: 'error', message: plainError(e, "Couldn't read the journal's columns.") });
+        if (!stale) setState({ kind: 'error', message: plainError(e, "Couldn't read the journal's columns.") });
       }
     })();
+    return () => void (stale = true);
   }, [open, datasetId, sync, connector, local]);
 
   const statusOption = (re: RegExp) => props?.trade_status?.options?.find((o) => re.test(o)) ?? null;
@@ -165,7 +174,7 @@ export function QuickLogDialog({
   const openOption = statusOption(/^(open|running|in progress|active|still open)/i) ?? (props?.trade_status?.nativeType === 'select' ? 'Open' : null);
   // A select column can take a new "Backtest" option; a Notion status column can't.
   // A Backtests database needs no status: everything in it is a backtest.
-  const testDb = /back.?test/i.test(datasets.find((d) => d.id === datasetId)?.name ?? '');
+  const testDb = !!project || /back.?test/i.test(datasets.find((d) => d.id === datasetId)?.name ?? '');
   const testOption = statusOption(/back.?test|^test/i) ?? (props?.trade_status?.nativeType === 'select' ? 'Backtest' : null);
   const noTest = kind === 'backtest' && !testOption && !testDb;
   const kinds: (keyof typeof KIND_LABEL)[] = ['taken', ...(canMiss ? (['missed'] as const) : []), ...(kind === 'backtest' || statusOption(/back.?test|^test/i) ? (['backtest'] as const) : [])];
@@ -194,7 +203,7 @@ export function QuickLogDialog({
   };
 
   const submit = () => {
-    const ds = datasets.find((d) => d.id === datasetId);
+    const ds = datasets.find((d) => d.id === datasetId) ?? (project && { id: project.datasetId, name: project.name });
     if (!ds || !props || missing.length || noTest) return;
     const extra: Record<string, TradeFieldValue> = {};
     const status = kind === 'missed' ? statusOption(/miss/i) : kind === 'backtest' ? testOption : closed ? statusOption(/taken/i) : openOption;
@@ -309,9 +318,18 @@ export function QuickLogDialog({
   return (
     <PageWindow open={open} title={`Log trade${pair ? ` · ${pair}` : ''}`} status={state.kind === 'error' ? 'Not saved' : undefined} onClose={() => ((keep.current = true), onClose())}>
       <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(e.clipboardData.files)}>
-        {kinds.length > 1 && (
+        {(kinds.length > 1 || projects.length > 0) && (
           <div className="moment-page__tags">
-            {kinds.length > 1 && (
+            {projects.length > 0 && (
+              <span className="moment-page__group" role="radiogroup" aria-label="Log to">
+                {[{ id: home(), name: 'Journal', kind: 'taken' as const }, ...projects.map((p) => ({ id: p.datasetId, name: p.name, kind: 'backtest' as const }))].map((t) => (
+                  <button key={t.id} type="button" role="radio" aria-checked={datasetId === t.id} className={`tag-toggle tag-toggle--neutral ${datasetId === t.id ? 'is-active' : ''}`} onClick={() => (setDatasetId(t.id), setKind(t.kind))}>
+                    {t.name}
+                  </button>
+                ))}
+              </span>
+            )}
+            {kinds.length > 1 && !project && (
               <span className="moment-page__group" role="radiogroup" aria-label="Trade type">
                 {kinds.map((k) => (
                   <button key={k} type="button" role="radio" aria-checked={kind === k} className={`tag-toggle tag-toggle--neutral ${kind === k ? 'is-active' : ''}`} onClick={() => setKind(k)}>

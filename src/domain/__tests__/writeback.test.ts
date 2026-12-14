@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { saveLabProject } from '../lab/projects';
 import { InMemoryMappingRepository } from '../mapping/repository';
 import type { MappingConfig } from '../mapping/types';
 import { reviewProgress, reviewState, statusChange } from '../review/tradeReview';
@@ -96,6 +97,16 @@ describe('quick log', () => {
     expect(sent).toEqual([{ dataSourceId: 'ds', values: { d: '2026-12-08', r: 0.25, pl: 0.005 } }]);
     expect(t).toMatchObject({ id: 'notion:ds:new', result_r: 2, profit_loss_percentage: 0.5, source: { recordUrl: 'https://notion.so/new' } });
     expect((await trades.list()).some((x) => x.id === 'notion:ds:new')).toBe(true);
+  });
+
+  it('keeps a trade logged to a Lab project out of live stats straight away', async () => {
+    const storage = memStorage();
+    vi.stubGlobal('localStorage', storage);
+    saveLabProject({ datasetId: 'ds', name: '3 Touch backtest', type: 'Backtest', goal: 30, verdict: 'Testing', created: '2026-12-14' }, storage);
+    const { trades, sync } = await setup(async () => ({ id: 'p1', url: '', lastEditedTime: 't' }));
+    const t = await sync.log({ id: 'ds', name: '3 Touch backtest' }, { trade_date: '2026-12-14', currency_pair: 'GBPUSD', setup: '3 Touch', risk_percentage: 1, profit_loss_percentage: 2 });
+    vi.unstubAllGlobals();
+    expect((await trades.list()).find((x) => x.id === t.id)?.optional).toMatchObject({ trade_status: 'backtest', trade_source: '3 Touch backtest' });
   });
 
   it("logs to the Tradelens journal without touching Notion, even when Notion is connected", async () => {
