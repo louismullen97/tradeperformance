@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { allAccounts, limitStatus, suspectRules, WARN_AT, type AccountProfile, type AccountProgress, type AccountRepository } from '../../domain/accounts/accounts';
 import type { StandardTrade } from '../../domain/trades/types';
 import { journalLink } from '../../domain/journal/journalQuery';
+import { hiddenAccounts, isHidden, setHidden } from '../../domain/accounts/hidden';
 import { Badge, fmtAmount, fmtPct, signTone } from '../../ui/primitives';
 
 /** Unsigned, for limits and progress ("1.5% of 10%"). */
@@ -24,7 +25,7 @@ function LimitBar({ label, used, value, limit, unit = '%' }: { label: string; us
   );
 }
 
-function AccountCard({ a, links, onEdit }: { a: AccountProgress; links?: boolean; onEdit?: (a: AccountProgress) => void }) {
+function AccountCard({ a, links, onEdit, onRemove }: { a: AccountProgress; links?: boolean; onEdit?: (a: AccountProgress) => void; onRemove?: (a: AccountProgress) => void }) {
   const p = a.profile;
   const level = limitStatus(a).level;
   const rules = [p?.maxRiskPerTrade ? `Max risk ${pct(p.maxRiskPerTrade)} a trade` : null, p?.allowedSessions?.length ? `Sessions: ${p.allowedSessions.join(', ')}` : null].filter(Boolean);
@@ -142,6 +143,11 @@ function AccountCard({ a, links, onEdit }: { a: AccountProgress; links?: boolean
               {p ? 'Edit' : 'Add to Notion'}
             </button>
           )}
+          {onRemove && (
+            <button className="link small account__remove" onClick={() => onRemove(a)}>
+              Remove
+            </button>
+          )}
         </footer>
       )}
     </article>
@@ -155,6 +161,7 @@ export function AccountsPanel({
   today,
   links,
   onEdit,
+  onRemove,
   actions,
 }: {
   trades: StandardTrade[];
@@ -163,12 +170,27 @@ export function AccountsPanel({
   /** On the Accounts page: a Journal link (and edit, when Notion is writable) on each card. */
   links?: boolean;
   onEdit?: (a: AccountProgress) => void;
+  /** On the Accounts page: remove an account (its Notion page to the trash, then hidden here). */
+  onRemove?: (a: AccountProgress) => void;
   actions?: React.ReactNode;
 }) {
   const [profiles, setProfiles] = useState<AccountProfile[]>([]);
+  const [hidden, setHiddenSet] = useState(() => hiddenAccounts());
   useEffect(() => void repo.list().then(setProfiles), [repo]);
-  const accounts = allAccounts(profiles, trades, today);
-  if (accounts.length === 0) return links ? <p className="panel panel__body muted">No accounts yet. Fill in the Account on your trades, or add one here.</p> : null;
+  const every = allAccounts(profiles, trades, today);
+  const accounts = every.filter((a) => !isHidden(a.name, hidden));
+  const removed = every.filter((a) => isHidden(a.name, hidden));
+  const showAgain = () => {
+    for (const a of removed) setHidden(a.name, false);
+    setHiddenSet(hiddenAccounts());
+  };
+  if (accounts.length === 0)
+    return links ? (
+      <p className="panel panel__body muted">
+        No accounts yet. Fill in the Account on your trades, or add one here.{' '}
+        {removed.length > 0 && <button className="link small" onClick={showAgain}>Show {removed.length} removed</button>}
+      </p>
+    ) : null;
   const sized = accounts.filter((a) => a.profile?.startingBalance);
   const balance = sized.reduce((s, a) => s + a.profile!.startingBalance!, 0);
   const net = sized.reduce((s, a) => s + (a.netAmount ?? 0), 0);
@@ -192,9 +214,17 @@ export function AccountsPanel({
       </header>
       <div className="goal-grid">
         {accounts.map((a) => (
-          <AccountCard key={a.name} a={a} links={links} onEdit={onEdit} />
+          <AccountCard key={a.name} a={a} links={links} onEdit={onEdit} onRemove={onRemove} />
         ))}
       </div>
+      {links && removed.length > 0 && (
+        <p className="panel__foot muted small">
+          {removed.length} removed ({removed.map((a) => a.name).join(', ')}).{' '}
+          <button className="link small" onClick={showAgain}>
+            Show again
+          </button>
+        </p>
+      )}
       {accounts.some((a) => !a.profile) && (
         <p className="panel__foot muted small">Add an account to the Accounts database in Notion (same name as in your journal) to track its profit target and loss limits.</p>
       )}
