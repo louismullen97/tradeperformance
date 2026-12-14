@@ -190,6 +190,12 @@ export function App({
   );
   // Keep Tradelens in step with Notion without a manual sync.
   useEffect(() => void runSync(false), [runSync]);
+  // A tab left open (laptop) also picks up what another device saved: re-sync on coming back, at most every 5 minutes.
+  useEffect(() => {
+    const back = () => document.visibilityState === 'visible' && void runSync(false);
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [runSync]);
   const showFresh = () => {
     setFreshData(false);
     setDataVersion((v) => v + 1);

@@ -57,7 +57,8 @@ export function useTradeEditing(
   }, [datasetKey, live, connector, sync]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const used = (k: string) => (all ?? []).flatMap((t) => (Array.isArray(t.optional[k]) ? (t.optional[k] as string[]) : []));
-  const options = Object.fromEntries(CARD_FIELDS.map((k) => [k, [...new Set([...(meta.options[k] ?? []), ...used(k)])]]));
+  // Tag fields plus every column with set choices (Timeframe, Entry type…), so the journal can edit those too.
+  const options = Object.fromEntries([...new Set([...CARD_FIELDS, ...Object.keys(meta.options)])].map((k) => [k, [...new Set([...(meta.options[k] ?? []), ...used(k)])]]));
 
   return {
     options,
