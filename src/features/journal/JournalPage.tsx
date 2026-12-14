@@ -141,32 +141,28 @@ export function DeleteTrade({ t, sync, live, onDeleted }: { t: StandardTrade; sy
   );
 }
 
-function TradeTags({ trade }: { trade: StandardTrade }) {
+/** Tag columns (e.g. Setup) as rows in the field list, so they line up with Timeframe and Entry type. */
+function TagRows({ trade }: { trade: StandardTrade }) {
   const tags = tagsOf(trade);
   const groups: { label: string; kind: 'other' | 'custom'; values: string[] }[] = [
-    { label: 'Other tags', kind: 'other' as const, values: tags.other },
     ...Object.entries(tags.custom).map(([label, values]) => ({ label, kind: 'custom' as const, values })),
+    { label: 'Other tags', kind: 'other' as const, values: tags.other },
   ].filter((g) => g.values.length);
-  if (!groups.length) return null;
-  return (
-    <div className="trade-tags">
-      {groups.map((g) => (
-        <div key={g.label} className="trade-tags__group">
-          <span className="eyebrow">{g.label}</span>
-          <span className="trade-tags__chips">
-            {g.values.map((v) => {
-              const tone = toneOf(g.kind, v);
-              return (
-                <span key={v} className={`tag tag--${tone === 'good' ? 'gain' : tone === 'bad' ? 'loss' : 'neutral'}`}>
-                  {v}
-                </span>
-              );
-            })}
-          </span>
-        </div>
-      ))}
+  return groups.map((g) => (
+    <div key={g.label}>
+      <dt className="eyebrow">{g.label}</dt>
+      <dd>
+        {g.values.map((v) => {
+          const tone = toneOf(g.kind, v);
+          return (
+            <span key={v} className={`tag tag--${tone === 'good' ? 'gain' : tone === 'bad' ? 'loss' : 'neutral'}`}>
+              {v}
+            </span>
+          );
+        })}
+      </dd>
     </div>
-  );
+  ));
 }
 
 export function JournalPage({
@@ -231,6 +227,17 @@ export function JournalPage({
   const openAt = expanded ? visible.findIndex((t) => t.id === expanded) : -1;
   const page = visible.slice(0, Math.max(shown, openAt + 1));
   const rowsRef = useRef<HTMLTableSectionElement>(null);
+  // Where the row sat on screen when it opened: closing puts it back there, however far you scrolled inside it.
+  const openedAt = useRef(0);
+  const toggle = (row: Element, id: string, open: boolean) => {
+    if (!open) {
+      openedAt.current = row.getBoundingClientRect().top;
+      return keepPlace(row, () => setExpanded(id));
+    }
+    const top = openedAt.current;
+    setExpanded(null);
+    requestAnimationFrame(() => row.isConnected && scrollBy(0, row.getBoundingClientRect().top - top));
+  };
   useFlip(rowsRef, useMemo(() => page.map((t) => t.id).join(), [page]));
 
   const header = (key: SortKey, label: string) => (
@@ -412,7 +419,7 @@ export function JournalPage({
                 const direction = optionalText(t, 'direction');
                 return (
                   <Fragment key={t.id}>
-                    <tr data-flip={t.id} className={`row ${open ? 'is-open' : ''}`} onClick={(e) => keepPlace(e.currentTarget, () => setExpanded(open ? null : t.id))}>
+                    <tr data-flip={t.id} className={`row ${open ? 'is-open' : ''}`} onClick={(e) => toggle(e.currentTarget, t.id, open)}>
                       <td className="jt-date">{fmtDate(t.trade_date)}</td>
                       <td className="strong jt-pair">{t.currency_pair}</td>
                       <td className="jt-opt">{direction ? <span className={`side side--${direction}`}>{direction === 'long' ? 'Long' : direction === 'short' ? 'Short' : direction}</span> : <span className="muted">—</span>}</td>
@@ -435,7 +442,7 @@ export function JournalPage({
                           aria-label="Show and assess this trade"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setExpanded(open ? null : t.id);
+                            toggle(e.currentTarget.closest('tr')!, t.id, open);
                           }}
                         >
                           <Icon name={open ? 'chevronDown' : 'chevronRight'} />
@@ -471,15 +478,33 @@ export function JournalPage({
                                 );
                               })()}
                             </div>
-                            <TradeTags trade={t} />
                             <dl className="trade-detail__fields">
                               {optionalKeys.map((f) => {
                                 const v = formatOptional(t.optional[f.key], f.key);
                                 return (
-                                  <div key={f.key} className={ROW_FIELDS.includes(f.key) ? 'jt-dup' : undefined}>
-                                    <dt className="eyebrow">{f.label}</dt>
-                                    <dd className={v ? '' : 'muted'}>{v ?? '—'}</dd>
-                                  </div>
+                                  <Fragment key={f.key}>
+                                    <div className={ROW_FIELDS.includes(f.key) ? 'jt-dup' : undefined}>
+                                      <dt className="eyebrow">{f.label}</dt>
+                                      {live && editing.fields?.has(f.key) && f.valueKind === 'string' && editing.options[f.key]?.length ? (
+                                        <dd>
+                                          <select
+                                            className="input input--sm"
+                                            aria-label={f.label}
+                                            value={String(t.optional[f.key] ?? '')}
+                                            onChange={(e) => editing.onEdit(t, { [f.key]: e.target.value || null })}
+                                          >
+                                            <option value="">—</option>
+                                            {[...new Set([...editing.options[f.key], ...(t.optional[f.key] ? [String(t.optional[f.key])] : [])])].map((o) => (
+                                              <option key={o}>{o}</option>
+                                            ))}
+                                          </select>
+                                        </dd>
+                                      ) : (
+                                        <dd className={v ? '' : 'muted'}>{v ?? '—'}</dd>
+                                      )}
+                                    </div>
+                                    {f.key === 'entry_type' && <TagRows trade={t} />}
+                                  </Fragment>
                                 );
                               })}
                               <div>

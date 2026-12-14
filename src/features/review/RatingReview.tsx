@@ -105,18 +105,25 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
           </p>
         )}
         <LessonChip t={t} onEdit={onEdit} />
-        {has('review_status') && reviewState(t) !== 'reviewed' && (
+        {has('review_status') && (
           <button
             data-magnetic
-            className="btn btn--primary btn--sm trade-card__done"
+            className={`btn btn--sm trade-card__done ${reviewState(t) === 'reviewed' ? 'is-done' : 'btn--primary'}`}
+            aria-pressed={reviewState(t) === 'reviewed'}
+            title={reviewState(t) === 'reviewed' ? 'Click to mark it not reviewed' : undefined}
             onClick={(e) => {
-              // The button goes once it's done, so the card pulses instead.
               const card = e.currentTarget.parentElement;
+              if (reviewState(t) === 'reviewed') {
+                // Undo: back to whatever its tags and rating say.
+                const back = { ...t, optional: { ...t.optional, review_status: null } };
+                onEdit(t, { review_status: REVIEW_STATUS[reviewState(back)] });
+                return;
+              }
               onEdit(t, { review_status: REVIEW_STATUS.reviewed });
               void pulse(card);
             }}
           >
-            <Icon name="check" size={14} /> Review complete
+            <Icon name="check" size={14} /> {reviewState(t) === 'reviewed' ? 'Reviewed' : 'Review complete'}
           </button>
         )}
       </div>
