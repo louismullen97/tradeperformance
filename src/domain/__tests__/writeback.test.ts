@@ -102,7 +102,7 @@ describe('quick log', () => {
   it('keeps a trade logged to a Lab project out of live stats straight away', async () => {
     const storage = memStorage();
     vi.stubGlobal('localStorage', storage);
-    saveLabProject({ datasetId: 'ds', name: '3 Touch backtest', goal: 30, verdict: 'Testing', created: '2026-12-14' }, storage);
+    saveLabProject({ datasetId: 'ds', name: '3 Touch backtest', verdict: 'Testing', created: '2026-12-14' }, storage);
     const { trades, sync } = await setup(async () => ({ id: 'p1', url: '', lastEditedTime: 't' }));
     const t = await sync.log({ id: 'ds', name: '3 Touch backtest' }, { trade_date: '2026-12-14', currency_pair: 'GBPUSD', setup: '3 Touch', risk_percentage: 1, profit_loss_percentage: 2 });
     vi.unstubAllGlobals();

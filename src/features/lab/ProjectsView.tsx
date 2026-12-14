@@ -8,7 +8,6 @@ import type { StandardTrade } from '../../domain/trades/types';
 import { HttpConnector } from '../../sources/http/httpConnector';
 import { createLabDatabase } from '../../sources/http/lab';
 import { fmtDate, fmtR, Icon, signTone } from '../../ui/primitives';
-import { Ring } from './TestsView';
 
 const BASE = '/api/notion';
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -55,11 +54,11 @@ export function ProjectsView({ trades, repo, live, onTrades }: { trades: Standar
       </button>
       {rows.map(({ p, s }) => (
         <a key={p.datasetId} className="lab-item test-item" href={projectScope(p.datasetId).performance}>
-          <Ring value={Math.min(1, s.summary.count / Math.max(1, p.goal))} label={`${s.summary.count} of ${p.goal} trades`} />
           <span className="test-item__text">
             <span className="strong">{p.name}</span>
             <span className="small muted">
-              {p.verdict === 'Testing' ? `${s.summary.count}/${p.goal} trades` : p.verdict}
+              {s.summary.count} trade{s.summary.count === 1 ? '' : 's'}
+              {p.verdict !== 'Testing' && ` · ${p.verdict}`}
               {s.summary.avgR !== null && (
                 <>
                   {' · '}
@@ -81,7 +80,7 @@ function NewProject({ projects, onCancel, onAdded }: { projects: LabProject[]; o
   const [error, setError] = useState<string | null>(null);
   const [existing, setExisting] = useState<SourceDataset[] | null>(null);
   const journal = journalId(projects);
-  const project = (datasetId: string, n: string): LabProject => ({ datasetId, name: n, goal: 30, verdict: 'Testing', created: today() });
+  const project = (datasetId: string, n: string): LabProject => ({ datasetId, name: n, verdict: 'Testing', created: today() });
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
