@@ -15,6 +15,7 @@ export const MIRRORED = [
   'tradelens.accountsHidden.v1',
   // Lab projects: which databases are backtests, recaps or challenges.
   'tradelens.labProjects.v1',
+  'tradelens.todayRows.v1',
 ] as const;
 
 let hook: ((key: string) => void) | null = null;

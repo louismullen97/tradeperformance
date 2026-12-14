@@ -410,7 +410,7 @@ export function createLessonTarget(repo: LocalStorageRows<Lesson>): ImportTarget
       { key: 'stage', label: 'Stage', format: 'text' },
       { key: 'setup', label: 'Setup', format: 'text' },
     ],
-    destination: { label: 'See lessons', href: '#/lab' },
+    destination: { label: 'See lessons', href: '#/lab?tab=knowledge' },
     commit: (report, decisions, dataset) =>
       commitRows(
         report,

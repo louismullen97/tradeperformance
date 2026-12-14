@@ -26,6 +26,7 @@ export function labColumns(journal: Props) {
     Setup: select(optionsFrom(journal, ['Setup', 'Setup Type'])),
     Timeframe: select(optionsFrom(journal, ['Entry Timeframe', 'Timeframe'])),
     Session: select(optionsFrom(journal, ['Session', 'Trading Session'])),
+    'Entry Type': select(optionsFrom(journal, ['Entry Type', 'Entry type', 'Entry'])),
     Location: select([{ name: 'Approaching HVA', color: 'orange' }, { name: 'Responding from HVA', color: 'green' }, { name: 'Mid-range', color: 'gray' }]),
     'Risk %': { number: { format: 'percent' } },
     'R Multiple': { number: { format: 'number' } },

@@ -198,7 +198,7 @@ export function CountUp({ value, id }: { value: ReactNode; id?: string }) {
 
 /**
  * Page-wide effects that need no wiring: a sliding indicator behind the chosen tab in every
- * segmented control and sub-nav, and buttons marked `data-magnetic` leaning towards the pointer.
+ * segmented control and sub-nav.
  */
 export function installMotion() {
   markMotion();
@@ -230,19 +230,4 @@ export function installMotion() {
   addEventListener('resize', later);
   later();
 
-  // Magnetic: within 70px a marked button leans up to a quarter of the way to the pointer.
-  let raf = 0;
-  addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'mouse' || raf || reduced()) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      for (const el of document.querySelectorAll<HTMLElement>('[data-magnetic]')) {
-        const r = el.getBoundingClientRect();
-        const dx = e.clientX - (r.left + r.width / 2);
-        const dy = e.clientY - (r.top + r.height / 2);
-        const near = Math.abs(dx) < r.width / 2 + 70 && Math.abs(dy) < r.height / 2 + 70 && !(el as HTMLButtonElement).disabled;
-        el.style.translate = near ? `${(dx * 0.25).toFixed(1)}px ${(dy * 0.35).toFixed(1)}px` : '';
-      }
-    });
-  });
 }

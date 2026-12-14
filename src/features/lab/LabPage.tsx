@@ -128,7 +128,7 @@ function LessonWindow({ lesson, start, setups, pages, live, onClose, onSave, onD
             </button>
           )}
           <span style={{ marginRight: 'auto' }} />
-          <button ref={saveRef} data-magnetic className="btn btn--primary btn--sm" onClick={() => void save()} disabled={sending || !cleanTitle(d.title)}>
+          <button ref={saveRef} className="btn btn--primary btn--sm" onClick={() => void save()} disabled={sending || !cleanTitle(d.title)}>
             {sending ? (
               <>
                 <Spinner /> Saving…
@@ -286,7 +286,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const [selected, setSelected] = useState<string | null>(params.get('lesson'));
-  const [area, setArea] = useState<Area>(params.has('test') || params.get('tab') === 'tests' ? 'tests' : params.get('tab') === 'pages' ? 'pages' : 'knowledge');
+  const [area, setArea] = useState<Area>(params.has('lesson') || params.get('tab') === 'knowledge' ? 'knowledge' : params.get('tab') === 'pages' ? 'pages' : 'tests');
   const [newPage, setNewPage] = useState(0);
   const [openPage, setOpenPage] = useState<string | null>(params.get('page'));
   const [tests, setTests] = useState<StrategyTest[] | null>(null);
@@ -321,7 +321,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
   const goTo = (a: Area) => {
     setOpenPage(null);
     setArea(a);
-    history.replaceState(null, '', a === 'knowledge' ? '#/lab' : `#/lab?tab=${a}`);
+    history.replaceState(null, '', a === 'tests' ? '#/lab' : `#/lab?tab=${a}`);
   };
 
   const save = async (draft: LessonDraft, existing: Lesson | null) => {
@@ -356,7 +356,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
         }
       />
       <div className="segmented lab-area" role="tablist" aria-label="Lab">
-        {(['knowledge', 'pages', 'tests'] as const).map((a) => (
+        {(['tests', 'knowledge', 'pages'] as const).map((a) => (
           <button key={a} role="tab" aria-selected={area === a} className={area === a ? 'is-active' : ''} onClick={() => goTo(a)}>
             {AREA_LABEL[a]}
           </button>
