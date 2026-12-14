@@ -200,6 +200,20 @@ export function App({
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);
   }, [runSync]);
+  // A tab left open overnight (phones keep it): redraw the page once your own calendar day turns over,
+  // so Today starts empty in the morning. Waits while you're typing or have a window open.
+  useEffect(() => {
+    let day = new Date().toLocaleDateString('en-CA');
+    const check = () => {
+      const now = new Date().toLocaleDateString('en-CA');
+      if (now === day || busy()) return;
+      day = now;
+      setDataVersion((v) => v + 1);
+    };
+    const id = setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    return () => (clearInterval(id), document.removeEventListener('visibilitychange', check));
+  }, []);
   const showFresh = () => {
     setFreshData(false);
     setDataVersion((v) => v + 1);
@@ -417,7 +431,7 @@ export function App({
       {firstRun && <FirstRun state={firstRun} onClose={() => setFirstRun(null)} />}
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && !member && <ModeBanner status={status} />}
-        {view === 'overview' && <OverviewPage trades={trades} tradesVersion={tradesVersion} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={canLog ? () => void openLog() : undefined} live={!demo} />}
+        {view === 'overview' && <OverviewPage trades={trades} tradesVersion={tradesVersion} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={canLog ? () => void openLog() : undefined} live={!demo} flow={{ repo: flow, sync: tradeSync }} />}
         {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview key={analyseMode} trades={analysed} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance key={analyseMode} trades={analysed} />}
