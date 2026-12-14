@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { loadCentre } from '../../domain/centre/settings';
-import { byRecent, loadLabProjects, markLabTrades, projectScope, projectStats, saveLabProject, type LabProject } from '../../domain/lab/projects';
+import { byRecent, loadLabProjects, markLabTrades, projectBalance, projectScope, projectStats, saveLabProject, type LabProject } from '../../domain/lab/projects';
 import { plainError } from '../../domain/plainError';
 import type { SourceDataset } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
 import type { StandardTrade } from '../../domain/trades/types';
 import { HttpConnector } from '../../sources/http/httpConnector';
 import { createLabDatabase } from '../../sources/http/lab';
-import { fmtDate, fmtR, Icon, signTone } from '../../ui/primitives';
+import { useEffect } from 'react';
+import { fmtDate, fmtR, fmtWinRate, Icon, signTone } from '../../ui/primitives';
 
 const BASE = '/api/notion';
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -15,9 +16,17 @@ const today = () => new Date().toLocaleDateString('en-CA');
 const journalId = (projects: LabProject[]) => (loadCentre().roles.trades ?? []).find((id) => !projects.some((p) => p.datasetId === id));
 
 /** Lab → Testing: your projects, most recently traded first. Each opens its own Performance and Journal. */
-export function ProjectsView({ trades, repo, live, onTrades }: { trades: StandardTrade[]; repo: TradeRepository; live: boolean; onTrades: () => void }) {
+const GROUPS = [
+  { key: 'Testing', label: 'Testing' },
+  { key: 'Adopt', label: 'Adopted' },
+  { key: 'Drop', label: 'Dropped' },
+  { key: 'archived', label: 'Archived' },
+] as const;
+
+export function ProjectsView({ trades, repo, live, onTrades, newAt = 0 }: { trades: StandardTrade[]; repo: TradeRepository; live: boolean; onTrades: () => void; /** Changes when the header's "+ New project" is pressed. */ newAt?: number }) {
   const [projects, setProjects] = useState(loadLabProjects);
   const [adding, setAdding] = useState(false);
+  useEffect(() => void (newAt && live && setAdding(true)), [newAt, live]);
   const rows = useMemo(() => projects.map((p) => ({ p, s: projectStats(trades, p) })).sort(byRecent), [projects, trades]);
 
   const added = async (p: LabProject) => {
@@ -47,30 +56,41 @@ export function ProjectsView({ trades, repo, live, onTrades }: { trades: Standar
         {!live && <p className="small muted">Connect Notion to start a project.</p>}
       </div>
     );
+  const money = (v: number) => v.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   return (
-    <section className="panel lab-list" aria-label="Projects">
-      <button className="btn btn--primary btn--sm" onClick={() => setAdding(true)} disabled={!live}>
-        + New project
-      </button>
-      {rows.map(({ p, s }) => (
-        <a key={p.datasetId} className="lab-item test-item" href={projectScope(p.datasetId).performance}>
-          <span className="test-item__text">
-            <span className="strong">{p.name}</span>
-            <span className="small muted">
-              {s.summary.count} trade{s.summary.count === 1 ? '' : 's'}
-              {p.verdict !== 'Testing' && ` · ${p.verdict}`}
-              {s.summary.avgR !== null && (
-                <>
-                  {' · '}
-                  <span className={`strong ${signTone(s.summary.avgR)}`}>{fmtR(s.summary.avgR)}</span> avg
-                </>
-              )}
-              {s.last && ` · last ${fmtDate(s.last)}`}
-            </span>
-          </span>
-        </a>
-      ))}
-    </section>
+    <div className="projects">
+      {GROUPS.map((g) => {
+        const list = rows.filter(({ p }) => (g.key === 'archived' ? p.archived : !p.archived && p.verdict === g.key));
+        if (!list.length) return null;
+        return (
+          <section key={g.key} aria-label={g.label}>
+            {g.key !== 'Testing' && <h2 className="section-title projects__group">{g.label}</h2>}
+            <div className="projects__grid">
+              {list.map(({ p, s: st }) => {
+                const now = projectBalance(p, st.summary.netPl);
+                return (
+                  <a key={p.datasetId} className="panel project-card" href={projectScope(p.datasetId).performance}>
+                    <span className="project-card__name">{p.name}</span>
+                    {p.note && <span className="small muted project-card__note">{p.note}</span>}
+                    {st.summary.count ? (
+                      <span className="project-card__stats">
+                        <span><span className="small muted">Tests</span> <strong>{st.summary.count}</strong></span>
+                        <span><span className="small muted">Win rate</span> <strong>{fmtWinRate(st.summary.winRate)}</strong></span>
+                        <span><span className="small muted">Net</span> <strong className={signTone(st.summary.netR)}>{fmtR(st.summary.netR)}</strong></span>
+                        {now !== null && <span><span className="small muted">Balance</span> <strong className={signTone(now - p.balance!)}>{money(now)}</strong></span>}
+                      </span>
+                    ) : (
+                      <span className="small muted">No tests yet</span>
+                    )}
+                    {st.last && <span className="small muted">Last test {fmtDate(st.last)}</span>}
+                  </a>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
@@ -104,32 +124,42 @@ function NewProject({ projects, onCancel, onAdded }: { projects: LabProject[]; o
   const browse = () =>
     run(async () => {
       const list = await new HttpConnector('notion', 'Notion', BASE).listDatasets();
-      setExisting(list.filter((d) => d.id !== journal && !projects.some((p) => p.datasetId === d.id)));
+      // Not your main journal or a reviews, moments… database; other trade databases (a challenge, old backtests) can be linked.
+      const used = new Set([journal, ...Object.entries(loadCentre().roles).flatMap(([role, ids]) => (role === 'trades' ? [] : (ids ?? [])))]);
+      setExisting(list.filter((d) => !used.has(d.id) && !projects.some((p) => p.datasetId === d.id)));
     });
 
   return (
     <article className="panel lesson" aria-label="New project">
       <h2 className="lesson__title">New project</h2>
       <form
-        className="lesson__prompt"
+        className="project-settings"
         onSubmit={(e) => {
           e.preventDefault();
           if (name.trim()) void create();
         }}
       >
-        <input className="input" aria-label="Project name" placeholder="e.g. 3 Touch backtest" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} disabled={busy} autoFocus />
-        <button className="btn btn--primary btn--sm" type="submit" disabled={busy || !name.trim()}>
-          {busy ? 'Creating…' : 'Create in Notion'}
-        </button>
+        <div className="project-settings__grid">
+          <label className="field">
+            <span className="label">Name</span>
+            <input className="input input--sm" placeholder="e.g. 3 Touch backtest" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} disabled={busy} autoFocus />
+          </label>
+          <label className="field">
+            <span className="label">Starting balance</span>
+            <input className="input input--sm" type="number" min={0} step={1000} value={balance} onChange={(e) => setBalance(e.target.value)} disabled={busy} />
+          </label>
+          <label className="field">
+            <span className="label">What it is (optional)</span>
+            <input className="input input--sm" placeholder="e.g. daily swings on majors" value={note} maxLength={140} onChange={(e) => setNote(e.target.value)} disabled={busy} />
+          </label>
+        </div>
+        <div className="project-settings__row">
+          <button className="btn btn--primary btn--sm" type="submit" disabled={busy || !name.trim()}>
+            {busy ? 'Creating…' : 'Create in Notion'}
+          </button>
+          <span className="small muted">A database next to your journal, with the same pairs, setups and sessions.</span>
+        </div>
       </form>
-      <div className="lesson__prompt">
-        <label className="small muted">
-          Starting balance{' '}
-          <input className="input input--sm" type="number" min={0} step={1000} style={{ width: '9em' }} value={balance} onChange={(e) => setBalance(e.target.value)} disabled={busy} />
-        </label>
-        <input className="input input--sm" aria-label="What it is (optional)" placeholder="What it is (optional), e.g. daily swings on majors" value={note} maxLength={140} onChange={(e) => setNote(e.target.value)} disabled={busy} style={{ flex: '1 1 14rem' }} />
-      </div>
-      <p className="small muted">Tradelens makes a database next to your journal, with the same pairs, setups and sessions.</p>
       {existing === null ? (
         <p className="small">
           <button className="link" onClick={() => void browse()} disabled={busy}>

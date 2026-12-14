@@ -281,7 +281,9 @@ export function JournalPage({
       ![
         'trade_notes', 'trading_plan', 'lessons', 'strategy', 'entry_price', 'exit_price', 'profit_loss_amount', 'management_style', ...TAG_FIELDS, 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
         'technical_review_tags', 'psychology_review_tags', 'review_rating', 'lesson', 'observations', 'review_status', 'trade_status', 'missed_reason',
-      ].includes(f.key),
+      ].includes(f.key) &&
+      // A project's tests: only the details its tests use (no account, no "—" rows for live-only fields).
+      !(scope && (f.key === 'account' || f.key === 'trade_source' || !trades.some((t) => t.optional[f.key] !== undefined && t.optional[f.key] !== null && t.optional[f.key] !== ''))),
   );
   const hasAmount = trades.some((t) => amountOf(t) !== null);
   // Newest first: the trade you remember best is the quickest to assess.
@@ -377,7 +379,7 @@ export function JournalPage({
 
       <section className="panel">
         <header className="panel__head panel__head--wrap">
-          <TradeFilters trades={trades} filters={filters} onChange={setFilters} />
+          <TradeFilters trades={trades} filters={filters} onChange={setFilters} review={!scope} />
           <span className="panel__aside muted">
             {visible.length} of {trades.length}
             {filtered && (
@@ -414,7 +416,7 @@ export function JournalPage({
                 {header('profit_loss_percentage', 'P/L %')}
                 {hasAmount && <th className="num">P/L</th>}
                 <th>Outcome</th>
-                <th className="journal-table__end">Review</th>
+                <th className="journal-table__end">{scope ? '' : 'Review'}</th>
               </tr>
             </thead>
             <tbody ref={rowsRef}>
@@ -440,7 +442,7 @@ export function JournalPage({
                       </td>
                       <td className="journal-table__end">
                         {/* Two states only: amber until assessed, green once reviewed. */}
-                        <span role="img" className={`review-dot review-dot--${reviewState(t)}`} title={reviewState(t) === 'reviewed' ? 'Reviewed' : 'Pending review'} aria-label={reviewState(t) === 'reviewed' ? 'Reviewed' : 'Pending review'} />
+                        {!scope && <span role="img" className={`review-dot review-dot--${reviewState(t)}`} title={reviewState(t) === 'reviewed' ? 'Reviewed' : 'Pending review'} aria-label={reviewState(t) === 'reviewed' ? 'Reviewed' : 'Pending review'} />}
                         <button
                           className="icon-btn"
                           aria-expanded={open}
@@ -469,7 +471,7 @@ export function JournalPage({
                                   Open in Notion <Icon name="external" size={12} />
                                 </a>
                               )}
-                              <PlanTick t={t} sync={sync} live={live} onEdit={editing.onEdit} />
+                              {!scope && <PlanTick t={t} sync={sync} live={live} onEdit={editing.onEdit} />}
                               <LessonChip t={t} all={trades ?? []} onEdit={editing.onEdit} />
                               <DeleteTrade t={t} sync={sync} live={live} onDeleted={reload} />
                               {(() => {
@@ -512,15 +514,17 @@ export function JournalPage({
                                   </Fragment>
                                 );
                               })}
-                              <div>
-                                <dt className="eyebrow">Source</dt>
-                                <dd>{t.source.datasetName}</dd>
-                              </div>
+                              {!scope && (
+                                <div>
+                                  <dt className="eyebrow">Source</dt>
+                                  <dd>{t.source.datasetName}</dd>
+                                </div>
+                              )}
                             </dl>
                           </div>
                           <div className="journal-assess">
                             <h3 className="label">
-                              Assessment <span className={`badge ${STATE_BADGE[reviewState(t)]}`}>{REVIEW_STATUS[reviewState(t)]}</span>
+                              Assessment {!scope && <span className={`badge ${STATE_BADGE[reviewState(t)]}`}>{REVIEW_STATUS[reviewState(t)]}</span>}
                             </h3>
                             <TradeAssessment t={t} {...editing} />
                           </div>

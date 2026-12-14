@@ -19,6 +19,7 @@ import type { StandardTrade } from '../../domain/trades/types';
 import { EquityCurve } from '../../ui/charts/EquityCurve';
 import { takenOnly } from '../../domain/trades/status';
 import { hasTags, type TagRef } from '../../domain/analytics/strategy';
+import { tagGroups } from '../../domain/tags/tags';
 import { BreakdownTable, DivergingBar, MIN_SAMPLE } from './BreakdownTable';
 import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
 import type { ProjectScope } from '../../domain/lab/projects';
@@ -68,7 +69,9 @@ export function PerformanceOverview({ trades: repo, scope }: { trades: TradeRepo
     return cumulativeR(sorted).map((p, i) => ({ ...p, tradeR: sorted[i].result_r, label: `${sorted[i].currency_pair} ${sorted[i].setup}` }));
   }, [trades]);
 
-  const groupDims = dimensions.filter((d) => !dims[d.key] || d.key === 'weekday');
+  // A project: its own tag categories (Structure, Management…) come first, and a column with one value (its single setup) is no comparison.
+  const catDims = useMemo(() => (scope ? tagGroups(all ?? []).filter((g) => g.kind === 'custom') : []), [all, scope]);
+  const groupDims = [...catDims, ...dimensions.filter((d) => (!dims[d.key] || d.key === 'weekday') && !(scope && distinctValues(all ?? [], d).length < 2))];
   const activeGroup = groupDims.find((d) => d.key === groupBy) ?? groupDims[0];
   const rows = useMemo(() => (activeGroup ? breakdown(trades, activeGroup) : []), [trades, activeGroup]);
 
@@ -185,7 +188,11 @@ export function PerformanceOverview({ trades: repo, scope }: { trades: TradeRepo
                   ))}
                 </div>
               </header>
-              <BreakdownTable rows={rows} label={getDimension(activeGroup.key).label} onSelect={(v) => setDims({ ...dims, [activeGroup.key]: v })} />
+              <BreakdownTable
+                rows={rows}
+                label={activeGroup.label}
+                onSelect={(v) => (catDims.includes(activeGroup as (typeof catDims)[number]) ? toggleTag({ groupKey: activeGroup.key, tag: v }) : setDims({ ...dims, [activeGroup.key]: v }))}
+              />
             </section>
           )}
 

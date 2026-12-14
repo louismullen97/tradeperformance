@@ -1,4 +1,6 @@
+import { breakdown } from '../analytics/analytics';
 import { mirrored } from '../sync/mirror';
+import { tagGroups } from '../tags/tags';
 import { summarise, type TradeSummary } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
 
@@ -20,6 +22,8 @@ export interface LabProject {
   note?: string;
   verdict: LabVerdict;
   created: string;
+  /** Finished with: hidden from Testing and Log to, its tests still kept out of live stats. */
+  archived?: boolean;
 }
 
 const KEY = 'tradelens.labProjects.v1';
@@ -86,3 +90,22 @@ export function projectStats(trades: StandardTrade[], p: LabProject): ProjectSta
 /** Most recently traded first; new empty projects by when they were made. */
 export const byRecent = (a: { p: LabProject; s: ProjectStats }, b: { p: LabProject; s: ProjectStats }) =>
   (b.s.last ?? b.p.created).localeCompare(a.s.last ?? a.p.created);
+
+/** Tests needed before the strongest sub-tag in a category is worth naming. */
+export const FINDING_AT = 3;
+
+/** A project's case for a rule: its overall numbers, its most common setup, and the best sub-tag in each category. */
+export function projectFindings(trades: StandardTrade[], p: LabProject): { setup: string | null; lines: string[] } {
+  const mine = trades.filter((t) => t.source.datasetId === p.datasetId && t.optional.trade_status !== 'open');
+  const s = summarise(mine);
+  const r = (n: number | null) => (n === null ? '—' : `${n >= 0 ? '+' : ''}${n.toFixed(2)}R`);
+  const setups = breakdown(mine, { key: 'setup', label: 'Setup', values: (t) => (t.setup ? [t.setup] : []) });
+  const lines = [`${s.count} tests · ${s.winRate === null ? '—' : Math.round(s.winRate * 100) + '%'} win rate · ${r(s.avgR)} avg · ${r(s.netR)} net`];
+  for (const g of tagGroups(mine).filter((x) => x.kind === 'custom')) {
+    const best = breakdown(mine, g)
+      .filter((row) => row.stats.count >= FINDING_AT && row.stats.avgR !== null)
+      .sort((a, b) => b.stats.avgR! - a.stats.avgR!)[0];
+    if (best) lines.push(`Best ${g.label}: ${best.value} (${r(best.stats.avgR)} avg over ${best.stats.count} tests)`);
+  }
+  return { setup: setups[0]?.value ?? null, lines };
+}

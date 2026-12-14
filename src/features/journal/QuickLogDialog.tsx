@@ -139,7 +139,7 @@ export function QuickLogDialog({
   // Your Trading Centre journal; Lab projects being tested can be picked instead.
   const home = () => (datasets.some((d) => d.id === centreTarget('trades')) ? centreTarget('trades')! : datasets[0]?.id) || '';
   // Projects still being tested, plus one opened from its own page whatever its verdict.
-  const projects = useMemo(() => (open ? loadLabProjects().filter((p) => p.verdict === 'Testing' || p.datasetId === datasetId) : []), [open, datasetId]);
+  const projects = useMemo(() => (open ? loadLabProjects().filter((p) => (p.verdict === 'Testing' && !p.archived) || p.datasetId === datasetId) : []), [open, datasetId]);
   const project = projects.find((p) => p.datasetId === datasetId) ?? null;
   useEffect(() => {
     if (open) {
@@ -359,7 +359,8 @@ export function QuickLogDialog({
         </div>
       );
     // Pairs (and, in a Tradelens journal, every text field): a search box with the values used before as buttons; a new one can be typed.
-    const choices = k === 'currency_pair' ? [...new Set([...(prop.options ?? []), ...pairs])] : prop.options ?? [];
+    // Pairs you've traded lately first, then the rest of the journal's.
+    const choices = k === 'currency_pair' ? [...new Set([...pairs, ...(prop.options ?? [])])] : prop.options ?? [];
     if ((k === 'currency_pair' || (local && !project && def.valueKind === 'string')) && choices.length)
       return (
         <div key={k} className="field quick-log__pair">
@@ -518,7 +519,11 @@ export function QuickLogDialog({
             </button>
           )}
           {noTest && props && <span className="small muted quick-log__missing">This journal can't mark a backtest: pick a Backtests database, or add a Backtest option to its Status.</span>}
-          {missing.length > 0 && props && <span className="small muted quick-log__missing">Needs {missing.map((k) => DEF.get(k)!.label.toLowerCase()).join(', ')}</span>}
+          {missing.length > 0 && props && (
+            <span className="small muted quick-log__missing" title={`Needs ${missing.map((k) => DEF.get(k)!.label.toLowerCase()).join(', ')}`}>
+              {missing.length <= 2 ? `Needs ${missing.map((k) => DEF.get(k)!.label.toLowerCase()).join(' and ')}` : `${missing.length} fields to fill`}
+            </span>
+          )}
           {!current?.last && props && (
             <button className="btn btn--ghost btn--appear" onClick={submit} disabled={missing.length > 0 || noTest}>
               Log now
