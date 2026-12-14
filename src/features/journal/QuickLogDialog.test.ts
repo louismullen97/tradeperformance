@@ -8,7 +8,7 @@ describe('Log trade without Notion', () => {
     const cols = localJournal([t, { ...t, currency_pair: 'EURUSD' }]);
     expect(cols.currency_pair.options).toEqual(['EURUSD', 'GBPUSD']);
     expect(cols.pre_positive_tags).toMatchObject({ type: 'multi_select', options: ['Clean trend'] });
-    expect(cols.setup.options).toBeUndefined();
+    expect(cols.setup).toMatchObject({ type: 'select', options: ['Breakout'] });
     expect(cols.trade_status.options).toContain('Missed');
     expect(cols.technical_tags).toBeUndefined();
     expect(cols.trade_notes).toBeDefined();
