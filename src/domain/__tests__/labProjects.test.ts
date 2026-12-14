@@ -35,3 +35,16 @@ describe('project balance', () => {
     expect(projectBalance(p, 2.5)).toBeNull();
   });
 });
+
+describe('project findings', () => {
+  it('names the best sub-tag per category once it has enough tests', async () => {
+    const { projectFindings } = await import('../lab/projects');
+    const tr = (r: number, structure: string) =>
+      ({ id: `${r}${structure}${Math.random()}`, trade_date: '2026-12-01', currency_pair: 'GBPUSD', setup: '3 Touch', risk_percentage: 1, profit_loss_percentage: r, result_r: r, source: { datasetId: 'ds1' }, optional: { trade_status: 'backtest', 'custom:Structure': [structure] } }) as unknown as StandardTrade;
+    const trades = [tr(2, 'Clear tops'), tr(3, 'Clear tops'), tr(-1, 'Clear tops'), tr(-1, 'Typical'), tr(1, 'Typical'), tr(-1, 'Typical'), tr(5, 'Rare')];
+    const f = projectFindings(trades, p);
+    expect(f.setup).toBe('3 Touch');
+    expect(f.lines[0]).toMatch(/^7 tests/);
+    expect(f.lines).toContain('Best Structure: Clear tops (+1.33R avg over 3 tests)');
+  });
+});

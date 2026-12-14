@@ -15,6 +15,7 @@ import { TradeImages } from '../journal/TradeImages';
 import { pageLabel, type PageRow } from '../../domain/pages/pages';
 import { PagesView } from './PagesView';
 import { ProjectsView } from './ProjectsView';
+import { labProjectFor, projectFindings, projectScope } from '../../domain/lab/projects';
 import { cleanTitle, deleteLesson, renameOnTrades, saveLesson, type LessonDraft, type LessonServices } from './saveLesson';
 
 const STAGE_LABEL: Record<LessonStage, string> = { Note: 'Notes', Draft: 'Drafts', Rule: 'Rules' };
@@ -67,7 +68,11 @@ function LessonWindow({ lesson, start, setups, pages, live, onClose, onSave, onD
       setState({ kind: 'error', message: plainError(e, "Couldn't delete the lesson.") });
     }
   };
-  const doc = useMemo(() => lesson?.doc ?? (lesson?.notes ? lesson.notes.split('\n').filter((l) => l.trim()).map((l) => ({ type: 'paragraph', content: l })) : []), [lesson]);
+  // A new rule from a Lab project starts with the project's numbers as its notes.
+  const doc = useMemo(() => {
+    const notes = lesson ? lesson.notes : start.notes;
+    return lesson?.doc ?? (notes ? notes.split('\n').filter((l) => l.trim()).map((l) => ({ type: 'paragraph', content: l })) : []);
+  }, [lesson]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <PageWindow open title={lesson ? 'Edit lesson' : d.stage === 'Note' ? 'New note' : 'New lesson'} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : undefined} onClose={onClose}>
@@ -152,6 +157,7 @@ function LessonDetail({ lesson, trades, live, page, onPage, onEdit, onStage }: {
   onStage: (s: LessonStage) => Promise<void>;
 }) {
   const ex = useMemo(() => lessonExamples(lesson.title, trades), [lesson.title, trades]);
+  const taken = ex.groups[0];
   const [busy, setBusy] = useState(false);
   const promote = async () => {
     setBusy(true);
@@ -170,9 +176,10 @@ function LessonDetail({ lesson, trades, live, page, onPage, onEdit, onStage }: {
         </div>
         {ex.trades.length > 0 && (
           <div className="lesson__r">
-            <span className={`lesson__r-n ${signTone(ex.r)}`}>{fmtR(ex.r)}</span>
+            {/* Real R leads; missed and test R are what it would have made, shown in the groups below. */}
+            <span className={`lesson__r-n ${signTone(taken.trades.length ? taken.r : ex.r)}`}>{fmtR(taken.trades.length ? taken.r : ex.r)}</span>
             <span className="small muted">
-              {ex.trades.length} example{ex.trades.length === 1 ? '' : 's'}
+              {taken.trades.length ? `${taken.trades.length} taken` : 'would have made'} · {ex.trades.length} example{ex.trades.length === 1 ? '' : 's'}
             </span>
           </div>
         )}
@@ -193,12 +200,20 @@ function LessonDetail({ lesson, trades, live, page, onPage, onEdit, onStage }: {
 
       {lesson.stage === 'Draft' && ex.trades.length >= RULE_AT && (
         <div className="lesson__prompt">
-          <span>
-            {ex.trades.length} examples so far. Make this a rule{lesson.setup ? ` for ${lesson.setup}` : ''}?
-          </span>
-          <button className="btn btn--primary btn--sm" onClick={() => void promote()} disabled={busy}>
-            {busy ? <Spinner /> : 'Make it a rule'}
-          </button>
+          {ex.r > 0 ? (
+            <>
+              <span>
+                {ex.trades.length} examples, {fmtR(ex.r)} so far. Make this a rule{lesson.setup ? ` for ${lesson.setup}` : ''}?
+              </span>
+              <button className="btn btn--primary btn--sm" onClick={() => void promote()} disabled={busy}>
+                {busy ? <Spinner /> : 'Make it a rule'}
+              </button>
+            </>
+          ) : (
+            <span>
+              {ex.trades.length} examples, {fmtR(ex.r)} so far: not a rule yet. Keep testing it, or rethink it.
+            </span>
+          )}
         </div>
       )}
       {lesson.stage === 'Note' && (
@@ -252,7 +267,9 @@ function LessonDetail({ lesson, trades, live, page, onPage, onEdit, onStage }: {
                   <span className={`num ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</span>
                 </>
               );
-              return <li key={t.id}>{status === 'taken' ? <a href={journalLink({ trade: t.id })}>{row}</a> : <div>{row}</div>}</li>;
+              const lab = status === 'backtest' ? labProjectFor(t.source.datasetId) : null;
+              const href = status === 'taken' ? journalLink({ trade: t.id }) : lab ? projectScope(lab.datasetId).journal : status === 'missed' ? '#/missed' : null;
+              return <li key={t.id}>{href ? <a href={href}>{row}</a> : <div>{row}</div>}</li>;
             })}
           </ul>
         ) : (
@@ -286,12 +303,34 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
   const [selected, setSelected] = useState<string | null>(params.get('lesson'));
   const [area, setArea] = useState<Area>(params.has('lesson') || params.get('tab') === 'knowledge' ? 'knowledge' : params.get('tab') === 'pages' ? 'pages' : 'tests');
   const [newPage, setNewPage] = useState(0);
+  const [newProject, setNewProject] = useState(0);
   const [openPage, setOpenPage] = useState<string | null>(params.get('page'));
   const [stage, setStage] = useState<LessonStage | null>(null);
   const [editing, setEditing] = useState<{ lesson: Lesson | null; start: Partial<LessonDraft> } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const detailRef = useRef<HTMLDivElement>(null);
   useEffect(() => void repo.list().then(setAll), [repo]);
+  // Links into the Lab while you're already in it (a lesson's page, an adopted project's rule) switch tab too.
+  useEffect(() => {
+    const onHash = () => {
+      const q = new URLSearchParams(location.hash.split('?')[1] ?? '');
+      if (!location.hash.startsWith('#/lab') || location.hash.startsWith('#/lab/')) return;
+      setArea(q.has('lesson') || q.has('rule') || q.get('tab') === 'knowledge' ? 'knowledge' : q.get('tab') === 'pages' ? 'pages' : 'tests');
+      if (q.get('lesson')) setSelected(q.get('lesson'));
+    };
+    addEventListener('hashchange', onHash);
+    return () => removeEventListener('hashchange', onHash);
+  }, []);
+  // An adopted project's "Write the rule": a new Rule with the project's numbers and its best conditions as notes.
+  const ruleFrom = params.get('rule');
+  useEffect(() => {
+    const p = ruleFrom ? labProjectFor(ruleFrom) : null;
+    if (!p || !all) return;
+    const f = projectFindings(all, p);
+    const notes = [`From the Lab project “${p.name}”:`, ...f.lines].join('\n');
+    setEditing({ lesson: null, start: { stage: 'Rule', setup: f.setup, notes, from: `Lab: ${p.name}`, link: `${location.origin}${location.pathname}${projectScope(p.datasetId).performance}` } });
+    history.replaceState(null, '', '#/lab?tab=knowledge');
+  }, [ruleFrom, all]);
   const reload = async () => setLessons(await services.repo.list());
   useEffect(() => {
     void reload();
@@ -338,9 +377,15 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
     <div className="page">
       <PageHeader
         title="Lab"
-        description="What your trades and your study are teaching you, from first note to rule."
+        description="Test ideas away from your live stats, keep what you learn, and turn what works into rules."
         actions={
-          area === 'knowledge' ? (
+          area === 'tests' ? (
+            services.live && (
+              <button className="btn btn--primary btn--sm" onClick={() => setNewProject((n) => n + 1)}>
+                + New project
+              </button>
+            )
+          ) : area === 'knowledge' ? (
             <button className="btn btn--primary btn--sm" onClick={() => setEditing({ lesson: null, start: { stage: tab } })}>
               + New {tab === 'Note' ? 'note' : 'lesson'}
             </button>
@@ -361,7 +406,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
       {note && <p className="small muted" role="status">{note}</p>}
       {area === 'tests' ? (
         <>
-        <ProjectsView trades={all} repo={repo} live={services.live} onTrades={() => void repo.list().then(setAll)} />
+        <ProjectsView trades={all} repo={repo} live={services.live} newAt={newProject} onTrades={() => void repo.list().then(setAll)} />
         </>
       ) : area === 'pages' ? (
         <PagesView

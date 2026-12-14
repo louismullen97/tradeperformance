@@ -111,7 +111,7 @@ export function analysedView(repo: TradeRepository, sel: AnalyseSelection, tests
 function describe(sel: AnalyseSelection): string | undefined {
   if (sel.hq) return `Only HQ trades: rated ${HQ_RATING}+ and not graded Invalid.`;
   if (sel.modes.length === 1 && sel.modes[0] === 'taken') return undefined;
-  const names = sel.modes.map((m) => ({ taken: 'taken trades', missed: 'missed trades', backtest: 'backtests' })[m]);
+  const names = sel.modes.map((m) => ({ taken: 'taken trades', missed: 'missed trades', backtest: 'Lab tests' })[m]);
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
   return names.length > 1
     ? `Your ${list} together. Break them down by Trade type to compare them.`

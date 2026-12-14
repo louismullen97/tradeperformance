@@ -229,7 +229,7 @@ export function App({
     if (logSave === 'saving') return;
     setLogPrefill(prefill);
     const all = await trades.list();
-    setLogPairs([...new Set(all.map((t) => t.currency_pair).filter(Boolean))].sort());
+    setLogPairs([...new Set([...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date)).map((t) => t.currency_pair).filter(Boolean))]);
     // Testers always, and you when Settings says so: the trade is saved in Tradelens, not Notion.
     const local = member || (!demo && logsToTradelens());
     setLocalTrades(local ? all : undefined);
@@ -331,7 +331,8 @@ export function App({
     <AppShell
       view={view}
       sub={crumb}
-      onLog={canLog ? { label: 'Log', run: () => void openLog() } : { label: 'Moment', run: () => openMoment(null) }}
+      // On a Lab project the phone's + logs a test there, not a live trade.
+      onLog={canLog ? (view === 'lab' && project ? { label: 'Log test', run: () => void openLog({ lab_project: project.id }) } : { label: 'Log', run: () => void openLog() }) : { label: 'Moment', run: () => openMoment(null) }}
       action={
         <>
           <button className="btn btn--sm btn--pill" onClick={() => openMoment(null)} title="New Moment (M)" aria-keyshortcuts="M">

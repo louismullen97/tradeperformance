@@ -133,10 +133,12 @@ async function main() {
   const moments = new LocalStorageRows<Moment>('tradelens.moments.v1');
   const pages = new PageStore(!demo);
   const lessons = new LessonRows('tradelens.lessons.v1', pages);
+  // Notion sync waits for the first settings pull: it needs your Lab projects to keep their tests out of live stats.
+  let prefsReady: Promise<unknown> = Promise.resolve();
   if (!demo) {
     // Habits, reflections and mistakes from your other devices; the page re-reads them when they change.
     const refreshPrefs = syncPrefs(pages, () => window.dispatchEvent(new Event(NOTION_SYNCED)));
-    void refreshPrefs();
+    prefsReady = refreshPrefs().catch(() => undefined);
     document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void refreshPrefs());
   }
   const tests = new LocalStorageRows<StrategyTest>('tradelens.tests.v1');
@@ -225,6 +227,7 @@ async function main() {
           demo
             ? undefined
             : async (force, onProgress) => {
+                await prefsReady;
                 const result = await autoSync(services, tradeSync, { ...(force ? { minGapMs: 0 } : {}), onProgress });
                 if (shown !== trades) await copyToDb();
                 else void copyToDb();
