@@ -5330,3 +5330,9 @@ span.page-lessons__chip { cursor: default; }
 .daily-form .panel__head > .link {
   white-space: nowrap;
 }
+/* Flow check-in inside Today: full-width time-of-day switch, 1–10 as two rows of five. */
+.today-panel .flow-checkin { display: flex; flex-direction: column; gap: 8px; padding: 0; }
+.today-panel .flow-checkin .segmented { display: flex; flex-wrap: nowrap; width: 100%; }
+.today-panel .flow-checkin .segmented > button { flex: 1; min-width: 0; padding-inline: 4px; }
+.today-panel .flow-checkin .score-picker { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.today-panel .flow-checkin .score-picker__btn { width: auto; height: 34px; }

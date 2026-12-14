@@ -19,7 +19,6 @@ import { DayMoments } from '../moments/DayMoments';
 import { DayForecast } from '../forecast/ForecastPanels';
 import type { ForecastAccess } from '../forecast/ForecastDialog';
 import { TradeCards } from './RatingReview';
-import { FlowCheckIn } from './FlowCheckIn';
 import { useTradeEditing } from './useTradeEditing';
 import { NotesEditor } from '../../ui/NotesEditor';
 import { reviewState } from '../../domain/review/tradeReview';
@@ -375,7 +374,7 @@ export function DailyReviewPage({
                         ))}
                       </ul>
                     )}
-                    {isToday && flowRepo && <FlowCheckIn date={date} repo={flowRepo} publishing={publishing} onAdded={(e) => setFlow((f) => [...f, e])} />}
+                    {checkins.length === 0 && isToday && <p className="small muted">Check in through the day from Today on the Dashboard; the average shows here.</p>}
                   </>
                 )}
                 {step === 2 && (

@@ -13,6 +13,9 @@ import type { ForecastAccess } from '../forecast/ForecastDialog';
 import { saveDaily } from '../review/DailyReviewPage';
 import { habitsOn, loadHabits, saveHabits, type Habits } from '../../domain/habits/habits';
 import { HabitsList } from './HabitsList';
+import { FlowCheckIn } from '../review/FlowCheckIn';
+import { dailyFlow, type FlowEntry, type FlowRepository } from '../../domain/flow/flow';
+import type { TradeSync } from '../../domain/trades/writeback';
 
 type Group = 'wins' | 'mistakes' | 'emotions';
 const GROUPS: Group[] = ['wins', 'mistakes', 'emotions'];
@@ -32,6 +35,7 @@ const ICONS = {
   review: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3',
   trade: 'M12 5v14M5 12h14',
   habits: 'M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11',
+  flow: 'M3 12c3-6 6 6 9 0s6 6 9 0',
 };
 
 /**
@@ -49,6 +53,7 @@ export function TodayPanel({
   onLogTrade,
   openObjectives,
   publishing,
+  flow,
 }: {
   today: string;
   taken: StandardTrade[];
@@ -61,7 +66,12 @@ export function TodayPanel({
   onLogTrade?: () => void;
   openObjectives: number;
   publishing: { live: boolean; apiBase: string };
+  /** Flow check-ins through the day (the daily review averages them). */
+  flow?: { repo: FlowRepository; sync: TradeSync };
 }) {
+  const [checkins, setCheckins] = useState<FlowEntry[]>([]);
+  useEffect(() => void flow?.repo.list().then((l) => setCheckins(l.filter((e) => e.date === today))), [flow?.repo, today]);
+  const flowAvg = dailyFlow(checkins).get(today)?.avg ?? null;
   // Stale-while-revalidate: today's last-known forecast shows at once, then Notion's answer replaces it.
   const [forecast, setForecast] = useState<Forecast | null | undefined>(() => cached(today));
   useEffect(() => {
@@ -194,6 +204,19 @@ export function TodayPanel({
               {needsReflection(m) ? <span className="tp-pill tp-pill--amber">Reflect now</span> : m.emotions[0] && <span className="tp-pill">{m.emotions[0]}</span>}
             </button>
           ))}
+        </Row>
+      )}
+
+      {flow && (
+        <Row
+          k="flow"
+          label="Flow"
+          row={{ need: false, done: checkins.length > 0, summary: checkins.length ? `${checkins.length} check-in${checkins.length === 1 ? '' : 's'} · avg ${flowAvg}/10` : 'How in-flow are you right now?' }}
+          onOpen={() => flip('flow')}
+          peek={peek}
+          flip={flip}
+        >
+          <FlowCheckIn date={today} repo={flow.repo} publishing={{ ...publishing, sync: flow.sync }} onAdded={(e) => setCheckins((c) => [...c, e])} />
         </Row>
       )}
 

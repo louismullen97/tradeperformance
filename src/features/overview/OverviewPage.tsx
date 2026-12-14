@@ -25,6 +25,8 @@ import type { ForecastAccess } from '../forecast/ForecastDialog';
 import { PageHeader } from '../../ui/PageHeader';
 import { Badge, fmtDate, fmtPct, fmtR, Icon, signTone, Stat } from '../../ui/primitives';
 import { fmtMetric, metricValue, TradeCalendar, type CalendarMetric } from './TradeCalendar';
+import type { FlowRepository } from '../../domain/flow/flow';
+import type { TradeSync } from '../../domain/trades/writeback';
 
 /** Up to 6 per row, balanced across rows (8 boxes → 4 + 4, not 6 + 2). */
 const fitColumns = (n: number) => Math.ceil(n / Math.ceil(n / 6));
@@ -36,7 +38,7 @@ const longDate = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numer
 
 function initialMonth(trades: StandardTrade[]): { year: number; month: number } {
   const now = new Date();
-  const thisMonth = now.toISOString().slice(0, 7);
+  const thisMonth = now.toLocaleDateString('en-CA').slice(0, 7);
   const latest = trades.reduce((a, t) => (t.trade_date > a ? t.trade_date : a), '');
   const target = trades.some((t) => t.trade_date.startsWith(thisMonth)) || !latest ? thisMonth : latest.slice(0, 7);
   return { year: Number(target.slice(0, 4)), month: Number(target.slice(5, 7)) - 1 };
@@ -52,6 +54,7 @@ export function OverviewPage({
   forecasts,
   onLogTrade,
   live = false,
+  flow,
 }: {
   trades: TradeRepository;
   /** Bumps when a trade is logged, edited or deleted, so Today and the calendar re-read. */
@@ -65,6 +68,7 @@ export function OverviewPage({
   onLogTrade?: () => void;
   /** Saves day tags to Notion too; false in demo mode. */
   live?: boolean;
+  flow?: { repo: FlowRepository; sync: TradeSync };
 }) {
   const [allTrades, setTrades] = useState<StandardTrade[] | null>(null);
   const [account, setAccount] = useState('');
@@ -220,7 +224,7 @@ export function OverviewPage({
         onMonthChange={moveMonth}
         onToday={() => {
           const now = new Date();
-          setYm({ year: now.getUTCFullYear(), month: now.getUTCMonth() });
+          setYm({ year: now.getFullYear(), month: now.getMonth() });
         }}
         news={news}
         newsError={newsError}
@@ -237,6 +241,7 @@ export function OverviewPage({
           onLogTrade={onLogTrade}
           openObjectives={openObjectives}
           publishing={{ live, apiBase: '/api/notion' }}
+          flow={flow}
         />
       </div>
 

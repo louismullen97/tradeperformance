@@ -13,7 +13,7 @@ const slotNow = () => {
 };
 
 /** One tap logs a flow reading for now: to the Flow Log in Notion when live, locally on demo data. */
-export function FlowCheckIn({ date, repo, publishing, onAdded }: { date: string; repo: FlowRepository; publishing: ReviewPublishing; onAdded: (e: FlowEntry) => void }) {
+export function FlowCheckIn({ date, repo, publishing, onAdded }: { date: string; repo: FlowRepository; publishing: Pick<ReviewPublishing, 'live' | 'apiBase' | 'sync'>; onAdded: (e: FlowEntry) => void }) {
   const [slot, setSlot] = useState(slotNow);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'saved'; score: number } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const datasetId = centreTarget('flow');
