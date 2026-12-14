@@ -10,6 +10,7 @@ import { dailyStats, performance } from '../../domain/analytics/analytics';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { missedOnly, openOnly, takenOnly } from '../../domain/trades/status';
 import { AccountsPanel } from '../accounts/AccountsPanel';
+import { hiddenAccounts, isHidden } from '../../domain/accounts/hidden';
 import { TodayPanel } from './TodayPanel';
 import type { LocalStorageRows } from '../../domain/centre/playbook';
 import type { Moment } from '../../domain/moments/moments';
@@ -68,7 +69,10 @@ export function OverviewPage({
   const [allTrades, setTrades] = useState<StandardTrade[] | null>(null);
   const [account, setAccount] = useState('');
   const [openTrades, setOpenTrades] = useState<StandardTrade[]>([]);
-  const accountNames = useMemo(() => [...new Set((allTrades ?? []).flatMap(accountsOf))].sort((a, b) => a.localeCompare(b)), [allTrades]);
+  const accountNames = useMemo(() => {
+    const hidden = hiddenAccounts();
+    return [...new Set((allTrades ?? []).flatMap(accountsOf))].filter((a) => !isHidden(a, hidden)).sort((a, b) => a.localeCompare(b));
+  }, [allTrades]);
   // The switcher drives the boxes, calendar and day panel; Today and accounts stay across all accounts.
   const trades = useMemo(() => (account && allTrades ? allTrades.filter((t) => accountsOf(t).includes(account)) : allTrades), [allTrades, account]);
   const [boxes, setBoxesState] = useState(loadBoxes);

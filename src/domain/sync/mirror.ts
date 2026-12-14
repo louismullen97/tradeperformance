@@ -11,6 +11,8 @@ export const MIRRORED = [
   'tradelens.reviewsPublished.v1',
   // Which stat boxes the Dashboard shows.
   'tradelens.dashboard.v1',
+  // Accounts removed in Settings → Accounts.
+  'tradelens.accountsHidden.v1',
 ] as const;
 
 let hook: ((key: string) => void) | null = null;
