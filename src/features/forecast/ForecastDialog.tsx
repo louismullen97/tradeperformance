@@ -45,6 +45,26 @@ export function DayNews({ date, events: given }: { date: string; events?: NewsEv
   );
 }
 
+/** Image URLs inside a notes doc (BlockNote blocks, nested ones too): charts pasted into the notes. */
+export function docImageUrls(doc: unknown[] | undefined): string[] {
+  type B = { type?: string; props?: { url?: string }; children?: unknown[] };
+  return (doc ?? []).flatMap((b) => {
+    const x = b as B;
+    return [...(x.type === 'image' && x.props?.url ? [x.props.url] : []), ...docImageUrls(x.children)];
+  });
+}
+
+/** Charts pasted into the notes, ready to send to Notion with the forecast so its page (and a published link) has them. */
+async function docImages(doc: unknown[] | undefined): Promise<Shot[]> {
+  const shots = await Promise.all(
+    docImageUrls(doc).map(async (url) => {
+      const blob = await (await fetch(url)).blob();
+      return toShot(new File([blob], 'chart', { type: blob.type || 'image/png' }), 'forecast');
+    }),
+  );
+  return shots;
+}
+
 interface Card {
   key: number;
   pair: string;
@@ -149,15 +169,16 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
     const todo = cards.filter(filled);
     // Any spelling your journal uses: "EUR-AUD" is saved as "EUR/AUD" so the page reads back as that pair.
     const unnamed = todo.findIndex((c) => !/^[A-Z0-9/ ]{3,12}$/.test(pairName(c.pair)));
-    const dayFilled = !!(day.notes.trim() || day.shots.length);
+    const dayFilled = !!(day.notes.trim() || day.shots.length || docImageUrls(docs.current.get(-1)).length);
     if (!todo.length && !dayFilled) return setState({ kind: 'error', message: 'Write about the day or add a pair first.' });
     if (unnamed >= 0) return setState({ kind: 'error', message: 'Each forecast needs its pair, e.g. EURUSD.' });
     setState({ kind: 'sending' });
     try {
+      const inline = async (key: number, shots: Shot[]) => [...shots, ...(await docImages(docs.current.get(key)))].map(({ preview: _p, ...img }) => img);
       await store.save(
         date,
-        todo.map((c) => ({ pair: pairName(c.pair), bias: c.bias, setups: c.setups, plan: c.plan.trim(), images: c.shots.map(({ preview: _p, ...img }) => img) })),
-        dayFilled ? { notes: day.notes.trim(), images: day.shots.map(({ preview: _p, ...img }) => img) } : undefined,
+        await Promise.all(todo.map(async (c) => ({ pair: pairName(c.pair), bias: c.bias, setups: c.setups, plan: c.plan.trim(), images: await inline(c.key, c.shots) }))),
+        dayFilled ? { notes: day.notes.trim(), images: await inline(-1, day.shots) } : undefined,
       );
       const day0 = docs.current.get(-1);
       if (dayFilled && day0 && !existing?.day) saveBody(pages, bodyId(date), day0, day.notes.trim());
