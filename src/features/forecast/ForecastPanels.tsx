@@ -87,7 +87,7 @@ export function DayForecast({ access, date, trades, moments }: { access: Forecas
 }
 
 /** Publish to web: a long link anyone can open to see just this forecast, until you unpublish it. */
-function ShareForecast({ store, date, published }: { store: ForecastStore; date: string; published: boolean }) {
+export function ShareForecast({ store, date, published }: { store: ForecastStore; date: string; published: boolean }) {
   const [on, setOn] = useState(published);
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
