@@ -103,6 +103,7 @@ export function isPublicPath(pathname: string): boolean {
     pathname.startsWith('/api/embed/') ||
     pathname.startsWith('/api/shared/') ||
     pathname.startsWith('/f/') ||
+    pathname.startsWith('/d/') ||
     pathname.startsWith('/assets/') ||
     /^\/favicon/.test(pathname)
   );

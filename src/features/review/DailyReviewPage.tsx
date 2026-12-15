@@ -16,7 +16,9 @@ import { plainError } from '../../domain/plainError';
 import type { MomentsAccess, ReviewPublishing } from './ReviewPage';
 import type { Moment } from '../../domain/moments/moments';
 import { DayMoments } from '../moments/DayMoments';
-import { DayForecast } from '../forecast/ForecastPanels';
+import { DayForecast, ShareButton } from '../forecast/ForecastPanels';
+import { pairOutcome } from '../../domain/forecast/forecast';
+import { ALL_SECTIONS, sharedDay, type DaySections } from '../../domain/review/sharedDay';
 import type { ForecastAccess } from '../forecast/ForecastDialog';
 import { TradeCards } from './RatingReview';
 import { useTradeEditing } from './useTradeEditing';
@@ -27,6 +29,8 @@ import { StepBar, type WeekStep } from './WeeklyFlow';
 const DAY = 86_400_000;
 const TARGET_KEY = 'tradelens.daily.target.v1';
 const SYNC_KEY = 'tradelens.daily.sync.v1';
+const SECTIONS_KEY = 'tradelens.daily.shareSections.v1';
+const SECTION_LABEL: Record<keyof DaySections, string> = { trades: 'Trades', missed: 'Missed', psych: 'Wins, mistakes & emotions', notes: 'Notes & lesson' };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const todayIso = () => new Date().toLocaleDateString('en-CA'); // your own calendar day, not UTC's
 const longFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -246,6 +250,31 @@ export function DailyReviewPage({
 
   if (!trades) return null;
   const isToday = date === todayIso();
+  // Publish to web: a read-only snapshot of this day, with the sections you choose.
+  const [shared, setShared] = useState<boolean | null>(null);
+  const [sections, setSections] = useState<DaySections>(() => ({ ...ALL_SECTIONS, ...JSON.parse(read(SECTIONS_KEY) ?? '{}') }));
+  useEffect(() => {
+    if (!publishing.live) return;
+    let live = true;
+    setShared(null);
+    fetch(`/api/day-share?date=${date}`).then((r) => r.json()).then((b: { path?: string }) => live && setShared(!!b.path), () => live && setShared(false));
+    return () => void (live = false);
+  }, [date, publishing.live]);
+  const shareDay = async (on: boolean) => {
+    if (on && dirty) await save();
+    const fc = on && forecasts ? ((await forecasts.store.list(date, date, true).catch(() => []))[0]?.pairs ?? []) : [];
+    const forecast = fc.map((p) => ({ pair: p.pair, bias: p.bias, setups: p.setups, outcome: date > todayIso() ? null : pairOutcome(p, date, trades ?? [], momentList) }));
+    const res = await fetch('/api/day-share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date, on, ...(on && { day: sharedDay(date, taken, missed, entry, forecast, sections) }) }) });
+    const body = (await res.json().catch(() => ({}))) as { path?: string; error?: { message?: string } };
+    if (!res.ok) throw new Error(body.error?.message ?? `Couldn't publish (HTTP ${res.status}).`);
+    return body;
+  };
+  const toggleSection = (k: keyof DaySections) =>
+    setSections((s) => {
+      const next = { ...s, [k]: !s[k] };
+      write(SECTIONS_KEY, JSON.stringify(next));
+      return next;
+    });
   const pending = taken.filter((t) => reviewState(t) === 'pending').length;
   const daySteps: WeekStep[] = [
     { label: 'Trades', done: pending === 0, detail: taken.length ? `${taken.length - pending} of ${taken.length}` : undefined },
@@ -266,6 +295,20 @@ export function DailyReviewPage({
           <button className="btn btn--sm btn--ghost btn--appear" onClick={() => setDate(lastWeekday(todayIso()))}>
             Today
           </button>
+        )}
+        {shared !== null && (
+          <span className="period-nav__share">
+            <ShareButton key={date} share={shareDay} published={shared} what="day (publish again to update it)">
+              <fieldset className="share-sections">
+                <legend className="label">Visitors see the scores, R and forecast, plus</legend>
+                {(Object.keys(SECTION_LABEL) as (keyof DaySections)[]).map((k) => (
+                  <label key={k}>
+                    <input type="checkbox" checked={sections[k]} onChange={() => toggleSection(k)} /> {SECTION_LABEL[k]}
+                  </label>
+                ))}
+              </fieldset>
+            </ShareButton>
+          </span>
         )}
       </div>
 

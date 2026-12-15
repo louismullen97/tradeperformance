@@ -5505,3 +5505,90 @@ span.page-lessons__chip { cursor: default; }
   font-size: var(--text-sm);
   cursor: pointer;
 }
+
+/* Publish a daily review: the button in the day's top bar, and the public page (/d/…). */
+.period-nav__share {
+  margin-left: auto;
+}
+.share-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-3);
+  flex-basis: 100%;
+  margin: 0 0 var(--space-1);
+  padding: 0;
+  border: 0;
+}
+.share-sections legend {
+  margin-bottom: 4px;
+}
+.share-sections label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.shared-day__scores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8em, 1fr));
+  gap: var(--space-2);
+}
+.shared-day__scores > div {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.shared-day__scores .label {
+  display: block;
+}
+.shared-day__scores b {
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+.shared-day__row {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--divider);
+}
+.shared-day__row:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+.shared-fc__row.shared-day__row {
+  display: flex;
+  flex-wrap: wrap;
+}
+.shared-day__r {
+  margin-left: auto;
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+.shared-day__psych {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12em, 1fr));
+  gap: var(--space-3);
+}
+.shared-day__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.shared-day__tag {
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  background: var(--surface-subtle);
+}
+.shared-day__tag--win {
+  background: var(--gain-soft);
+  color: var(--gain-text);
+}
+.shared-day__tag--mistake {
+  background: var(--loss-soft);
+  color: var(--loss-text);
+}

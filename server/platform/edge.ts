@@ -83,7 +83,7 @@ export async function handleEdge(request: Request, cf: CloudflareEnv, serveStati
   const authed = await isAuthenticated(request, env);
   if (pathname === '/login') return authed ? Response.redirect(new URL('/', request.url).toString(), 302) : loginPage(env);
   if (!authed && !isPublicPath(pathname)) return loginPage(env);
-  // A published forecast (/f/…) is the app's own page, which shows just that forecast.
-  if (pathname.startsWith('/f/')) return serveStatic(new Request(new URL('/', request.url), request));
+  // A published forecast (/f/…) or daily review (/d/…) is the app's own page, which shows just that.
+  if (pathname.startsWith('/f/') || pathname.startsWith('/d/')) return serveStatic(new Request(new URL('/', request.url), request));
   return serveStatic();
 }

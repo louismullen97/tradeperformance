@@ -3,6 +3,7 @@ import { handleNewsApi } from './news/handler';
 import { handleNotionApi } from './notion/handler';
 import { NotionClient } from './notion/client';
 import { sharedForecast, shareForecast } from './notion/forecastShare';
+import { dayShareStatus, sharedDayFor, shareDay } from './review/dayShare';
 import { handleDbApi } from './db/handler';
 import { login, logout, viewerOf } from './platform/auth';
 import { handleAuthApi } from './platform/accounts';
@@ -19,13 +20,21 @@ import { json, type AppEnv } from './platform/env';
  *   GET  /api/me, POST /api/me/delete     who is signed in; delete my account
  *   GET  /api/embed/:widget?t=TOKEN       public with the embed secret
  *   GET  /api/shared/forecast/:id.:sig    a published forecast, public while ticked Published
+ *   GET  /api/shared/day/:token           a published daily review, public until unpublished
  *   everything else                       needs the login (when APP_PASSWORD is set)
  *   /api/notion/*                         Notion proxy (see notion/handler.ts), owner only
  *   /api/db/*                             Tradelens' own database (see db/handler.ts)
  *   GET  /api/news                        economic calendar
  *   POST /api/embed-config, GET /api/embed-info
  *   POST /api/forecast-share              publish / unpublish a day's forecast
+ *   GET/POST /api/day-share               a daily review's link; publish / update / unpublish it
  */
+/** Red news for a published page: the day either side too, so the visitor's own time zone can place each event. */
+async function newsAround(date: string, env: AppEnv) {
+  const day = (n: number) => new Date(Date.parse(date) + n * 86_400_000).toISOString().slice(0, 10);
+  return (await handleNewsApi(new Request(`https://x/api/news?from=${day(-1)}&to=${day(1)}`), env.store)).json().catch(() => ({}));
+}
+
 export async function handleApi(request: Request, env: AppEnv): Promise<Response> {
   const { pathname } = new URL(request.url);
   try {
@@ -38,10 +47,13 @@ export async function handleApi(request: Request, env: AppEnv): Promise<Response
     if (shared && request.method === 'GET') {
       const fc = env.NOTION_TOKEN ? await sharedForecast(new NotionClient({ token: env.NOTION_TOKEN }), env, shared[1], shared[2]) : null;
       if (!fc) return json(404, { error: { code: 'not_found', message: 'This forecast is no longer published.' } });
-      // The day either side too, so the viewer's own time zone can place each event.
-      const day = (n: number) => new Date(Date.parse(fc.date) + n * 86_400_000).toISOString().slice(0, 10);
-      const news = await (await handleNewsApi(new Request(`https://x/api/news?from=${day(-1)}&to=${day(1)}`), env.store)).json().catch(() => ({}));
-      return json(200, { ...fc, news }, { 'Cache-Control': 'no-store' });
+      return json(200, { ...fc, news: await newsAround(fc.date, env) }, { 'Cache-Control': 'no-store' });
+    }
+    const sharedDay = /^\/api\/shared\/day\/([0-9a-f]{32})$/.exec(pathname);
+    if (sharedDay && request.method === 'GET') {
+      const day = await sharedDayFor(sharedDay[1], env);
+      if (!day) return json(404, { error: { code: 'not_found', message: 'This review is no longer published.' } });
+      return json(200, { ...day, news: await newsAround(day.date, env) }, { 'Cache-Control': 'no-store' });
     }
 
     const viewer = await viewerOf(request, env);
@@ -65,6 +77,7 @@ export async function handleApi(request: Request, env: AppEnv): Promise<Response
     if (pathname.startsWith('/api/notion')) return await handleNotionApi(request, pathname.slice('/api/notion'.length), { token: env.NOTION_TOKEN });
     if (pathname === '/api/embed-config' && request.method === 'POST') return await saveEmbedConfig(request, env);
     if (pathname === '/api/embed-info' && request.method === 'GET') return embedInfo(env);
+    if (pathname === '/api/day-share') return request.method === 'POST' ? await shareDay(request, env) : await dayShareStatus(request, env);
     if (pathname === '/api/forecast-share' && request.method === 'POST') {
       const b = (await request.json().catch(() => null)) as { dataSourceId?: string; date?: string; on?: boolean } | null;
       if (!/^[0-9a-fA-F-]{32,36}$/.test(b?.dataSourceId ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(b?.date ?? '') || typeof b?.on !== 'boolean') return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, date, on }.' } });

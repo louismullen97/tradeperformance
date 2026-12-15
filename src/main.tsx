@@ -12,6 +12,7 @@ import { PageStore } from './sources/http/pages';
 import { LessonRows } from './features/lab/saveLesson';
 import { PagePopout } from './features/lab/PagesView';
 import { SharedForecast } from './features/forecast/SharedForecast';
+import { SharedDayPage } from './features/review/SharedDayPage';
 import type { StrategyTest } from './domain/tests/tests';
 import { LocalStoragePlaybookRepository, LocalStorageRows, withPlaybook } from './domain/centre/playbook';
 import type { AccountProfile } from './domain/accounts/accounts';
@@ -115,6 +116,8 @@ async function main() {
   // A published forecast: public, so no sign-in, sync or app around it.
   const shared = /^\/f\/([0-9a-f]{32}\.[\w-]+)$/.exec(location.pathname);
   if (shared) return createRoot(document.getElementById('root')!).render(<SharedForecast token={shared[1]} />);
+  const sharedDay = /^\/d\/([0-9a-f]{32})$/.exec(location.pathname);
+  if (sharedDay) return createRoot(document.getElementById('root')!).render(<SharedDayPage token={sharedDay[1]} />);
   watchSession();
   const me = await whoAmI();
   // Before anything reads localStorage: this browser's data must be the signed-in account's.

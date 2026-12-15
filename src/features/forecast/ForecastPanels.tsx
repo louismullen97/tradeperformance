@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { performance } from '../../domain/analytics/analytics';
 import { pairOutcome, type Forecast, type ForecastWeek, type PairOutcome } from '../../domain/forecast/forecast';
 import type { Moment } from '../../domain/moments/moments';
 import type { StandardTrade } from '../../domain/trades/types';
 import { plainError } from '../../domain/plainError';
-import type { ForecastStore } from '../../sources/http/forecasts';
 import { fmtR, fmtWinRate, Icon } from '../../ui/primitives';
 import type { ForecastAccess } from './ForecastDialog';
 
@@ -55,7 +54,7 @@ export function DayForecast({ access, date, trades, moments }: { access: Forecas
         )}
       </header>
       {error && <p className="panel__body muted small">{error}</p>}
-      {fc && pairs.length > 0 && access.store.share && <ShareForecast key={fc.id} store={access.store} date={date} published={!!fc.published} />}
+      {fc && pairs.length > 0 && access.store.share && <ShareForecast key={fc.id} share={(on) => access.store.share!(date, on)} published={!!fc.published} />}
       {pairs.length > 0 && (
         <ul className="forecast-list">
           {pairs.map((p, i) => {
@@ -87,7 +86,15 @@ export function DayForecast({ access, date, trades, moments }: { access: Forecas
 }
 
 /** Publish to web: a long link anyone can open to see just this forecast, until you unpublish it. */
-export function ShareForecast({ store, date, published, onChange }: { store: ForecastStore; date: string; published: boolean; onChange?: (on: boolean) => void }) {
+export function ShareForecast({ share, published, onChange, what = 'forecast', children }: {
+  /** Publishes (on) or unpublishes; returns the link's path while published. Publishing again updates it. */
+  share: (on: boolean) => Promise<{ path?: string }>;
+  published: boolean;
+  onChange?: (on: boolean) => void;
+  what?: string;
+  /** Choices shown above the buttons, e.g. which sections visitors see. */
+  children?: ReactNode;
+}) {
   const [on, setOn] = useState(published);
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -96,7 +103,7 @@ export function ShareForecast({ store, date, published, onChange }: { store: For
     setBusy(true);
     setNote(null);
     try {
-      const { path } = await store.share!(date, next);
+      const { path } = await share(next);
       const url = path ? location.origin + path : null;
       setOn(next);
       onChange?.(next);
@@ -110,6 +117,7 @@ export function ShareForecast({ store, date, published, onChange }: { store: For
   };
   return (
     <div className={`forecast-share ${on ? 'forecast-share--on' : ''}`}>
+      {children}
       {on ? (
         <>
           <span className="forecast-share__state">
@@ -132,7 +140,7 @@ export function ShareForecast({ store, date, published, onChange }: { store: For
         </>
       ) : (
         <>
-          <span className="muted small">Share a read-only page of this forecast.</span>
+          <span className="muted small">Share a read-only page of this {what}.</span>
           <button className="btn btn--sm" disabled={busy} onClick={() => void run(true)}>
             <Icon name="send" size={14} /> {busy ? 'Publishing…' : 'Publish'}
           </button>
@@ -144,7 +152,7 @@ export function ShareForecast({ store, date, published, onChange }: { store: For
 }
 
 /** The Publish button for a window's title bar; the link and its actions open under it. */
-export function ShareButton({ store, date, published }: { store: ForecastStore; date: string; published: boolean }) {
+export function ShareButton({ share, published, what, children }: { share: (on: boolean) => Promise<{ path?: string }>; published: boolean; what?: string; children?: ReactNode }) {
   const [on, setOn] = useState(published);
   const [show, setShow] = useState(false);
   return (
@@ -154,7 +162,9 @@ export function ShareButton({ store, date, published }: { store: ForecastStore; 
       </button>
       {show && (
         <div className="share-menu__pop">
-          <ShareForecast store={store} date={date} published={on} onChange={setOn} />
+          <ShareForecast share={share} published={on} onChange={setOn} what={what}>
+            {children}
+          </ShareForecast>
         </div>
       )}
     </span>

@@ -208,7 +208,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
 
   return (
     <PageWindow open={open} reveal={reveal} title={`Forecast · ${fmtDate(date)}`} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : dirty ? 'Edited' : undefined} onClose={closeWindow}
-      tools={store.share && existing && (existing.pairs?.length || existing.day) ? <ShareButton key={existing.id} store={store} date={date} published={!!existing.published} /> : undefined}
+      tools={store.share && existing && (existing.pairs?.length || existing.day) ? <ShareButton key={existing.id} share={(on) => store.share!(date, on)} published={!!existing.published} /> : undefined}
     >
       {/* A pasted chart goes to the pair you're working on. */}
       <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(active, e.clipboardData.files)}>
