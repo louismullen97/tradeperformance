@@ -5,6 +5,9 @@ import type { NotionClient } from './client';
 import { urlOf } from './images';
 import { imageBlock } from './trade';
 
+/** Checkbox on a forecast page: ticked = its share link works. */
+export const PUBLISHED = 'Published';
+
 type Image = NonNullable<UpdateTradeRequest['images']>[number];
 export interface SaveForecastRequest {
   dataSourceId: string;
@@ -13,7 +16,7 @@ export interface SaveForecastRequest {
   /** Notes and charts for the whole day, written above the pairs. */
   day?: { notes: string; images: Image[] };
 }
-type Page = { id: string; url: string; properties: Record<string, { type: string; date?: { start: string } | null }> };
+type Page = { id: string; url: string; properties: Record<string, { type: string; date?: { start: string } | null; checkbox?: boolean }> };
 type Block = { id: string; type: string; has_children?: boolean } & Record<string, unknown>;
 
 const text = (content: string, annotations: Record<string, unknown> = {}) => (content.match(/[\s\S]{1,2000}/g) ?? []).slice(0, 100).map((c) => ({ type: 'text', text: { content: c }, annotations }));
@@ -28,20 +31,20 @@ async function columns(client: NotionClient, dataSourceId: string) {
 }
 
 /** Forecast pages are titled "Forecast" (also "Weekend Forecast") and dated. */
-async function queryForecasts(client: NotionClient, dataSourceId: string, from: string, to: string) {
+export async function queryForecasts(client: NotionClient, dataSourceId: string, from: string, to: string) {
   const col = await columns(client, dataSourceId);
   if (!col.date) throw new Error('Your forecast database needs a Date column.');
   const res = await client.request<{ results: Page[] }>('POST', `/data_sources/${encodeURIComponent(dataSourceId)}/query`, {
     page_size: 100,
     filter: { and: [{ property: col.date, date: { on_or_after: from } }, { property: col.date, date: { on_or_before: to } }, { property: col.title, title: { contains: 'Forecast' } }] },
   });
-  return { col, pages: res.results.flatMap((p) => { const d = p.properties[col.date!]?.date?.start; return d ? [{ id: p.id, url: p.url, date: d.slice(0, 10) }] : []; }) };
+  return { col, pages: res.results.flatMap((p) => { const d = p.properties[col.date!]?.date?.start; return d ? [{ id: p.id, url: p.url, date: d.slice(0, 10), ...(p.properties[PUBLISHED]?.checkbox && { published: true }) }] : []; }) };
 }
 
 const plain = (b: Block) => ((b[b.type] as { rich_text?: { plain_text: string }[] })?.rich_text ?? []).map((r) => r.plain_text).join('');
 
 /** A page's top-level blocks as lines (images as "[image] <url>\t<caption>"), up to 300 blocks. */
-async function pageLines(client: NotionClient, pageId: string, ids: string[] = []): Promise<string[]> {
+export async function pageLines(client: NotionClient, pageId: string, ids: string[] = []): Promise<string[]> {
   const lines: string[] = [];
   let cursor: string | undefined;
   for (let i = 0; i < 3; i++) {

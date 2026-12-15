@@ -1,6 +1,8 @@
 import { embedInfo, saveEmbedConfig, serveWidget } from './embed/embed';
 import { handleNewsApi } from './news/handler';
 import { handleNotionApi } from './notion/handler';
+import { NotionClient } from './notion/client';
+import { sharedForecast, shareForecast } from './notion/forecastShare';
 import { handleDbApi } from './db/handler';
 import { login, logout, viewerOf } from './platform/auth';
 import { handleAuthApi } from './platform/accounts';
@@ -16,11 +18,13 @@ import { json, type AppEnv } from './platform/env';
  *   /api/auth/*                           account sign-in, public (see platform/accounts.ts)
  *   GET  /api/me, POST /api/me/delete     who is signed in; delete my account
  *   GET  /api/embed/:widget?t=TOKEN       public with the embed secret
+ *   GET  /api/shared/forecast/:id.:sig    a published forecast, public while ticked Published
  *   everything else                       needs the login (when APP_PASSWORD is set)
  *   /api/notion/*                         Notion proxy (see notion/handler.ts), owner only
  *   /api/db/*                             Tradelens' own database (see db/handler.ts)
  *   GET  /api/news                        economic calendar
  *   POST /api/embed-config, GET /api/embed-info
+ *   POST /api/forecast-share              publish / unpublish a day's forecast
  */
 export async function handleApi(request: Request, env: AppEnv): Promise<Response> {
   const { pathname } = new URL(request.url);
@@ -30,6 +34,15 @@ export async function handleApi(request: Request, env: AppEnv): Promise<Response
     if (pathname.startsWith('/api/auth/')) return await handleAuthApi(request, pathname.slice('/api/auth'.length), env);
     const widget = /^\/api\/embed\/(month|equity|missed)\/?$/.exec(pathname);
     if (widget && request.method === 'GET') return await serveWidget(request, widget[1], env);
+    const shared = /^\/api\/shared\/forecast\/([0-9a-f]{32})\.([\w-]{20,64})$/.exec(pathname);
+    if (shared && request.method === 'GET') {
+      const fc = env.NOTION_TOKEN ? await sharedForecast(new NotionClient({ token: env.NOTION_TOKEN }), env, shared[1], shared[2]) : null;
+      if (!fc) return json(404, { error: { code: 'not_found', message: 'This forecast is no longer published.' } });
+      // The day either side too, so the viewer's own time zone can place each event.
+      const day = (n: number) => new Date(Date.parse(fc.date) + n * 86_400_000).toISOString().slice(0, 10);
+      const news = await (await handleNewsApi(new Request(`https://x/api/news?from=${day(-1)}&to=${day(1)}`), env.store)).json().catch(() => ({}));
+      return json(200, { ...fc, news }, { 'Cache-Control': 'no-store' });
+    }
 
     const viewer = await viewerOf(request, env);
     if (!viewer) return json(401, { error: { code: 'auth', message: 'Please sign in again.' } });
@@ -52,6 +65,12 @@ export async function handleApi(request: Request, env: AppEnv): Promise<Response
     if (pathname.startsWith('/api/notion')) return await handleNotionApi(request, pathname.slice('/api/notion'.length), { token: env.NOTION_TOKEN });
     if (pathname === '/api/embed-config' && request.method === 'POST') return await saveEmbedConfig(request, env);
     if (pathname === '/api/embed-info' && request.method === 'GET') return embedInfo(env);
+    if (pathname === '/api/forecast-share' && request.method === 'POST') {
+      const b = (await request.json().catch(() => null)) as { dataSourceId?: string; date?: string; on?: boolean } | null;
+      if (!/^[0-9a-fA-F-]{32,36}$/.test(b?.dataSourceId ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(b?.date ?? '') || typeof b?.on !== 'boolean') return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, date, on }.' } });
+      if (!env.NOTION_TOKEN) return json(503, { error: { code: 'unconfigured', message: 'NOTION_TOKEN is not set on the server.' } });
+      return json(200, await shareForecast(new NotionClient({ token: env.NOTION_TOKEN }), env, { dataSourceId: b!.dataSourceId!, date: b!.date!, on: b!.on! }));
+    }
     return json(404, { error: { code: 'not_found', message: `No route ${pathname}` } });
   } catch (e) {
     return json(500, { error: { code: 'internal', message: e instanceof Error ? e.message : 'Unexpected error' } });

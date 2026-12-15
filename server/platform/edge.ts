@@ -62,7 +62,7 @@ function storeFor(kv: CloudflareEnv['TRADELENS_KV']): KeyValueStore {
   return { get: (k) => kv.get(k), put: (k, v) => kv.put(k, v) };
 }
 
-export async function handleEdge(request: Request, cf: CloudflareEnv, serveStatic: () => Promise<Response>): Promise<Response> {
+export async function handleEdge(request: Request, cf: CloudflareEnv, serveStatic: (req?: Request) => Promise<Response>): Promise<Response> {
   const env: AppEnv = {
     NOTION_TOKEN: cf.NOTION_TOKEN || undefined,
     APP_PASSWORD: cf.APP_PASSWORD || undefined,
@@ -83,5 +83,7 @@ export async function handleEdge(request: Request, cf: CloudflareEnv, serveStati
   const authed = await isAuthenticated(request, env);
   if (pathname === '/login') return authed ? Response.redirect(new URL('/', request.url).toString(), 302) : loginPage(env);
   if (!authed && !isPublicPath(pathname)) return loginPage(env);
+  // A published forecast (/f/…) is the app's own page, which shows just that forecast.
+  if (pathname.startsWith('/f/')) return serveStatic(new Request(new URL('/', request.url), request));
   return serveStatic();
 }

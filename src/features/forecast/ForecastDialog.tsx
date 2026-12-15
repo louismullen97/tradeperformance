@@ -15,16 +15,16 @@ import { expectedNews, groupByLocalDate, type NewsEvent } from '../../domain/new
 import { fetchNews } from '../../sources/news/newsClient';
 
 /** The day's red (high-impact) news, as on the Overview calendar: what the feed has, plus the projected jobs report beyond it. */
-function DayNews({ date }: { date: string }) {
+export function DayNews({ date, events: given }: { date: string; events?: NewsEvent[] }) {
   const [news, setNews] = useState<NewsEvent[] | null>(null);
   useEffect(() => {
     let live = true;
-    void fetchNews(date, date).then(({ events }) => {
+    void (given ? Promise.resolve({ events: given }) : fetchNews(date, date)).then(({ events }) => {
       const covered = events.reduce((m, e) => (e.datetime.slice(0, 10) > m ? e.datetime.slice(0, 10) : m), new Date().toLocaleDateString('en-CA'));
       if (live) setNews(groupByLocalDate([...events, ...expectedNews(date, date, covered)]).get(date) ?? []);
     });
     return () => void (live = false);
-  }, [date]);
+  }, [date, given]);
   if (!news) return null;
   return (
     <div className="forecast__news" aria-label="Red news">
