@@ -28,6 +28,23 @@ export function setupKey(name: string): string {
     .replace(/(\w{3,})s\b/g, '$1');
 }
 
+/**
+ * Tags to offer first in one tag field for a setup: the ones used with it, most used first, then its
+ * Trading plan tags. Null when the setup has neither, so the picker shows every tag as before.
+ */
+export function setupTags(trades: StandardTrade[], field: string, setup: string, plan: string[] = []): { tag: string; count: number }[] | null {
+  const key = setupKey(setup);
+  if (!key) return null;
+  const counts = new Map<string, number>();
+  for (const t of trades) {
+    const v = t.optional?.[field];
+    if (setupKey(t.setup ?? '') === key && Array.isArray(v)) for (const x of v) counts.set(String(x), (counts.get(String(x)) ?? 0) + 1);
+  }
+  const out = [...counts].sort((a, b) => b[1] - a[1]).map(([tag, count]) => ({ tag, count }));
+  for (const tag of plan) if (!counts.has(tag)) out.push({ tag, count: 0 });
+  return out.length ? out : null;
+}
+
 export interface SetupInfo {
   key: string;
   /** The most-used spelling, preferring one with capitals. */

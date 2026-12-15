@@ -14,6 +14,7 @@ import { PhotoNotes } from '../../ui/PhotoNotes';
 import { toShot, type Shot } from '../moments/MomentDialog';
 import { plainError } from '../../domain/plainError';
 import { TagPicker } from '../../ui/TagPicker';
+import { setupKey, setupTags } from '../../domain/analytics/strategy';
 import { centreTarget } from '../../domain/centre/settings';
 import { loadLabProjects } from '../../domain/lab/projects';
 import { uploadImage } from '../../sources/http/db';
@@ -94,7 +95,13 @@ export function QuickLogDialog({
   prefill,
   local,
   pairs = [],
+  history = [],
+  planTags = {},
 }: {
+  /** Past trades, to offer each tag field's tags used with the chosen setup first. */
+  history?: StandardTrade[];
+  /** Trading plan tags by setup (setupKey), shown with that setup's tags. */
+  planTags?: Record<string, string[]>;
   /** Every pair traded, offered next to the journal's own pair options (a new Lab project starts with none). */
   pairs?: string[];
   open: boolean;
@@ -336,7 +343,17 @@ export function QuickLogDialog({
     const label = `${base}${plOptional && k === 'profit_loss_percentage' ? ' (blank while it’s open)' : required.has(k) ? '' : ' (optional)'}`;
     const v = values[k];
     if (def.valueKind === 'string_list')
-      return <TagPicker key={k} label={label} tone="neutral" options={prop.options ?? []} value={Array.isArray(v) ? v : []} onChange={(x) => set(k, x)} />;
+      return (
+        <TagPicker
+          key={k}
+          label={label}
+          tone="neutral"
+          options={prop.options ?? []}
+          value={Array.isArray(v) ? v : []}
+          onChange={(x) => set(k, x)}
+          suggested={setupTags(history, k, String(values.setup ?? ''), (planTags[setupKey(String(values.setup ?? ''))] ?? []).filter((t) => prop.options?.includes(t)))}
+        />
+      );
     if (k === 'execution_rating')
       return (
         <div key={k} className="field">

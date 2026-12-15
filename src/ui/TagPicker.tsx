@@ -15,6 +15,7 @@ export function TagPicker({
   value,
   onChange,
   toneOf,
+  suggested,
 }: {
   label: string;
   tone: 'gain' | 'loss' | 'neutral';
@@ -23,20 +24,34 @@ export function TagPicker({
   onChange: (v: string[]) => void;
   /** Per-tag tone, e.g. good and bad behaviours in one picker. */
   toneOf?: (tag: string) => 'gain' | 'loss' | 'neutral';
+  /** Tags to show first (e.g. the ones used with the chosen setup, with how often); the rest sit under "More tags". */
+  suggested?: { tag: string; count: number }[] | null;
 }) {
   const [draft, setDraft] = useState('');
+  const [more, setMore] = useState(false);
   const all = [...new Set([...options, ...value])];
   const toggle = (t: string) => onChange(value.includes(t) ? value.filter((x) => x !== t) : [...value, t]);
+  const count = new Map(suggested?.map((s) => [s.tag, s.count]));
+  // Picked tags always stay in view, so changing the setup never hides a choice.
+  const first = suggested ? [...new Set([...suggested.map((s) => s.tag), ...value])].filter((t) => all.includes(t)) : all;
+  const rest = suggested ? all.filter((t) => !first.includes(t)) : [];
+  const shown = more ? [...first, ...rest.filter((t) => norm(t).includes(norm(draft)))] : first;
   return (
     <div className="daily-field">
       <span className="label">{label}</span>
       <div className="tag-picker">
-        {all.map((t) => (
+        {shown.map((t) => (
           <button key={t} className={`tag-toggle tag-toggle--${toneOf?.(t) ?? tone} ${value.includes(t) ? 'is-active' : ''}`} aria-pressed={value.includes(t)} onClick={() => toggle(t)}>
             {value.includes(t) && <Icon name="check" size={11} />}
             {t}
+            {!!count.get(t) && <span className="tag-toggle__count">{count.get(t)}</span>}
           </button>
         ))}
+        {rest.length > 0 && (
+          <button type="button" className="tag-picker__more" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+            {more ? 'Fewer tags' : `More tags (${rest.length})`}
+          </button>
+        )}
         <form
           className="tag-picker__add"
           onSubmit={(e) => {
@@ -47,7 +62,7 @@ export function TagPicker({
             setDraft('');
           }}
         >
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="+ Add tag" aria-label={`Add a ${label.toLowerCase()} tag`} />
+          <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={more ? 'Search or add' : '+ Add tag'} aria-label={`Add a ${label.toLowerCase()} tag`} />
         </form>
       </div>
     </div>
