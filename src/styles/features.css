@@ -5469,6 +5469,22 @@ span.page-lessons__chip { cursor: default; }
 .shared-fc__foot {
   text-align: center;
 }
-.forecast__existing .forecast-share {
+.share-menu {
+  position: relative;
+}
+.share-menu > .btn {
+  gap: 6px;
+}
+.share-menu__pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  width: min(420px, calc(100vw - 32px));
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.share-menu__pop .forecast-share {
   margin: 0;
 }
