@@ -5469,3 +5469,6 @@ span.page-lessons__chip { cursor: default; }
 .shared-fc__foot {
   text-align: center;
 }
+.forecast__existing .forecast-share {
+  margin: 0;
+}

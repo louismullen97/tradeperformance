@@ -13,6 +13,7 @@ import { TagChip } from '../../ui/TagChip';
 import { toShot, type Shot } from '../moments/MomentDialog';
 import { expectedNews, groupByLocalDate, type NewsEvent } from '../../domain/news/types';
 import { fetchNews } from '../../sources/news/newsClient';
+import { ShareForecast } from './ForecastPanels';
 
 /** The day's red (high-impact) news, as on the Overview calendar: what the feed has, plus the projected jobs report beyond it. */
 export function DayNews({ date, events: given }: { date: string; events?: NewsEvent[] }) {
@@ -224,6 +225,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
                   Open in Notion <Icon name="arrowRight" size={12} />
                 </a>
               )}
+              {store.share && <ShareForecast key={existing.id} store={store} date={date} published={!!existing.published} />}
             </div>
           ) : null}
 
