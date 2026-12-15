@@ -87,7 +87,7 @@ export function DayForecast({ access, date, trades, moments }: { access: Forecas
 }
 
 /** Publish to web: a long link anyone can open to see just this forecast, until you unpublish it. */
-export function ShareForecast({ store, date, published }: { store: ForecastStore; date: string; published: boolean }) {
+export function ShareForecast({ store, date, published, onChange }: { store: ForecastStore; date: string; published: boolean; onChange?: (on: boolean) => void }) {
   const [on, setOn] = useState(published);
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -99,6 +99,7 @@ export function ShareForecast({ store, date, published }: { store: ForecastStore
       const { path } = await store.share!(date, next);
       const url = path ? location.origin + path : null;
       setOn(next);
+      onChange?.(next);
       setLink(url);
       if (url) setNote(await navigator.clipboard.writeText(url).then(() => 'Link copied', () => null));
     } catch (e) {
@@ -139,6 +140,24 @@ export function ShareForecast({ store, date, published }: { store: ForecastStore
       )}
       {note && <span className="muted small forecast-share__note" role="status">{note}</span>}
     </div>
+  );
+}
+
+/** The Publish button for a window's title bar; the link and its actions open under it. */
+export function ShareButton({ store, date, published }: { store: ForecastStore; date: string; published: boolean }) {
+  const [on, setOn] = useState(published);
+  const [show, setShow] = useState(false);
+  return (
+    <span className="share-menu">
+      <button className={`btn btn--sm ${on ? '' : 'btn--primary'}`} aria-expanded={show} onClick={() => setShow((v) => !v)}>
+        {on ? <span className="forecast-share__dot" aria-hidden="true" /> : <Icon name="send" size={14} />} {on ? 'Published' : 'Publish'}
+      </button>
+      {show && (
+        <div className="share-menu__pop">
+          <ShareForecast store={store} date={date} published={on} onChange={setOn} />
+        </div>
+      )}
+    </span>
   );
 }
 

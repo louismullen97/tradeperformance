@@ -13,7 +13,7 @@ import { TagChip } from '../../ui/TagChip';
 import { toShot, type Shot } from '../moments/MomentDialog';
 import { expectedNews, groupByLocalDate, type NewsEvent } from '../../domain/news/types';
 import { fetchNews } from '../../sources/news/newsClient';
-import { ShareForecast } from './ForecastPanels';
+import { ShareButton } from './ForecastPanels';
 
 /** The day's red (high-impact) news, as on the Overview calendar: what the feed has, plus the projected jobs report beyond it. */
 export function DayNews({ date, events: given }: { date: string; events?: NewsEvent[] }) {
@@ -186,7 +186,9 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
   };
 
   return (
-    <PageWindow open={open} reveal={reveal} title={`Forecast · ${fmtDate(date)}`} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : dirty ? 'Edited' : undefined} onClose={closeWindow}>
+    <PageWindow open={open} reveal={reveal} title={`Forecast · ${fmtDate(date)}`} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : dirty ? 'Edited' : undefined} onClose={closeWindow}
+      tools={store.share && existing && (existing.pairs?.length || existing.day) ? <ShareButton key={existing.id} store={store} date={date} published={!!existing.published} /> : undefined}
+    >
       {/* A pasted chart goes to the pair you're working on. */}
       <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(active, e.clipboardData.files)}>
         <article className="moment-page__sheet forecast">
@@ -225,7 +227,6 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
                   Open in Notion <Icon name="arrowRight" size={12} />
                 </a>
               )}
-              {store.share && <ShareForecast key={existing.id} store={store} date={date} published={!!existing.published} />}
             </div>
           ) : null}
 
