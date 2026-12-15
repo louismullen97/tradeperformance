@@ -24,7 +24,7 @@ import type { AccountRepository } from '../domain/accounts/accounts';
 import { FlowZonePage } from '../features/psychology/FlowZonePage';
 import { TagsPerformance } from '../features/performance/TagsPerformance';
 import { StrategyPage } from '../features/strategy/StrategyPage';
-import { isMainRules } from '../domain/analytics/strategy';
+import { isMainRules, setupKey } from '../domain/analytics/strategy';
 import { TradingPlanPage } from '../features/plan/TradingPlanPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
@@ -224,11 +224,13 @@ export function App({
   const [localTrades, setLocalTrades] = useState<StandardTrade[] | undefined>();
   const [logPrefill, setLogPrefill] = useState<Record<string, TradeFieldValue> | undefined>();
   const [logPairs, setLogPairs] = useState<string[]>([]);
+  const [logHistory, setLogHistory] = useState<{ trades: StandardTrade[]; plan: Record<string, string[]> }>({ trades: [], plan: {} });
   const openLog = async (prefill?: Record<string, TradeFieldValue>) => {
     // One at a time: a second trade can't start while the last one is still reaching Notion.
     if (logSave === 'saving') return;
     setLogPrefill(prefill);
-    const all = await trades.list();
+    const [all, book] = await Promise.all([trades.list(), playbook?.list().catch(() => []) ?? []]);
+    setLogHistory({ trades: all, plan: Object.fromEntries(book.filter((b) => !isMainRules(b)).map((b) => [setupKey(b.setup), b.planTags ?? []])) });
     setLogPairs([...new Set([...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date)).map((t) => t.currency_pair).filter(Boolean))]);
     // Testers always, and you when Settings says so: the trade is saved in Tradelens, not Notion.
     const local = member || (!demo && logsToTradelens());
@@ -410,7 +412,7 @@ export function App({
         setups={suggest.setups}
         planned={moment.current ? [] : suggest.planned}
       />
-      {(!demo || member) && <QuickLogDialog local={localTrades} pairs={logPairs} prefill={logPrefill} open={!!journals?.length} onClose={() => {
+      {(!demo || member) && <QuickLogDialog local={localTrades} pairs={logPairs} history={logHistory.trades} planTags={logHistory.plan} prefill={logPrefill} open={!!journals?.length} onClose={() => {
             setJournals(null);
             setLinkMoment(null);
           }}

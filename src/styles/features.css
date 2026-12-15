@@ -5488,3 +5488,20 @@ span.page-lessons__chip { cursor: default; }
 .share-menu__pop .forecast-share {
   margin: 0;
 }
+
+/* Tag picker: tags used with the chosen setup first, the rest under "More tags". */
+.tag-toggle__count {
+  margin-left: 2px;
+  font-size: var(--text-2xs);
+  opacity: 0.55;
+}
+.tag-picker__more {
+  height: 30px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}

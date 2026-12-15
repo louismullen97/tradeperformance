@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasTags, mainRuleCandidates, onPlan, planTagRefs, planOptions, feelingOptions, setupKey, strategySetups, strategyTrades, suggestedTags, tagResults } from '../analytics/strategy';
+import { hasTags, mainRuleCandidates, onPlan, planTagRefs, planOptions, feelingOptions, setupKey, strategySetups, strategyTrades, suggestedTags, tagResults, setupTags } from '../analytics/strategy';
 import { TRADE_FIELDS } from '../fields/registry';
 import { coerceValue } from '../validation/coerce';
 import { backtestOnly, isTaken, takenOnly, tradeStatus } from '../trades/status';
@@ -119,5 +119,17 @@ describe('feelings in the trading plan', () => {
     expect(feelingOptions(trades).map((r) => r.tag).sort()).toEqual(['Felt calm', 'Patient']);
     expect(planTagRefs(trades, ['Felt calm'], true)).toHaveLength(1);
     expect(planTagRefs(trades, ['Felt calm'])).toHaveLength(0);
+  });
+});
+
+describe('tags offered for a setup', () => {
+  const t = (setup: string, tags: string[]) => ({ setup, optional: { technical_tags: tags } }) as unknown as StandardTrade;
+  const trades = [t('3 Touch', ['Clean', 'HTF']), t('3 touch', ['Clean']), t('Insurance', ['Hedge'])];
+  it('puts the tags used with the setup first, most used first, then its plan tags', () => {
+    expect(setupTags(trades, 'technical_tags', '3 Touch', ['Levels', 'HTF'])).toEqual([{ tag: 'Clean', count: 2 }, { tag: 'HTF', count: 1 }, { tag: 'Levels', count: 0 }]);
+  });
+  it('gives null for a setup with no history or plan tags, so every tag shows', () => {
+    expect(setupTags(trades, 'technical_tags', 'Breakout')).toBeNull();
+    expect(setupTags(trades, 'technical_tags', '')).toBeNull();
   });
 });
