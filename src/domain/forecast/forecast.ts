@@ -38,6 +38,8 @@ export interface Forecast {
   date: string;
   /** Absent when only the dates were loaded (the calendar). */
   pairs?: ForecastPair[];
+  /** Shared: anyone with its link can view it (see server/notion/forecastShare.ts). */
+  published?: boolean;
   /** Notes for the whole day, read with the pairs. */
   day?: { notes: string; charts: number; images?: ForecastImage[] };
 }

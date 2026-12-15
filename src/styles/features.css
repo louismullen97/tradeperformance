@@ -5373,3 +5373,99 @@ span.page-lessons__chip { cursor: default; }
 .project-card__name { font-weight: 600; font-size: 16px; }
 .project-card__stats { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
 .project-card__stats > span { display: flex; flex-direction: column; }
+
+/* Publish a forecast (panel control) and the public page it links to (/f/…). */
+.forecast-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 var(--space-4) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.forecast-share__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.forecast-share__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gain-text);
+}
+.forecast-share__link {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.forecast-share__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.forecast-share__note {
+  flex-basis: 100%;
+}
+.shared-fc {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--space-6) max(16px, 5vw) var(--space-8);
+}
+.shared-fc__head {
+  display: grid;
+  gap: var(--space-2);
+}
+.shared-fc__brand {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.04em;
+  color: var(--accent-text);
+}
+.shared-fc__title {
+  margin: 0;
+  font-size: clamp(32px, 6vw, 44px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.shared-fc__date {
+  margin: 0;
+  color: var(--text-2);
+}
+.shared-fc__card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.shared-fc__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.shared-fc__pair {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+.shared-fc__charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-2);
+}
+.shared-fc__charts img {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--divider);
+}
+.shared-fc__foot {
+  text-align: center;
+}

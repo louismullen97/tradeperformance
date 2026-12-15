@@ -3,6 +3,8 @@ import { performance } from '../../domain/analytics/analytics';
 import { pairOutcome, type Forecast, type ForecastWeek, type PairOutcome } from '../../domain/forecast/forecast';
 import type { Moment } from '../../domain/moments/moments';
 import type { StandardTrade } from '../../domain/trades/types';
+import { plainError } from '../../domain/plainError';
+import type { ForecastStore } from '../../sources/http/forecasts';
 import { fmtR, fmtWinRate, Icon } from '../../ui/primitives';
 import type { ForecastAccess } from './ForecastDialog';
 
@@ -53,6 +55,7 @@ export function DayForecast({ access, date, trades, moments }: { access: Forecas
         )}
       </header>
       {error && <p className="panel__body muted small">{error}</p>}
+      {fc && pairs.length > 0 && access.store.share && <ShareForecast key={fc.id} store={access.store} date={date} published={!!fc.published} />}
       {pairs.length > 0 && (
         <ul className="forecast-list">
           {pairs.map((p, i) => {
@@ -80,6 +83,62 @@ export function DayForecast({ access, date, trades, moments }: { access: Forecas
         </a>
       )}
     </section>
+  );
+}
+
+/** Publish to web: a long link anyone can open to see just this forecast, until you unpublish it. */
+function ShareForecast({ store, date, published }: { store: ForecastStore; date: string; published: boolean }) {
+  const [on, setOn] = useState(published);
+  const [link, setLink] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const run = async (next: boolean) => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const { path } = await store.share!(date, next);
+      const url = path ? location.origin + path : null;
+      setOn(next);
+      setLink(url);
+      if (url) setNote(await navigator.clipboard.writeText(url).then(() => 'Link copied', () => null));
+    } catch (e) {
+      setNote(plainError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={`forecast-share ${on ? 'forecast-share--on' : ''}`}>
+      {on ? (
+        <>
+          <span className="forecast-share__state">
+            <span className="forecast-share__dot" aria-hidden="true" /> Published · anyone with the link can view
+          </span>
+          {link && <input className="input input--sm forecast-share__link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Share link" />}
+          <span className="forecast-share__actions">
+            <button className="btn btn--sm" disabled={busy} onClick={() => void run(true)}>
+              {link ? 'Copy again' : 'Copy link'}
+            </button>
+            {link && (
+              <a className="btn btn--sm btn--ghost" href={link} target="_blank" rel="noreferrer">
+                Open
+              </a>
+            )}
+            <button className="btn btn--sm btn--ghost" disabled={busy} onClick={() => void run(false)}>
+              Unpublish
+            </button>
+          </span>
+        </>
+      ) : (
+        <>
+          <span className="muted small">Share a read-only page of this forecast.</span>
+          <button className="btn btn--sm" disabled={busy} onClick={() => void run(true)}>
+            <Icon name="send" size={14} /> {busy ? 'Publishing…' : 'Publish'}
+          </button>
+        </>
+      )}
+      {note && <span className="muted small forecast-share__note" role="status">{note}</span>}
+    </div>
   );
 }
 

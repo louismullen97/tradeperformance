@@ -11,6 +11,8 @@ export interface ForecastStore {
   save(date: string, pairs: NewPair[], day?: { notes: string; images: NewPair['images'] }): Promise<{ url?: string }>;
   /** Deletes the `index`th saved pair of the day, checked against its name so a changed page isn't cut wrongly. */
   removePair(date: string, index: number, pair: string): Promise<void>;
+  /** Publishes (or unpublishes) the day's forecast; returns its link path while published. Notion only. */
+  share?(date: string, on: boolean): Promise<{ path?: string }>;
 }
 
 async function call<T>(url: string, body?: unknown): Promise<T> {
@@ -42,6 +44,11 @@ export function notionForecasts(base: string, connector: DataSourceConnector): F
     async removePair(date, index, pair) {
       const id = await find();
       if (id) await call(`${base}/forecast-pair/remove`, { dataSourceId: id, date, index, pair });
+    },
+    async share(date, on) {
+      const id = await find();
+      if (!id) throw new Error('Save the forecast first, then publish it.');
+      return call<{ path?: string }>('/api/forecast-share', { dataSourceId: id, date, on });
     },
   };
 }
