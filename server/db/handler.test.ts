@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
-import { handleDbApi } from './handler';
+import { handleDbApi, parseRange, type BlobStore } from './handler';
 import { syncSql, type Sql } from './sql';
 import { toTradeRow, fromTradeRow, type TradeRow } from '../../src/domain/db/tradeRow';
 import type { StandardTrade } from '../../src/domain/trades/types';
@@ -92,5 +92,35 @@ describe('Tradelens database API', () => {
     const row = toTradeRow(t);
     expect(row).toMatchObject({ status: 'missed', direction: 'long', timeframe: '15m', notion_id: 'p4' });
     expect(fromTradeRow(row)).toEqual({ ...t, source: { ...t.source, originalValues: {} } });
+  });
+});
+
+describe('clip video', () => {
+  it('reads a Range header', () => {
+    expect(parseRange(null, 100)).toBeNull();
+    expect(parseRange('bytes=0-1', 100)).toEqual({ offset: 0, length: 2 });
+    expect(parseRange('bytes=90-', 100)).toEqual({ offset: 90, length: 10 });
+    expect(parseRange('bytes=-10', 100)).toEqual({ offset: 90, length: 10 });
+    expect(parseRange('bytes=50-500', 100)).toEqual({ offset: 50, length: 50 });
+    expect(parseRange('bytes=100-', 100)).toBe('bad');
+    expect(parseRange('items=0-1', 100)).toBe('bad');
+  });
+
+  it('stores a video and serves part of it (206) for Safari', async () => {
+    const sql = syncSql(new DatabaseSync(':memory:'));
+    const files = new Map<string, ArrayBuffer>();
+    const blobs: BlobStore = {
+      put: async (k, d) => void files.set(k, d),
+      get: async (k, r) => (files.has(k) ? { body: r ? files.get(k)!.slice(r.offset, r.offset + r.length) : files.get(k)!, contentType: 'video/webm' } : null),
+    };
+    const up = await handleDbApi(new Request('http://x/api/db/images', { method: 'POST', headers: { 'Content-Type': 'video/webm;codecs=vp9' }, body: new Uint8Array([1, 2, 3, 4, 5]) }), '/images', sql, blobs);
+    const { url } = (await up.json()) as { url: string };
+    const path = url.replace('/api/db', '');
+    const part = await handleDbApi(new Request(`http://x${url}`, { headers: { Range: 'bytes=1-2' } }), path, sql, blobs);
+    expect(part.status).toBe(206);
+    expect(part.headers.get('Content-Range')).toBe('bytes 1-2/5');
+    expect([...new Uint8Array(await part.arrayBuffer())]).toEqual([2, 3]);
+    const bad = await handleDbApi(new Request('http://x/api/db/images', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: new Uint8Array([1]) }), '/images', sql, blobs);
+    expect(bad.status).toBe(415);
   });
 });

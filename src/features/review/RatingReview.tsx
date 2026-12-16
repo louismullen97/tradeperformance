@@ -15,6 +15,7 @@ import { TagPicker } from '../../ui/TagPicker';
 import type { StandardTrade } from '../../domain/trades/types';
 import { fmtDate, fmtR, Icon, signTone } from '../../ui/primitives';
 import { LessonChip } from '../lab/LessonChip';
+import { RelatedClips } from '../clips/ClipsView';
 
 type Tone = 'gain' | 'loss' | 'neutral';
 
@@ -105,6 +106,7 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
           </p>
         )}
         <LessonChip t={t} onEdit={onEdit} />
+        <RelatedClips trade={t} />
         {has('review_status') && (
           <button
             className={`btn btn--sm trade-card__done ${reviewState(t) === 'reviewed' ? 'is-done' : 'btn--primary'}`}
@@ -313,6 +315,7 @@ function MissedCard({ t, live, edit }: { t: StandardTrade; live: boolean; edit: 
           <TradeImages trade={t} live={false} inline />
         )}
         <LessonChip t={t} onEdit={edit.onEdit} />
+        <RelatedClips trade={t} />
         {state.error && <p className="notice notice--error" role="alert">{state.error}</p>}
       </div>
     </details>

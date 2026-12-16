@@ -1,3 +1,4 @@
+import { ClipsView } from '../clips/ClipsView';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { strategySetups } from '../../domain/analytics/strategy';
 import { journalLink } from '../../domain/journal/journalQuery';
@@ -308,6 +309,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
   const [stage, setStage] = useState<LessonStage | null>(null);
   const [editing, setEditing] = useState<{ lesson: Lesson | null; start: Partial<LessonDraft> } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [shelf, setShelf] = useState<'lessons' | 'clips'>(params.get('shelf') === 'clips' ? 'clips' : 'lessons');
   const detailRef = useRef<HTMLDivElement>(null);
   useEffect(() => void repo.list().then(setAll), [repo]);
   // Links into the Lab while you're already in it (a lesson's page, an adopted project's rule) switch tab too.
@@ -385,7 +387,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
                 + New project
               </button>
             )
-          ) : area === 'knowledge' ? (
+          ) : area === 'knowledge' && shelf === 'clips' ? null : area === 'knowledge' ? (
             <button className="btn btn--primary btn--sm" onClick={() => setEditing({ lesson: null, start: { stage: tab } })}>
               + New {tab === 'Note' ? 'note' : 'lesson'}
             </button>
@@ -422,7 +424,27 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
             history.replaceState(null, '', `#/lab?lesson=${encodeURIComponent(id)}`);
           }}
         />
-      ) : lessons.length === 0 ? (
+      ) : (
+        <>
+        <div className="segmented lab-shelf" role="tablist" aria-label="Knowledge">
+          {(['lessons', 'clips'] as const).map((k) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={shelf === k}
+              className={shelf === k ? 'is-active' : ''}
+              onClick={() => {
+                setShelf(k);
+                history.replaceState(null, '', k === 'clips' ? '#/lab?tab=knowledge&shelf=clips' : '#/lab?tab=knowledge');
+              }}
+            >
+              {k === 'lessons' ? 'Lessons' : 'Clips'}
+            </button>
+          ))}
+        </div>
+        {shelf === 'clips' ? (
+          <ClipsView />
+        ) : lessons.length === 0 ? (
         <div className="empty-state panel">
           <span className="empty-state__icon">
             <Icon name="book" size={20} />
@@ -478,6 +500,8 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
             )}
           </div>
         </div>
+        )}
+        </>
       )}
       {editing && (
         <LessonWindow

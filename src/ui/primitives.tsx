@@ -33,6 +33,7 @@ const PATHS = {
   download: 'M8 2.5v8M5 7.5l3 3 3-3M2.5 10.5v3h11v-3',
   copy: 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7',
   send: 'M14 2L7 9M14 2l-4.5 12-2.5-5-5-2.5z',
+  video: 'M2 4.5h8.5v7H2zM10.5 7l3.5-2v6l-3.5-2',
 } as const;
 
 export type IconName = keyof typeof PATHS;

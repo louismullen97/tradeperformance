@@ -9,6 +9,7 @@ import { LocalStorageFlowRepository } from './domain/flow/flow';
 import { createDailyTarget, createFlowTarget, createPlanTarget, createPlaybookTarget, createTradeTarget, createAccountTarget, createMomentTarget, createLessonTarget, createTestTarget } from './domain/import/targets';
 import type { Moment } from './domain/moments/moments';
 import { PageStore } from './sources/http/pages';
+import { ClipStore } from './sources/http/clips';
 import { LessonRows } from './features/lab/saveLesson';
 import { PagePopout } from './features/lab/PagesView';
 import { SharedForecast } from './features/forecast/SharedForecast';
@@ -139,6 +140,7 @@ async function main() {
   const accounts = new LocalStorageRows<AccountProfile>('tradelens.accounts.v1');
   const moments = new LocalStorageRows<Moment>('tradelens.moments.v1');
   const pages = new PageStore(!demo);
+  const clips = new ClipStore(!demo);
   const lessons = new LessonRows('tradelens.lessons.v1', pages);
   // Notion sync waits for the first settings pull: it needs your Lab projects to keep their tests out of live stats.
   let prefsReady: Promise<unknown> = Promise.resolve();
@@ -224,6 +226,7 @@ async function main() {
         moments={moments}
         lessons={lessons}
         pages={pages}
+        clips={clips}
         tests={tests}
         playbook={playbook}
         status={status}

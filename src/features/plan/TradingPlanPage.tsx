@@ -1,3 +1,4 @@
+import { SetupClips } from '../clips/ClipsView';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Lesson } from '../../domain/lessons/lessons';
 import { LessonsContext } from '../lab/saveLesson';
@@ -276,6 +277,7 @@ function SetupScreen({ entry, trades, main, live, onEdit }: { entry: PlaybookEnt
       <PageHeader title={entry.setup} description={`Every live, missed and backtested ${entry.setup} trade, split by whether it followed the plan.`} />
       <PlanCard entry={entry} trades={trades} main={main} live={live} onEdit={onEdit} screen />
       <LessonRules setup={entry.setup} />
+      <SetupClips setup={entry.setup} />
       <section className="panel tplan">
         <div className="segmented" role="radiogroup" aria-label="Which trades">
           {(['on', 'off', 'all'] as const).map((k) => (
