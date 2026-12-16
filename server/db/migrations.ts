@@ -171,4 +171,22 @@ CREATE TABLE pages (
 );
 CREATE INDEX pages_seq ON pages (user_id, seq);
 `,
+  `
+-- Knowledge clips: a short video (media_id → images) with its title, tags (trade tag names, JSON), note and source.
+CREATE TABLE clips (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+  version INTEGER NOT NULL DEFAULT 1, seq INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT,
+  kind TEXT NOT NULL DEFAULT 'video',
+  title TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  tags TEXT NOT NULL DEFAULT '[]',
+  source TEXT NOT NULL DEFAULT '{}',                -- {label, day}
+  day TEXT NOT NULL,                               -- YYYY-MM-DD captured
+  media_id TEXT, poster_id TEXT,
+  duration REAL NOT NULL DEFAULT 0,                -- seconds
+  page_id TEXT,
+  props TEXT NOT NULL DEFAULT '{}'                 -- e.g. {trim: [start, end]} for an added video
+);
+CREATE INDEX clips_seq ON clips (user_id, seq);
+`,
 ];

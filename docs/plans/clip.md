@@ -30,7 +30,7 @@ videos. They save short clips and tag them, and the clips come back when reviewi
   It goes straight to the same review sheet, with a trim bar if it's longer than 2:00.
 
 ## Knowledge (Lab › Knowledge, which already exists)
-- **One list** of the existing written lessons and the new clips, newest first. "Written knowledge" is there from day one.
+- Knowledge has two shelves: **Lessons** (the existing Notes → Drafts → Rules flow, unchanged) and **Clips**.
 - One search field (searches title, note, source and tags) and one row of tag pills, most used first.
   **One tag at a time**, so filtering can never end empty by accident; search narrows further.
   An "Untagged" pill appears only when some clips have no tags.

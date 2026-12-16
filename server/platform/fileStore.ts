@@ -33,10 +33,11 @@ export class FileBlobStore implements BlobStore {
     await writeFile(this.path(key), Buffer.from(data));
     await writeFile(`${this.path(key)}.type`, contentType);
   }
-  async get(key: string) {
+  async get(key: string, range?: { offset: number; length: number }) {
     try {
       const buf = await readFile(this.path(key));
-      return { body: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, contentType: await readFile(`${this.path(key)}.type`, 'utf8') };
+      const from = buf.byteOffset + (range?.offset ?? 0);
+      return { body: buf.buffer.slice(from, range ? from + range.length : buf.byteOffset + buf.byteLength) as ArrayBuffer, contentType: await readFile(`${this.path(key)}.type`, 'utf8') };
     } catch {
       return null;
     }

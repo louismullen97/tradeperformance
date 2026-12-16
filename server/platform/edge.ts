@@ -33,7 +33,7 @@ export interface CloudflareEnv {
 /** The subset of Cloudflare's R2Bucket used here. */
 export interface R2Like {
   put(key: string, value: ArrayBuffer | string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
-  get(key: string): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null>;
+  get(key: string, options?: { range?: { offset: number; length: number } }): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null>;
 }
 
 const sqls = new WeakMap<D1Like, Sql>();
@@ -48,8 +48,8 @@ export function blobsFor(r2: R2Like | undefined): BlobStore | undefined {
   if (!r2) return undefined;
   return {
     put: async (key, data, contentType) => void (await r2.put(key, data, { httpMetadata: { contentType } })),
-    get: async (key) => {
-      const obj = await r2.get(key);
+    get: async (key, range) => {
+      const obj = await r2.get(key, range ? { range } : undefined);
       return obj ? { body: obj.body, contentType: obj.httpMetadata?.contentType ?? 'application/octet-stream' } : null;
     },
   };

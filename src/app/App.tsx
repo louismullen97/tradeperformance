@@ -33,6 +33,8 @@ import { LabPage } from '../features/lab/LabPage';
 import { ProjectPage } from '../features/lab/ProjectPage';
 import { LessonsContext } from '../features/lab/saveLesson';
 import type { PageStore } from '../sources/http/pages';
+import type { ClipStore } from '../sources/http/clips';
+import { ClipsProvider, useClips } from '../features/clips/ClipsProvider';
 import type { Lesson } from '../domain/lessons/lessons';
 import type { StrategyTest } from '../domain/tests/tests';
 import { ForecastDialog, type ForecastAccess } from '../features/forecast/ForecastDialog';
@@ -105,6 +107,7 @@ export function App({
   moments,
   lessons,
   pages,
+  clips,
   tests,
   playbook,
   status,
@@ -125,6 +128,7 @@ export function App({
   lessons: LocalStorageRows<Lesson>;
   /** Lab pages and lessons saved in Tradelens. */
   pages: PageStore;
+  clips: ClipStore;
   tests: LocalStorageRows<StrategyTest>;
   playbook?: PlaybookRepository;
   status: ConnectionStatus;
@@ -142,6 +146,7 @@ export function App({
   const [hasTrades, setHasTrades] = useState(hadTrades);
   // Testers log into their account (no Notion), even before importing anything.
   const canLog = member || (!demo && hasTrades);
+  const listTrades = useCallback(() => trades.list(), [trades]);
   const [firstRun, setFirstRun] = useState<FirstRunState | null>(null);
   const fallback: View = hasTrades ? 'overview' : 'settings';
   const [route, setRoute] = useState<Route>(() => routeFromHash(fallback));
@@ -330,6 +335,7 @@ export function App({
     view === 'performance' && sub !== 'overview' ? SUB_LABEL[sub] : view === 'review' ? SUB_LABEL[period] : view === 'psychology' && psych === 'flow' ? SUB_LABEL.flow : undefined;
   return (
     <LessonsContext.Provider value={lessonServices}>
+    <ClipsProvider store={clips} trades={listTrades}>
     <AppShell
       view={view}
       sub={crumb}
@@ -337,6 +343,7 @@ export function App({
       onLog={canLog ? (view === 'lab' && project ? { label: 'Log test', run: () => void openLog({ lab_project: project.id }) } : { label: 'Log', run: () => void openLog() }) : { label: 'Moment', run: () => openMoment(null) }}
       action={
         <>
+          <ClipButton />
           <button className="btn btn--sm btn--pill" onClick={() => openMoment(null)} title="New Moment (M)" aria-keyshortcuts="M">
             + Moment
           </button>
@@ -457,6 +464,18 @@ export function App({
         {view === 'accounts' && <AccountsPage trades={trades} accounts={accounts} services={services} send={sendEdit ?? null} onSaved={() => void runSync(true)} />}
       </Fragment>
     </AppShell>
+    </ClipsProvider>
     </LessonsContext.Provider>
+  );
+}
+
+/** Top bar: start a watching session (C). Phones, which can't record the screen, add a video instead. */
+function ClipButton() {
+  const api = useClips();
+  if (!api) return null;
+  return (
+    <button className="btn btn--sm btn--pill" onClick={api.start} disabled={api.recording} title="Clip a video (C)" aria-keyshortcuts="C">
+      <Icon name="video" size={14} /> Clip
+    </button>
   );
 }

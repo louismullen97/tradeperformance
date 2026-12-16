@@ -5,20 +5,42 @@ import { migrate, type Sql } from './sql';
 /** Where images are kept: R2 in production, a folder locally. */
 export interface BlobStore {
   put(key: string, data: ArrayBuffer, contentType: string): Promise<void>;
-  get(key: string): Promise<{ body: ArrayBuffer | ReadableStream; contentType: string } | null>;
+  /** `range` reads just those bytes (video players ask for parts). */
+  get(key: string, range?: ByteRange): Promise<{ body: ArrayBuffer | ReadableStream; contentType: string } | null>;
+}
+export interface ByteRange {
+  offset: number;
+  length: number;
+}
+
+/** A `Range: bytes=…` header against a file of `size` bytes: the bytes asked for, null for the whole file, 'bad' if it can't be met. */
+export function parseRange(header: string | null, size: number): ByteRange | null | 'bad' {
+  const m = header ? /^bytes=(\d*)-(\d*)$/.exec(header.trim()) : null;
+  if (!m || (!m[1] && !m[2])) return header ? 'bad' : null;
+  let start: number, end: number;
+  if (!m[1]) {
+    start = Math.max(0, size - Number(m[2]));
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  }
+  return start > end || start >= size ? 'bad' : { offset: start, length: end - start + 1 };
 }
 
 /** The account behind the shared password (APP_PASSWORD), and the one OWNER_EMAIL signs in to. */
 export const OWNER = 'owner';
 
 /** Tables the sync, save and export routes may touch, in dependency order. */
-export const TABLES = ['accounts', 'trades', 'moments', 'playbook', 'daily_log', 'plans', 'property_defs', 'pages', 'bodies', 'images'] as const;
+export const TABLES = ['accounts', 'trades', 'moments', 'playbook', 'daily_log', 'plans', 'property_defs', 'pages', 'clips', 'bodies', 'images'] as const;
 type Table = (typeof TABLES)[number];
 const SYSTEM = new Set(['user_id', 'seq', 'version', 'created_at', 'updated_at', 'import_hash']);
 const IMPORT_COLS = ['id', 'notion_id', 'status', 'trade_date', 'currency_pair', 'setup', 'direction', 'timeframe', 'risk_percentage', 'result_r', 'profit_loss_percentage', 'props', 'import_hash'] as const;
 const MAX_IMPORT = 500;
 const MAX_IMAGE = 10 * 1024 * 1024;
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|heic|heif)$/;
+const MAX_VIDEO = 60 * 1024 * 1024;
+const VIDEO_TYPES = /^video\/(mp4|webm|quicktime)$/;
 
 const err = (status: number, code: string, message: string) => json(status, { error: { code, message } });
 const now = () => new Date().toISOString();
@@ -126,10 +148,13 @@ export async function handleDbApi(request: Request, path: string, sql: Sql | und
 
   if (path === '/images' && method === 'POST') {
     if (!blobs) return err(503, 'no_images', 'Image storage is not set up on this site yet.');
-    const type = request.headers.get('Content-Type') ?? '';
-    if (!IMAGE_TYPES.test(type)) return err(415, 'bad_type', 'Send a PNG, JPEG, GIF, WebP or HEIC image.');
+    // Clips' video goes through here too; a codec suffix (video/webm;codecs=vp9) is dropped.
+    const type = (request.headers.get('Content-Type') ?? '').split(';')[0].trim();
+    const video = VIDEO_TYPES.test(type);
+    if (!video && !IMAGE_TYPES.test(type)) return err(415, 'bad_type', 'Send a PNG, JPEG, GIF, WebP or HEIC image, or an MP4 or WebM video.');
+    // shortcut: whole body in memory (fine to 60 MB in a Worker), stream to R2 if longer videos are allowed
     const data = await request.arrayBuffer();
-    if (!data.byteLength || data.byteLength > MAX_IMAGE) return err(413, 'too_big', 'Images can be up to 10 MB.');
+    if (!data.byteLength || data.byteLength > (video ? MAX_VIDEO : MAX_IMAGE)) return err(413, 'too_big', video ? 'Videos can be up to 60 MB.' : 'Images can be up to 10 MB.');
     const id = crypto.randomUUID();
     const key = `${user}/${id}`;
     await blobs.put(key, data, type);
@@ -139,10 +164,17 @@ export async function handleDbApi(request: Request, path: string, sql: Sql | und
 
   const image = /^\/images\/([0-9a-f-]{36})$/.exec(path);
   if (image && method === 'GET') {
-    const [row] = await sql.all<{ r2_key: string }>('SELECT r2_key FROM images WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [image[1], user]);
-    const blob = row && blobs ? await blobs.get(row.r2_key) : null;
+    const [row] = await sql.all<{ r2_key: string; bytes: number }>('SELECT r2_key, bytes FROM images WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [image[1], user]);
+    // Safari and iPhones only play and seek video when parts of the file can be asked for (206).
+    const range = row ? parseRange(request.headers.get('Range'), row.bytes) : null;
+    if (range === 'bad') return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${row!.bytes}` } });
+    const blob = row && blobs ? await blobs.get(row.r2_key, range ?? undefined) : null;
     if (!blob) return err(404, 'not_found', 'No such image.');
-    return new Response(blob.body, { headers: { 'Content-Type': blob.contentType, 'Cache-Control': 'private, max-age=31536000, immutable' } });
+    const headers: Record<string, string> = { 'Content-Type': blob.contentType, 'Cache-Control': 'private, max-age=31536000, immutable', 'Accept-Ranges': 'bytes' };
+    if (!range) return new Response(blob.body, { headers: { ...headers, 'Content-Length': String(row.bytes) } });
+    headers['Content-Range'] = `bytes ${range.offset}-${range.offset + range.length - 1}/${row.bytes}`;
+    headers['Content-Length'] = String(range.length);
+    return new Response(blob.body, { status: 206, headers });
   }
 
   return err(404, 'not_found', `No route /api/db${path}`);
