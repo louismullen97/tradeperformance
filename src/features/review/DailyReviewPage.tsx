@@ -248,8 +248,7 @@ export function DailyReviewPage({
   }, [entry, dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => flushRef.current(), []);
 
-  if (!trades) return null;
-  const isToday = date === todayIso();
+  // Hooks above this line only: the page returns early while trades load.
   // Publish to web: a read-only snapshot of this day, with the sections you choose.
   const [shared, setShared] = useState<boolean | null>(null);
   const [sections, setSections] = useState<DaySections>(() => ({ ...ALL_SECTIONS, ...JSON.parse(read(SECTIONS_KEY) ?? '{}') }));
@@ -260,6 +259,8 @@ export function DailyReviewPage({
     fetch(`/api/day-share?date=${date}`).then((r) => r.json()).then((b: { path?: string }) => live && setShared(!!b.path), () => live && setShared(false));
     return () => void (live = false);
   }, [date, publishing.live]);
+  if (!trades) return null;
+  const isToday = date === todayIso();
   const shareDay = async (on: boolean) => {
     if (on && dirty) await save();
     const fc = on && forecasts ? ((await forecasts.store.list(date, date, true).catch(() => []))[0]?.pairs ?? []) : [];
