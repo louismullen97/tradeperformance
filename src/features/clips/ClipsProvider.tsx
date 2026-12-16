@@ -297,14 +297,38 @@ function SessionControls({ phase, elapsed, saved, flash, error, onChoose, onClip
   );
 }
 
+/** Tags to offer: those already on clips, then setups, then the trade tags used most. */
+function useTagOptions(store: ClipStore, trades: () => Promise<StandardTrade[]>) {
+  const [all, setAll] = useState<StandardTrade[]>([]);
+  useEffect(() => void trades().then(setAll), [trades]);
+  return useMemo(() => clipTagOptions(all, store.list()), [all]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** Title, tags and note of one clip, saved as you type. */
+function ClipFields({ clip, store, options }: { clip: Clip; store: ClipStore; options: string[] }) {
+  const edit = (change: Partial<Clip>) => store.save({ ...clip, ...change });
+  return (
+    <div className="clip-sheet__fields">
+      <input className="clip-sheet__title" aria-label="Title" value={clip.title} onChange={(e) => edit({ title: e.target.value })} />
+      <span className="small muted">{fmtLength(clip.duration)}</span>
+      {clip.props.trim && (
+        <label className="small clip-sheet__trim">
+          Starts at {fmtLength(clip.props.trim[0])}
+          <input type="range" min={0} max={Math.max(0, Math.floor((clip.props.full ?? MAX_CLIP_SECONDS) - MAX_CLIP_SECONDS))} step={1} value={clip.props.trim[0]} onChange={(e) => edit({ props: { ...clip.props, trim: [Number(e.target.value), Number(e.target.value) + MAX_CLIP_SECONDS] } })} />
+        </label>
+      )}
+      <TagPicker label="Tags" tone="neutral" options={options} value={clip.tags} onChange={(tags) => edit({ tags })} suggested={options.slice(0, 8).map((tag) => ({ tag, count: 0 }))} />
+      <input className="input clip-sheet__note" aria-label="Note" placeholder="Why is this worth remembering?" value={clip.note} onChange={(e) => edit({ note: e.target.value })} />
+    </div>
+  );
+}
+
 /** After a session (or an added video): tag everything in one go. Nothing is required; every change saves. */
 function ClipSheet({ ids, store, trades, onClose }: { ids: string[]; store: ClipStore; trades: () => Promise<StandardTrade[]>; onClose: () => void }) {
   const [, bump] = useState(0);
-  const [all, setAll] = useState<StandardTrade[]>([]);
-  useEffect(() => void trades().then(setAll), [trades]);
   useEffect(() => store.subscribe(() => bump((n) => n + 1)), [store]);
   const rows = ids.map((id) => store.get(id)).filter((c): c is Clip => !!c);
-  const options = useMemo(() => clipTagOptions(all, store.list()), [all]); // eslint-disable-line react-hooks/exhaustive-deps
+  const options = useTagOptions(store, trades);
   const source = rows[0]?.source.label ?? '';
   const sources = [...new Set([...CLIP_SOURCES, ...store.list().map((c) => c.source.label ?? '').filter(Boolean)])];
   const edit = (c: Clip, change: Partial<Clip>) => store.save({ ...c, ...change });
@@ -332,18 +356,7 @@ function ClipSheet({ ids, store, trades, onClose }: { ids: string[]; store: Clip
         {rows.map((c) => (
           <div key={c.id} className="clip-sheet__row">
             <ClipVideo clip={c} className="clip-sheet__video" />
-            <div className="clip-sheet__fields">
-              <input className="clip-sheet__title" aria-label="Title" value={c.title} onChange={(e) => edit(c, { title: e.target.value })} />
-              <span className="small muted">{fmtLength(c.duration)}</span>
-              {c.props.trim && (
-                <label className="small clip-sheet__trim">
-                  Starts at {fmtLength(c.props.trim[0])}
-                  <input type="range" min={0} max={Math.max(0, Math.floor((c.props.full ?? MAX_CLIP_SECONDS) - MAX_CLIP_SECONDS))} step={1} value={c.props.trim[0]} onChange={(e) => edit(c, { props: { ...c.props, trim: [Number(e.target.value), Number(e.target.value) + MAX_CLIP_SECONDS] } })} />
-                </label>
-              )}
-              <TagPicker label="Tags" tone="neutral" options={options} value={c.tags} onChange={(tags) => edit(c, { tags })} suggested={options.slice(0, 8).map((tag) => ({ tag, count: 0 }))} />
-              <input className="input clip-sheet__note" aria-label="Note" placeholder="Why is this worth remembering?" value={c.note} onChange={(e) => edit(c, { note: e.target.value })} />
-            </div>
+            <ClipFields clip={c} store={store} options={options} />
           </div>
         ))}
         <div className="clip-sheet__foot">
@@ -359,35 +372,20 @@ function ClipSheet({ ids, store, trades, onClose }: { ids: string[]; store: Clip
 
 /** One clip: watch it, change its title, tags and note, download it for Discord, or delete it. */
 function ClipPlayer({ clip, store, trades, onClose }: { clip: Clip; store: ClipStore; trades: () => Promise<StandardTrade[]>; onClose: () => void }) {
-  const [editing, setEditing] = useState(false);
   const [sure, setSure] = useState(false);
-  if (editing) return <ClipSheet ids={[clip.id]} store={store} trades={trades} onClose={() => setEditing(false)} />;
+  const options = useTagOptions(store, trades);
   return (
     <PageWindow open title={clip.title || 'Clip'} onClose={onClose}>
       <div className="clip-player">
         <ClipVideo clip={clip} autoPlay className="clip-player__video" />
-        <p className="small muted">{[clip.source.label, fmtDate(clip.day), fmtLength(clip.duration)].filter(Boolean).join(' · ')}</p>
-        {clip.tags.length > 0 ? (
-          <div className="tag-list">
-            {clip.tags.map((t) => (
-              <span key={t} className="tag">
-                {t}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="small muted">No tags yet: add some so this comes back in your reviews.</p>
-        )}
-        {clip.note && <p className="clip-player__note">{clip.note}</p>}
+        <p className="small muted">{[clip.source.label, fmtDate(clip.day)].filter(Boolean).join(' · ')}</p>
+        <ClipFields clip={clip} store={store} options={options} />
         <div className="clip-player__acts">
           {clip.media_id && (
             <a className="btn btn--sm" href={mediaUrl(clip.media_id)} download={`${clip.title || 'clip'}${clip.props.ext ?? ''}`}>
               <Icon name="download" size={14} /> Download
             </a>
           )}
-          <button className="btn btn--sm" onClick={() => setEditing(true)}>
-            Edit
-          </button>
           {sure ? (
             <button
               className="btn btn--sm btn--danger"
