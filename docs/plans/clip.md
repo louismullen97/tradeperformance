@@ -1,80 +1,96 @@
-# Clip — plan (build on dev-2027 first)
+# Clips — plan v2 (build on dev-2027)
 
-Record up to 2 minutes of a webinar into a Lab page or lesson, take timestamped notes on it,
-link it to lessons and trades, and share it with the trading community (the coach asks
-members to clip and share webinar moments in Discord).
+**The job.** A student watches coaching content: the Sunday market breakdown, the midweek review and trade recaps
+(in a browser), Zoom webinars, and short videos in Discord. They cut the moments that matter into short clips,
+tag them (FOMO, 2 Touch, ...) and build their own library. That library comes back on its own during weekly reviews.
 
-## Shape
-A clip is a block in a Lab page or lesson, not a new kind of record. It reuses the pages table
-(BlockNote doc), the images table and R2, and the Lessons tag that already links trades to lessons.
+**Three things only:** Clip (capture) → Page (the source, with notes) → Library (find by tag).
+Tags are the one link, so nothing is ever linked by hand.
 
-## Getting a clip in: two ways, one block
-1. **Record in the browser.** A Clip button in the top bar (only where `getDisplayMedia` exists).
-   - A pill shows the timer; it turns amber at 1:45 and stops at 2:00. The tab title shows "● 1:23".
-     The browser's "Stop sharing" also ends the clip. A warning appears if you leave the page mid-recording.
-   - Sound:
-     - Chrome, Edge and Arc record a **tab's** sound ("Share tab audio").
-     - On a Mac they don't reliably record an app window's sound (the Zoom or Discord apps).
-     - Safari records no sound from a page at all.
-     - So the hint before the picker says: *"For sound, open the webinar in a Chrome tab
-       (app.zoom.us or discord.com/app) and pick that tab."*
-2. **Drop in a recording.** Drag a video file onto the page or the block.
-   - For Safari, the Zoom and Discord desktop apps, or a phone.
-   - The file can come from Zoom's own Record, OBS, or the Mac's recorder.
-   - A trim bar picks up to 2:00. Trimming happens in the browser before upload.
+## 1. Capture: one button, one sheet
+- **Clip button** in the top bar (shortcut **C**). Press it while watching, then press again or **Stop** to end.
+  - It stops by itself at 2:00 (amber at 1:45). The tab title shows "● 0:42".
+  - The browser's "Stop sharing" also ends it.
+- **Save sheet** opens with the clip already playing. Every field is filled in; Enter saves.
+  - **Title:** "Clip 3", editable.
+  - **Tags:** recent tags first, then search; type to create a new one.
+  - **Page:** defaults to the page you clipped into in the last 3 hours; otherwise "New page". A new page asks only:
+    - its type: Sunday breakdown · Midweek review · Trade recap · Webinar · Discord video · Other (remembered);
+    - its title, prefilled "<type> · <date>".
+  - **Note:** optional, one line.
+- No confirm dialogs. "Saved to Sunday breakdown · 14 Dec" comes with **Undo**.
+- **Add a video instead.** Drop a file on the Clip button or on a page, or choose one on a phone.
+  It goes to the same sheet, plus a trim bar (up to 2:00).
 
-## Size: fits Discord's free upload limit
-- Record at 720p, 15 fps, about 550 kbps video plus 64 kbps audio, so 2:00 is about 9 MB. That's under Discord's
-  10 MB free limit, so a clip can be downloaded and posted straight into Discord. Charts and slides stay sharp at this rate.
-- Use MP4 where the browser supports it (Safari, recent Chrome), otherwise WebM. Server cap: 60 MB, video/mp4 or video/webm only.
-- Dropped-in files over 10 MB are re-encoded in the browser while trimming.
-  `shortcut: browser re-encode is slow on long files, move to a server job if it hurts`.
+### Sound, by browser (stated once, in the first-time hint)
+| Source | How |
+|---|---|
+| Chrome or Edge tab (breakdowns, recaps, web Zoom, web Discord) | Pick the tab and tick "Share tab audio". Full sound. |
+| Safari | Picture only. The hint offers "Open in Chrome for sound" or **Add a video**. |
+| Zoom app | Zoom's own Record (if the host allows), then Add a video; or join in the browser. |
+| Discord short videos | Download, then Add a video (they're files already). |
+| iPhone | The phone's own Screen Recording (it records the app's sound), then Add a video in Tradelens. |
 
-## Server
-- Extend `POST /api/db/images` to take video (stream to R2, don't buffer it in memory) and record its duration.
-- `GET /api/db/images/:id` must answer **Range requests** (206), or Safari and iPhone won't play or seek.
-  `BlobStore.get` gains an optional range; this needs to be done for both R2 and FileBlobStore.
-- Per-user folder in R2, as images are now.
+## 2. Page: the source
+- A Lab page (the existing pages table and BlockNote editor). Clips are blocks in it, in the order they were cut,
+  with free notes around them. The page is the record of the webinar or video.
+- **Clip block:** player, title, tag chips, timestamped notes. Typing a note stamps the time; clicking a stamp jumps there.
+  Notes show as marks on the seek bar.
+- The page header shows all its clips' tags as chips (worked out from the clips, not entered).
 
-## Notes and links
-- Notes sit beside the player. Typing a note stamps the current time; clicking a stamp jumps the video.
-  Notes show as marks on the seek bar. They're stored in the clip block's props: `[{t, text}]`.
-- **Make lesson** on a note creates a lesson at the Note stage that remembers the clip and the second.
-  Opening the lesson plays from there.
-- **Trades:** they link to lessons as now (Lessons tag). The trade detail shows a thumbnail of the
-  lesson's clip, and clicking it plays that moment.
-- **Setup and tags** on a clip use the same TagPicker, suggested from the setup. "Clips for V-Shape" shows in the Trading plan.
-- Clips never feed analytics or psychology.
+## 3. Library: Lab › Knowledge › Clips
+- A search field plus one row of tag pills (most used first). Tap a tag to filter; tap two to narrow (AND).
+- A grid of cards: thumbnail, title, length, tags, source page and date.
+- Tap a card and it plays in a sheet with its notes, plus "Open page".
+- Empty state: "Press C while watching to clip your first moment."
 
-## Sharing
-- **Publish page** reuses ShareButton.
-  - A live read, as forecasts are: `page-share:<token>` stores the pageId and user.
-  - The public page shows the title, the clip, the timestamped notes (clickable) and the rest of the page.
-  - Turning it off kills the link and the video with it.
-  - Video is served only through that token, and only for clips on that page, with Range support.
-  - Add `og:video` meta so a link pasted in Discord shows a playable preview.
-- **Share clip** gives one clip its own link, plus **Download MP4** for posting straight into Discord.
-- "Include clips" in the Publish menu is **on** by default, since clips are made to be shared.
-  The menu adds the line "Share webinar clips where your coach allows it".
+## 4. It comes back on its own
+- **Weekly review:** each trade shows "Clips · 2 Touch (4)" for its setup, tags and mistakes. Tapping plays in the sheet.
+- **Trading plan:** each setup shows its clips.
+- **Log trade:** none. It stays fast.
+- No analytics and no psychology from clips.
 
-## Notion
-The Notion page gets a line: "▶ Clip 1:48 — open in Tradelens". The video file isn't copied to Notion.
+## Tags
+One tag list shared with trades (setups, trade tags, mistakes such as FOMO). Clips and trades meet through it:
+a trade tagged 2 Touch finds 2 Touch clips with no linking step.
+`shortcut: match by tag name, add tag ids if renames become common`.
 
-## Build order
-1. **Session 1: record, drop and play**
-   - Server: video upload (streamed), Range GET.
-   - Client: recorder with bitrate cap, pill, 2:00 stop, Stop-sharing handling; drop-in file with trim.
-   - The clip block with replay.
-   - Tests: range parsing, MIME choice, size and type checks.
-2. **Session 2: notes, links and sharing**
-   - Timestamped notes, seek marks, Make lesson.
-   - Setup and tags on a clip; the trade thumbnail.
-   - Publish page, Share clip, Download MP4, og:video; the Notion line.
-3. **Test** on the 2027 site in Safari (drop-in), in Chrome (tab plus sound), and on an iPhone (playback).
-   It only goes live once Louis says so.
+## Under the hood
+- **Recording:** `getDisplayMedia` + `MediaRecorder` at 720p, 15 fps, about 550 kbps + 64 kbps audio,
+  so 2:00 is about 9 MB (fits Discord's 10 MB free upload). MP4 where supported, otherwise WebM.
+- **Storage:**
+  - Video goes in R2 through the images table and route (video/mp4 or webm, 60 MB cap, streamed upload).
+  - `GET /api/db/images/:id` answers **Range requests** (206), or Safari and iPhone won't play or seek.
+  - `BlobStore.get` gets an optional range, in R2 and in FileBlobStore.
+- **Clip data:** lives in the clip block's props `{mediaId, title, tags, notes:[{t,text}], duration, poster}`.
+  The Library and the review find clips by scanning page docs on the client.
+  `shortcut: client scan, add a clips index table past ~1,000 clips`.
+- **Poster:** one frame grabbed in the browser at save and uploaded as an image (for cards).
+- **Notion:** the page gets the line "▶ Clip · 2 Touch · 1:48 — open in Tradelens".
 
-## Open decisions
-- Microphone: off by default, with an option to add your own voice-over?
-- Is the 2:00 cap fixed, or a setting?
-- Later: "Clip the last 60 seconds" (a rolling buffer). It's the most useful for webinars, but harder to build.
-- Later: a small desktop helper app to record Zoom or Discord app sound on a Mac. It's big; only worth it if the drop-in route proves too clunky.
+## Sharing (the coach asks for clips in Discord)
+- **Download** on any clip: an MP4 of about 9 MB to post in Discord.
+- **Share clip:** a link with `og:video`, so Discord shows a player.
+- **Publish page:** live read like forecasts. It shows the clips and notes and turns off with one switch.
+- One small line: "Share webinar clips where your coach allows it."
+
+## Build order (today)
+1. **P1 Capture**
+   - Server: video upload, Range GET.
+   - Client: recorder, Save sheet, Add a video (with trim), clip block with timestamped notes.
+   - Tests: Range parsing, MIME pick, size and type checks, the page-default rule.
+2. **P2 Library:** the Clips view with search, tag pills and the play sheet.
+3. **P3 Comes back:** clips on trades in the weekly review, and on setups in the Trading plan.
+4. **P4 Share:** Download, Share clip link with og:video, Publish page; the Notion line.
+5. **Test:**
+   - Chrome tab with sound;
+   - Safari picture plus Add a video;
+   - iPhone playback and Add a video.
+
+   Live only when Louis says so.
+
+## Not in v1
+- "Clip the last 60 seconds" (a rolling buffer).
+- A desktop helper for Zoom or Discord app sound.
+- Pasting a Discord link to import it.
+- Trimming after save.
