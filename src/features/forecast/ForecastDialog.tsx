@@ -114,7 +114,7 @@ const filled = (c: Card) => !!(c.pair.trim() || c.plan.trim() || c.shots.length 
  * screenshots. Opens as a page window; saving adds the pairs to the day's Forecast page in Notion
  * (pairs already there stay as they are), and closing saves first.
  */
-export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainRules = [], setupRules = {}, onClose, onSaved }: {
+export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainRules = [], setupRules = {}, onClose, onSaved, onPopOut }: {
   open: boolean;
   reveal?: number;
   date: string;
@@ -128,6 +128,8 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
   setupRules?: Record<string, string[]>;
   onClose: () => void;
   onSaved: () => void;
+  /** Opens this day in its own window; unsaved changes are saved first. */
+  onPopOut?: () => void;
 }) {
   const [existing, setExisting] = useState<Forecast | null | undefined>(undefined);
   const [cards, setCards] = useState<Card[]>(() => [blank()]);
@@ -161,12 +163,23 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
     setDayEdited(false);
     setUpdEdits({});
     setNewUpdate(null);
+    // The saved day is edited where it is: its notes start in the day's editor.
+    const show = (f: Forecast | null) => (setLoads((n) => n + 1), setExisting(f), setDay({ notes: f?.day?.notes ?? '', shots: [] }));
+    // Shown at once from the last read, then read again; image links expire, so they're compared without them.
+    const last = store.cached?.(date);
+    const same = (a: Forecast | null | undefined, b: Forecast | null) => JSON.stringify(a ?? null, (k, v) => (k === 'url' ? undefined : v)) === JSON.stringify(b, (k, v) => (k === 'url' ? undefined : v));
+    if (last !== undefined) show(last);
+    let live = true;
     store.list(date, date, true).then((l) => {
-      setLoads((n) => n + 1);
-      setExisting(l[0] ?? null);
-      // The saved day is edited where it is: its notes start in the day's editor.
-      setDay({ notes: l[0]?.day?.notes ?? '', shots: [] });
-    }, () => setExisting(null));
+      const f = l[0] ?? null;
+      if (!live) return;
+      if (last === undefined || (!same(last, f) && !dirtyRef.current)) show(f);
+      // Same writing: just the fresh image links, without restarting the editors.
+      else if (same(last, f)) setExisting(f);
+    }, () => live && last === undefined && setExisting(null));
+    return () => {
+      live = false;
+    };
   }, [open, date, store]);
 
   const reload = async () => {
@@ -209,8 +222,11 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
     }
   };
 
+  // One save at a time: Publish while Save is still sending waits for it rather than sending the same pairs again.
+  const inflight = useRef<Promise<boolean> | null>(null);
+  const persist = () => (inflight.current ??= write().finally(() => (inflight.current = null)));
   // Writes every change: saved pairs and the saved day in place, then new pairs (and a first day) added. True when it's all saved.
-  const persist = async (): Promise<boolean> => {
+  const write = async (): Promise<boolean> => {
     const todo = cards.filter(filled);
     // Any spelling your journal uses: "EUR-AUD" is saved as "EUR/AUD" so the page reads back as that pair.
     const unnamed = todo.findIndex((c) => !/^[A-Z0-9/ ]{3,12}$/.test(pairName(c.pair)));
@@ -258,6 +274,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
         if (d && c.plan.trim()) saveBody(pages, bodyId(date, c.pair), d, c.plan.trim());
       }
       docs.current.clear();
+      setCards([blank()]);
       setEdits({});
       setDayEdited(false);
       setUpdEdits({});
@@ -273,7 +290,6 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
   const save = async () => {
     if (!(await persist())) return;
     await pulse(saveRef.current);
-    setCards([blank()]);
     setDay({ notes: '', shots: [] });
     setActive(-1);
     onClose();
@@ -282,13 +298,14 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
   const publish = async (on: boolean) => {
     if (on && dirty) {
       if (!(await persist())) throw new Error('Save the forecast first, then publish it.');
-      setCards([blank()]);
       await reload();
     }
     return store.share!(date, on);
   };
   // Red and Esc save first when there's something to save.
   const dirty = cards.some(filled) || Object.keys(edits).length > 0 || Object.keys(updEdits).length > 0 || !!(newUpdate && (newUpdate.notes.trim() || newUpdate.shots.length)) || (existing?.day ? dayEdited : !!day.notes.trim() || day.shots.length > 0);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
   const closeWindow = () => {
     if (sending) return;
     if (dirty) void save();
@@ -297,7 +314,16 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
 
   return (
     <PageWindow open={open} reveal={reveal} title={`Forecast · ${fmtDate(date)}`} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : dirty ? 'Edited' : undefined} onClose={closeWindow}
-      tools={store.share && (dirty || (existing && (existing.pairs?.length || existing.day))) ? <ShareButton key={existing?.id ?? 'new'} share={publish} published={!!existing?.published} /> : undefined}
+      tools={
+        <>
+          {onPopOut && (
+            <button type="button" className="btn btn--ghost btn--sm page-popout-btn" title="Open in its own window, to keep beside your charts" disabled={sending} onClick={() => void (async () => (!dirty || (await persist())) && onPopOut())()}>
+              <Icon name="external" size={12} /> Pop out
+            </button>
+          )}
+          {store.share && (dirty || (existing && (existing.pairs?.length || existing.day))) && <ShareButton key={existing?.id ?? 'new'} share={publish} published={!!existing?.published} />}
+        </>
+      }
     >
       {/* A pasted chart goes to the pair you're working on. */}
       <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(active, e.clipboardData.files)}>

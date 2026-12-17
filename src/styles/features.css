@@ -5730,3 +5730,6 @@ span.page-lessons__chip { cursor: default; }
 .knowledge-grip svg { stroke-width: 2.6; }
 .knowledge-grip:hover, .knowledge-grip:focus-visible { color: var(--text-1); background: var(--surface-hover); }
 .knowledge-grip:active { cursor: grabbing; }
+/* A forecast popped out into its own window: the page fills it. */
+.is-popout .page-window { width: 100vw; height: 100dvh; border-radius: 0; box-shadow: none; translate: none; animation: none; }
+.is-popout .page-window__scrim, .is-popout .page-window__max, .is-popout .page-window__corner { display: none; }
