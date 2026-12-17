@@ -18,6 +18,8 @@ export interface Shelf {
 }
 
 export const SHELF_KEY = 'tradelens.collections.v1';
+/** Where a deleted collection's pages, lessons and clips go: out of sight, never lost. Shown only when it holds something. */
+export const ARCHIVE = 'archive';
 
 export function loadShelf(storage: Storage | undefined = globalThis.localStorage): Shelf | null {
   try {
@@ -76,17 +78,30 @@ export function addCollection(s: Shelf, name: string, parent?: string): { shelf:
 
 export const renameCollection = (s: Shelf, id: string, name: string): Shelf => ({ ...s, collections: s.collections.map((c) => (c.id === id ? { ...c, name } : c)) });
 
-/** Deletes a collection and its parts; what they held goes back to Unsorted. */
-export const removeCollection = (s: Shelf, id: string): Shelf => ({ ...s, collections: s.collections.filter((c) => c.id !== id && c.parent !== id) });
+/** Deletes a collection and its parts; what they held goes to the Archive, so a clip is never lost by tidying up. */
+export function removeCollection(s: Shelf, id: string): Shelf {
+  if (id === ARCHIVE) return s;
+  const gone = s.collections.filter((c) => c.id === id || c.parent === id);
+  const held = gone.flatMap((c) => c.items);
+  const rest = s.collections.filter((c) => !gone.includes(c));
+  const archive = rest.find((c) => c.id === ARCHIVE);
+  if (!held.length) return { ...s, collections: rest };
+  return {
+    ...s,
+    collections: archive ? rest.map((c) => (c === archive ? { ...c, items: [...c.items, ...held] } : c)) : [...rest, { id: ARCHIVE, name: 'Archive', items: held }],
+  };
+}
 
 export const markOpened = (s: Shelf, item: string): Shelf => (s.opened.includes(item) ? s : { ...s, opened: [...s.opened, item] });
 
-/** Puts collection `id` just before `before` (a sibling: both top-level, or parts of the same collection). */
-export function moveCollection(s: Shelf, id: string, before: string): Shelf {
+/** Puts collection `id` just before `before`, a sibling (both top-level, or parts of the same collection); null = after the last sibling. */
+export function moveCollection(s: Shelf, id: string, before: string | null): Shelf {
   const moving = s.collections.find((c) => c.id === id);
-  const target = s.collections.find((c) => c.id === before);
-  if (!moving || !target || id === before || moving.parent !== target.parent) return s;
+  if (!moving || id === before || id === ARCHIVE) return s;
   const rest = s.collections.filter((c) => c.id !== id);
-  const at = rest.indexOf(target);
+  const siblings = rest.filter((c) => c.parent === moving.parent && c.id !== ARCHIVE);
+  const target = before === null ? null : siblings.find((c) => c.id === before);
+  if (before !== null && !target) return s;
+  const at = target ? rest.indexOf(target) : siblings.length ? rest.indexOf(siblings[siblings.length - 1]) + 1 : rest.length;
   return { ...s, collections: [...rest.slice(0, at), moving, ...rest.slice(at)] };
 }

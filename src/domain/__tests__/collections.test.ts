@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCollection, moveCollection, moveItem, placeOf, removeCollection, seedShelf, withParts } from '../lessons/collections';
+import { ARCHIVE, addCollection, moveCollection, moveItem, placeOf, removeCollection, seedShelf, withParts } from '../lessons/collections';
 
 describe('knowledge collections', () => {
   it('seeds from page types, moves, orders and removes', () => {
@@ -24,8 +24,14 @@ describe('knowledge collections', () => {
     s = moveCollection(psych.shelf, psych.id, web);
     expect(s.collections.filter((c) => !c.parent).map((c) => c.name)).toEqual(['Psychology', 'Webinar']);
     expect(moveCollection(s, psych.id, part.id)).toBe(s);
+    expect(moveCollection(s, psych.id, null).collections.filter((c) => !c.parent).map((c) => c.name)).toEqual(['Webinar', 'Psychology']);
+    // An empty collection just goes; one that holds things sends them to the Archive, parts included.
     s = removeCollection(s, psych.id);
+    s = moveItem(s, 'clip:x', part.id);
     s = removeCollection(s, web);
-    expect(s.collections).toEqual([]);
+    expect(s.collections).toEqual([{ id: ARCHIVE, name: 'Archive', items: ['page:b', 'clip:x'] }]);
+    expect(removeCollection(s, ARCHIVE)).toBe(s);
+    // Filing an archived item takes it out of the Archive.
+    expect(moveItem(s, 'clip:x', null).collections[0].items).toEqual(['page:b']);
   });
 });

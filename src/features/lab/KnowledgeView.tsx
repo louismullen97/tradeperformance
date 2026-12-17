@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { fmtLength } from '../../domain/clips/clips';
 import {
   addCollection,
+  ARCHIVE,
   loadShelf,
   markOpened,
   moveCollection,
@@ -20,6 +21,7 @@ import { pageTypes, type PageRow } from '../../domain/pages/pages';
 import type { StandardTrade } from '../../domain/trades/types';
 import type { PageStore } from '../../sources/http/pages';
 import { fmtDate, fmtR, Icon, signTone } from '../../ui/primitives';
+import { useSortable } from '../../ui/useSortable';
 import { useClips } from '../clips/ClipsProvider';
 import { blankPage, PageWindowFor, usePages } from './PagesView';
 
@@ -42,8 +44,8 @@ interface Item {
 }
 
 /**
- * Lab › Knowledge: collections (and their parts) holding pages, lessons and clips in your order. Drag a row to
- * reorder it or onto a collection to move it; phones use Move to.
+ * Lab › Knowledge: collections (and their parts) holding pages, lessons and clips in your order. Drag a row by its
+ * handle to reorder it, or onto a collection to move it. Deleted collections leave their items in a hidden Archive.
  */
 export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson, onNewLesson }: {
   store: PageStore;
@@ -64,10 +66,6 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Omit<PageRow, 'version' | 'updated_at'> | null>(null);
-  const [drag, setDrag] = useState<string | null>(null);
-  // A collection being dragged in the sidebar, to reorder it among its siblings.
-  const [dragCol, setDragCol] = useState<string | null>(null);
-  const [over, setOver] = useState<string | null>(null);
   const [naming, setNaming] = useState<{ kind: 'new' | 'part' | 'rename'; text: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
   const types = useMemo(() => pageTypes(pages).map((t) => t.name).filter((n) => n !== 'Other'), [pages]);
@@ -103,7 +101,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
     saveShelf(next);
   };
   const col = (id: string) => shelf.collections.find((c) => c.id === id);
-  const tops = shelf.collections.filter((c) => !c.parent);
+  const tops = shelf.collections.filter((c) => !c.parent && c.id !== ARCHIVE);
   const partsOf = (id: string) => shelf.collections.filter((c) => c.parent === id);
 
   const items = useMemo(() => {
@@ -132,26 +130,27 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = scope.filter((i) => (filter === 'all' || i.kind === filter || i.stage === filter) && words.every((w) => `${i.title} ${i.sub}`.toLowerCase().includes(w)));
   const current = col(at);
-  const count = (id: string) => (id === 'all' ? items.length : id === 'none' ? unsorted.length : inCol(id).length);
+  const archived = inCol(ARCHIVE).length;
+  const count = (id: string) => (id === 'all' ? items.length - archived : id === 'none' ? unsorted.length : inCol(id).length);
   const nameOf = (id: string | null) => (id ? (col(id)?.name ?? 'Unsorted') : 'Unsorted');
+  const expanded = current && current.id !== ARCHIVE ? (current.parent ?? current.id) : null;
+  const parts = current && !current.parent ? partsOf(current.id) : [];
 
-  const drop = (to: string | null, before?: string) => {
-    if (drag) update(moveItem(shelf, drag, to, before));
-    setDrag(null);
-    setOver(null);
-  };
-  const target = (id: string, to: string | null, before?: string) => ({
-    onDragOver: (e: DragEvent) => {
-      if (!drag) return;
-      e.preventDefault();
-      setOver(id);
-    },
-    onDragLeave: () => setOver((o) => (o === id ? null : o)),
-    onDrop: (e: DragEvent) => {
-      e.preventDefault();
-      drop(to, before);
-    },
+  const reorder = (id: string, before: string | null) => update(moveCollection(shelf, id, before));
+  const topSort = useSortable(tops.map((c) => c.id), { onMove: reorder });
+  const partSort = useSortable(expanded ? partsOf(expanded).map((c) => c.id) : [], { onMove: reorder });
+  const shownKeys = shown.map((i) => i.key);
+  const itemSort = useSortable(shownKeys, {
+    // Reordering only means something inside a collection; All and Unsorted are sorted for you.
+    onMove: current
+      ? (id, before) => {
+          const last = shownKeys.filter((k) => k !== id).at(-1);
+          update(moveItem(shelf, id, (before ? placeOf(shelf, before) : last && placeOf(shelf, last)) ?? current.id, before ?? undefined));
+        }
+      : undefined,
+    onDrop: (id, to) => update(moveItem(shelf, id, to === 'none' ? null : to)),
   });
+
   const name = (text: string) => text.trim().slice(0, 60);
   const submitName = () => {
     if (!naming || !name(naming.text)) return setNaming(null);
@@ -169,52 +168,45 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
     if (current) update(moveItem(shelf, `page:${page.id}`, current.id));
     setOpen(page);
   };
-  const sibling = (id: string) => !!dragCol && dragCol !== id && col(dragCol)?.parent === col(id)?.parent;
-  const colDrag = (id: string) => ({
-    draggable: true,
-    onDragStart: (e: DragEvent) => {
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', id);
-      setDragCol(id);
-    },
-    onDragEnd: () => (setDragCol(null), setOver(null)),
-  });
-  const treeBtn = (id: string, label: string) => (
-    <button
-      key={id}
-      type="button"
-      className={`knowledge-tree__btn ${at === id ? 'is-active' : ''} ${over === `t:${id}` ? 'is-over' : ''} ${dragCol === id ? 'is-dragging' : ''}`}
-      onClick={() => setAt(id)}
-      {...(col(id) ? colDrag(id) : {})}
-      {...(dragCol
-        ? sibling(id)
-          ? {
-              onDragOver: (e: DragEvent) => (e.preventDefault(), setOver(`t:${id}`)),
-              onDragLeave: () => setOver((o) => (o === `t:${id}` ? null : o)),
-              onDrop: (e: DragEvent) => (e.preventDefault(), update(moveCollection(shelf, dragCol, id)), setDragCol(null), setOver(null)),
-            }
-          : {}
-        : id !== 'all'
-          ? target(`t:${id}`, id === 'none' ? null : id)
-          : {})}
-    >
-      <span className="knowledge-tree__name">{label}</span>
-      <span className="small muted">{count(id)}</span>
+  const grip = (label: string, props: object) => (
+    <button type="button" className="knowledge-grip" aria-label={`Drag to reorder ${label}`} title="Drag to reorder" {...props}>
+      <Icon name="grip" size={12} />
     </button>
   );
-  const parts = current && !current.parent ? partsOf(current.id) : [];
+  /** A sidebar row; `sort` gives it a handle to reorder it among its siblings (`own` = the row itself moves, not a wrapper). */
+  const treeRow = (id: string, label: string, sort?: ReturnType<typeof useSortable>, own = true) => (
+    <div key={id} className="knowledge-tree__row" data-sort={sort && own ? id : undefined} style={own ? sort?.style(id) : undefined}>
+      {sort && grip(label, sort.handle(id))}
+      <button
+        type="button"
+        className={`knowledge-tree__btn ${at === id ? 'is-active' : ''} ${itemSort.over === id ? 'is-over' : ''}`}
+        data-drop={id === 'all' || id === ARCHIVE ? undefined : id}
+        onClick={() => setAt(id)}
+      >
+        <span className="knowledge-tree__name">{label}</span>
+        <span className="small muted">{count(id)}</span>
+      </button>
+    </div>
+  );
 
   return (
     <div className="knowledge">
       <nav className="panel knowledge-tree" aria-label="Collections">
-        {treeBtn('all', 'All')}
-        {tops.map((c) => (
-          <div key={c.id}>
-            {treeBtn(c.id, c.name)}
-            {(at === c.id || current?.parent === c.id) && partsOf(c.id).length > 0 && <div className="knowledge-tree__parts">{partsOf(c.id).map((p) => treeBtn(p.id, p.name))}</div>}
-          </div>
-        ))}
-        {treeBtn('none', 'Unsorted')}
+        {treeRow('all', 'All')}
+        <div ref={(el) => void (topSort.box.current = el)}>
+          {tops.map((c) => (
+            <div key={c.id} data-sort={c.id} style={topSort.style(c.id)} className="knowledge-tree__group">
+              {treeRow(c.id, c.name, topSort, false)}
+              {expanded === c.id && partsOf(c.id).length > 0 && (
+                <div className="knowledge-tree__parts" ref={(el) => void (partSort.box.current = el)}>
+                  {partsOf(c.id).map((p) => treeRow(p.id, p.name, partSort))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        {treeRow('none', 'Unsorted')}
+        {archived > 0 && <div className="knowledge-tree__archive">{treeRow(ARCHIVE, 'Archive')}</div>}
         {naming?.kind === 'new' ? (
           <form onSubmit={(e) => (e.preventDefault(), submitName())}>
             <input className="input input--sm" autoFocus aria-label="Collection name" placeholder="e.g. Psychology" value={naming.text} maxLength={60} onChange={(e) => setNaming({ ...naming, text: e.target.value })} onBlur={submitName} />
@@ -242,7 +234,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
               <h2 className="section-title">{at === 'all' ? 'Everything' : at === 'none' ? 'Unsorted' : current?.name}</h2>
             )}
             <p className="section-sub">
-              {at === 'all' ? 'Pages, lessons and clips from every collection. Drag collections in the list to reorder them.' : at === 'none' ? 'New clips and notes wait here until you file them.' : 'Drag rows into the order you want them.'}
+              {at === 'all' ? 'Pages, lessons and clips from every collection. Drag a collection by its handle to reorder it.' : at === 'none' ? 'New clips and notes wait here until you file them.' : at === ARCHIVE ? 'Kept from deleted collections. Move anything back with Move to.' : 'Drag rows by the handle into the order you want them.'}
             </p>
           </div>
           <div className="knowledge-main__actions">
@@ -259,7 +251,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
             )}
           </div>
         </header>
-        {current && (
+        {current && current.id !== ARCHIVE && (
           <div className="knowledge-main__manage small">
             {!current.parent && naming?.kind !== 'part' && (
               <button type="button" className="btn btn--sm btn--ghost" onClick={() => setNaming({ kind: 'part', text: '' })}>
@@ -283,7 +275,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
                 setAt(current.parent ?? 'all');
               }}
             >
-              {confirm ? `Delete ${current.parent ? 'this part' : 'it and its parts'}? Items move to Unsorted. Tap again` : current.parent ? 'Delete part' : 'Delete collection'}
+              {confirm ? `Delete ${current.parent ? 'this part' : 'it and its parts'}? Anything in it moves to the Archive. Tap again` : current.parent ? 'Delete part' : 'Delete collection'}
             </button>
           </div>
         )}
@@ -293,7 +285,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
               const list = inCol(p.id);
               const seen = list.filter((i) => shelf.opened.includes(i.key)).length;
               return (
-                <button key={p.id} type="button" className={`knowledge-part ${over === `p:${p.id}` ? 'is-over' : ''}`} onClick={() => setAt(p.id)} {...target(`p:${p.id}`, p.id)}>
+                <button key={p.id} type="button" className={`knowledge-part ${itemSort.over === p.id ? 'is-over' : ''}`} data-drop={p.id} onClick={() => setAt(p.id)}>
                   <span className="strong">{p.name}</span>
                   <span className="small muted">
                     {list.length} item{list.length === 1 ? '' : 's'} · {seen} opened
@@ -315,22 +307,12 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
           <input className="input input--sm knowledge-main__search" type="search" aria-label="Search knowledge" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         {shown.length ? (
-          <ul className="knowledge-items">
+          <ul className="knowledge-items" ref={(el) => void (itemSort.box.current = el)}>
             {shown.map((i) => {
               const place = placeOf(shelf, i.key);
               return (
-                <li
-                  key={i.key}
-                  className={`knowledge-item ${drag === i.key ? 'is-dragging' : ''} ${over === `i:${i.key}` ? 'is-over' : ''}`}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.effectAllowed = 'move';
-                    e.dataTransfer.setData('text/plain', i.key);
-                    setDrag(i.key);
-                  }}
-                  onDragEnd={() => (setDrag(null), setOver(null))}
-                  {...(drag !== i.key ? target(`i:${i.key}`, place, i.key) : {})}
-                >
+                <li key={i.key} className="knowledge-item" data-sort={i.key} style={itemSort.style(i.key)}>
+                  {grip(i.title, itemSort.handle(i.key))}
                   <span className="knowledge-item__icon" aria-hidden>
                     <Icon name={i.kind === 'page' ? 'file' : i.kind === 'clip' ? 'video' : 'book'} size={14} />
                   </span>
@@ -353,6 +335,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
                           {c.parent ? `\u00a0\u00a0${c.name}` : c.name}
                         </option>
                       ))}
+                      {col(ARCHIVE) && <option value={ARCHIVE}>Archive</option>}
                     </select>
                     <Icon name="chevronDown" size={12} className="select__chevron" />
                   </span>
@@ -362,7 +345,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
           </ul>
         ) : (
           <p className="muted small knowledge-main__empty">
-            {scope.length ? 'Nothing matches.' : at === 'all' ? 'Write a page, a note or clip a video to start.' : 'Nothing here yet. Drag something in, or add a page here.'}
+            {scope.length ? 'Nothing matches.' : at === 'all' ? 'Write a page, a note or clip a video to start.' : 'Nothing here yet. Drag something onto it, or add a page here.'}
           </p>
         )}
       </section>
