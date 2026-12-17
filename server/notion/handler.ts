@@ -114,8 +114,9 @@ function isForecastRequest(b: unknown): b is SaveForecastRequest {
   const r = b as SaveForecastRequest;
   return (
     !!r && NOTION_ID.test(r.dataSourceId ?? '') && DAY.test(r.date ?? '') &&
-    Array.isArray(r.pairs) && (r.pairs.length > 0 || !!r.day) && r.pairs.length <= 20 &&
+    Array.isArray(r.pairs) && (r.pairs.length > 0 || !!r.day || !!r.update) && r.pairs.length <= 20 &&
     (r.day === undefined || (typeof r.day?.notes === 'string' && r.day.notes.length <= 20000 && isImages(r.day.images))) &&
+    (r.update === undefined || (/^\d{1,2}:\d{2}$/.test(r.update?.time ?? '') && typeof r.update.notes === 'string' && r.update.notes.length <= 20000 && isImages(r.update.images))) &&
     r.pairs.every((p) =>
       typeof p?.pair === 'string' && /^[A-Za-z0-9/ ]{3,12}$/.test(p.pair) &&
       (p.bias === null || ['Long', 'Short', 'Neutral'].includes(p.bias)) &&
@@ -172,8 +173,8 @@ export async function handleNotionApi(request: Request, path: string, config: No
       }
       if (path === '/forecast-section') {
         const r = body as Parameters<typeof updateForecastSection>[1] | null;
-        const t = r?.target as { day?: boolean; index?: number; pair?: string } | undefined;
-        const okTarget = t?.day === true || (Number.isInteger(t?.index) && t!.index! >= 0 && typeof t?.pair === 'string' && t.pair.length <= 20);
+        const t = r?.target as { day?: boolean; index?: number; pair?: string; update?: number } | undefined;
+        const okTarget = t?.day === true || (Number.isInteger(t?.update) && t!.update! >= 0) || (Number.isInteger(t?.index) && t!.index! >= 0 && typeof t?.pair === 'string' && t.pair.length <= 20);
         if (!r || !NOTION_ID.test(r.dataSourceId ?? '') || !DAY.test(r.date ?? '') || !okTarget || typeof r.text !== 'string' || r.text.length > 20000 || !isImages(r.images) ||
           (r.bias != null && !['Long', 'Short', 'Neutral'].includes(r.bias)) || (r.setups !== undefined && !(Array.isArray(r.setups) && r.setups.length <= 20 && r.setups.every((x) => typeof x === 'string' && x.length <= 80))))
           return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, date, target, text, images }.' } });

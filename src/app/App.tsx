@@ -248,7 +248,7 @@ export function App({
   // One Moment pop-out for the whole app; a new one keeps its draft until it's saved.
   const [moment, setMoment] = useState<{ open: boolean; current: Moment | null; day?: string; shown?: number }>({ open: false, current: null });
   const [newMoments, setNewMoments] = useState(0);
-  const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[]; planned: { pair: string; setup: string | null }[]; mainRules: string[] }>({ pairs: [], setups: [], trades: [], planned: [], mainRules: [] });
+  const [suggest, setSuggest] = useState<{ pairs: string[]; setups: string[]; trades: StandardTrade[]; planned: { pair: string; setup: string | null }[]; mainRules: string[]; setupRules: Record<string, string[]> }>({ pairs: [], setups: [], trades: [], planned: [], mainRules: [], setupRules: {} });
   const momentServices = { repo: moments, sync: tradeSync, live: !demo };
   const logRef = useRef(openLog);
   logRef.current = openLog;
@@ -298,6 +298,7 @@ export function App({
         pairs: [...new Set([...fp.map((p) => p.pair), ...recent.map((t) => t.currency_pair)])],
         setups: [...new Set([...fp.flatMap((p) => p.setups), ...recent.map((t) => t.setup), ...book.filter((b) => !isMainRules(b)).map((b) => b.setup)].filter(Boolean))],
         mainRules: book.find(isMainRules)?.planTags ?? [],
+        setupRules: Object.fromEntries(book.filter((b) => !isMainRules(b) && b.setup && b.planTags.length).map((b) => [b.setup.toLowerCase(), b.planTags])),
         trades: recent,
         planned,
       });
@@ -388,6 +389,7 @@ export function App({
           pairs={suggest.pairs}
           setups={suggest.setups}
           mainRules={suggest.mainRules}
+          setupRules={suggest.setupRules}
           onClose={() => setForecastDay((f) => ({ ...f, open: false }))}
           onSaved={() => setForecastVersion((v) => v + 1)}
         />

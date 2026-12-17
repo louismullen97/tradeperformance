@@ -111,10 +111,10 @@ export function SettingsPage({ services, trades: repo, live, account }: { servic
       <section className="panel">
         <header className="panel__head">
           <div>
-            <h2 className="section-title">Main rules in forecasts</h2>
-            <p className="small muted">Tick boxes for your Trading plan's main rules on each pair you forecast.</p>
+            <h2 className="section-title">Trading plan checklist in forecasts</h2>
+            <p className="small muted">Tick boxes on each pair you forecast: your main rules, then the criteria of each setup you pick.</p>
           </div>
-          <div className="segmented" role="radiogroup" aria-label="Main rules in forecasts">
+          <div className="segmented" role="radiogroup" aria-label="Trading plan checklist in forecasts">
             {[true, false].map((on) => (
               <button key={String(on)} role="radio" aria-checked={reminder === on} className={reminder === on ? 'is-active' : ''} onClick={() => (setRuleReminder(on), setReminder(on))}>
                 {on ? 'On' : 'Off'}

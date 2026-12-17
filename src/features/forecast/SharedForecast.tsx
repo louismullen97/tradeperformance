@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { Forecast, ForecastImage } from '../../domain/forecast/forecast';
+import { updateHeading, type Forecast, type ForecastImage } from '../../domain/forecast/forecast';
 import type { NewsEvent } from '../../domain/news/types';
 import { DayNews } from './ForecastDialog';
 
-type Shared = Pick<Forecast, 'date' | 'pairs' | 'day'> & { news?: { events?: NewsEvent[] } };
+type Shared = Pick<Forecast, 'date' | 'pairs' | 'day' | 'updates'> & { news?: { events?: NewsEvent[] } };
 
 const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -57,6 +57,13 @@ export function SharedForecast({ token }: { token: string }) {
           <Charts images={fc.day.images} />
         </section>
       )}
+      {fc.updates?.map((u, i) => (
+        <section key={i} className="shared-fc__card">
+          <h2 className="shared-fc__pair">{updateHeading(u.time)}</h2>
+          {u.notes.trim() && <p className="forecast__plan">{u.notes}</p>}
+          <Charts images={u.images} />
+        </section>
+      ))}
       {pairs.map((p, i) => (
         <section key={i} className="shared-fc__card">
           <div className="shared-fc__row">
