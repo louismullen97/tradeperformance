@@ -1,0 +1,82 @@
+import { mirrored } from '../sync/mirror';
+
+/**
+ * Knowledge collections: folders (with one level of parts) that hold pages, lessons and clips in your order.
+ * Items are `page:<id>`, `lesson:<id>` or `clip:<id>`; an item sits in one collection, or none (Unsorted).
+ */
+export interface Collection {
+  id: string;
+  name: string;
+  /** Set on a part: the collection it belongs to. */
+  parent?: string;
+  items: string[];
+}
+export interface Shelf {
+  collections: Collection[];
+  /** Items you've opened, for each part's progress. */
+  opened: string[];
+}
+
+export const SHELF_KEY = 'tradelens.collections.v1';
+
+export function loadShelf(storage: Storage | undefined = globalThis.localStorage): Shelf | null {
+  try {
+    const s = JSON.parse(storage?.getItem(SHELF_KEY) ?? 'null') as Shelf | null;
+    return s && Array.isArray(s.collections) ? { collections: s.collections, opened: s.opened ?? [] } : null;
+  } catch {
+    return null;
+  }
+}
+/** `mirror: false` for the first seeding, so it can't overwrite collections another device already sent. */
+export function saveShelf(s: Shelf, storage: Storage | undefined = globalThis.localStorage, mirror = true) {
+  try {
+    storage?.setItem(SHELF_KEY, JSON.stringify(s));
+    if (mirror) mirrored(SHELF_KEY, storage);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** First visit: each page type you've used becomes a collection holding those pages. */
+export function seedShelf(pages: { id: string; type: string | null }[]): Shelf {
+  const by = new Map<string, Collection>();
+  for (const p of pages) {
+    const name = p.type?.trim();
+    if (!name) continue;
+    const k = name.toLowerCase();
+    if (!by.has(k)) by.set(k, { id: crypto.randomUUID(), name, items: [] });
+    by.get(k)!.items.push(`page:${p.id}`);
+  }
+  return { collections: [...by.values()], opened: [] };
+}
+
+export const placeOf = (s: Shelf, item: string) => s.collections.find((c) => c.items.includes(item))?.id ?? null;
+/** A collection and its parts. */
+export const withParts = (s: Shelf, id: string) => [id, ...s.collections.filter((c) => c.parent === id).map((c) => c.id)];
+
+/** Moves an item into `to` (null = Unsorted), before `before` when that item is there, else at the end. */
+export function moveItem(s: Shelf, item: string, to: string | null, before?: string): Shelf {
+  return {
+    ...s,
+    collections: s.collections.map((c) => {
+      const items = c.items.filter((i) => i !== item);
+      if (c.id !== to) return items.length === c.items.length ? c : { ...c, items };
+      const at = before ? items.indexOf(before) : -1;
+      return { ...c, items: at < 0 ? [...items, item] : [...items.slice(0, at), item, ...items.slice(at)] };
+    }),
+  };
+}
+
+/** A new collection, or a part of `parent` (parts stay one level deep). */
+export function addCollection(s: Shelf, name: string, parent?: string): { shelf: Shelf; id: string } {
+  const id = crypto.randomUUID();
+  const top = parent ? (s.collections.find((c) => c.id === parent)?.parent ?? parent) : undefined;
+  return { shelf: { ...s, collections: [...s.collections, { id, name, ...(top && { parent: top }), items: [] }] }, id };
+}
+
+export const renameCollection = (s: Shelf, id: string, name: string): Shelf => ({ ...s, collections: s.collections.map((c) => (c.id === id ? { ...c, name } : c)) });
+
+/** Deletes a collection and its parts; what they held goes back to Unsorted. */
+export const removeCollection = (s: Shelf, id: string): Shelf => ({ ...s, collections: s.collections.filter((c) => c.id !== id && c.parent !== id) });
+
+export const markOpened = (s: Shelf, item: string): Shelf => (s.opened.includes(item) ? s : { ...s, opened: [...s.opened, item] });

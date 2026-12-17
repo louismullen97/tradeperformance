@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { plainError } from '../../domain/plainError';
 import { isTaken } from '../../domain/trades/status';
+import { mirrored } from '../../domain/sync/mirror';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import { uploadImage } from '../../sources/http/db';
 import { sendTradeEdit } from '../../sources/http/reviewPublisher';
@@ -8,7 +9,6 @@ import { forgetImages } from '../journal/TradeImages';
 import { toShot } from '../moments/MomentDialog';
 import { fmtR, Icon, Spinner } from '../../ui/primitives';
 
-// shortcut: which trades were asked about is kept in this browser only; move it to the account store if it nags on a second device.
 const KEY = 'tradelens.after.v1';
 type Mark = 'done' | 'skipped' | 'weekly';
 const read = (): Record<string, Mark> => {
@@ -21,6 +21,7 @@ const read = (): Record<string, Mark> => {
 const mark = (ids: string[], m: Mark) => {
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...read(), ...Object.fromEntries(ids.map((id) => [id, m])) }));
+    mirrored(KEY, localStorage);
   } catch {
     /* storage unavailable */
   }
