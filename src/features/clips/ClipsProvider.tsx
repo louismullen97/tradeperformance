@@ -154,8 +154,10 @@ export function ClipsProvider({ store, trades, children }: { store: ClipStore; t
     setPhase('off');
     setPip((w) => (w?.close(), null));
     // The last clip saves a moment after it stops; then the sheet opens on everything from the session.
+    // From a Lab page the clips simply land in the page; tag them there when you like.
+    const inPage = !!pageFor.current;
     setTimeout(() => {
-      if (session.current.length) setSheet([...session.current]);
+      if (session.current.length && !inPage) setSheet([...session.current]);
       session.current = [];
     }, 600);
   };
