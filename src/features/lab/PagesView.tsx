@@ -22,7 +22,7 @@ export function usePages(store: PageStore, kind: PageRow['kind']) {
 export const blankPage = (type: string | null): Omit<PageRow, 'version' | 'updated_at'> => ({ id: crypto.randomUUID(), kind: 'page', title: '', type, day: today(), doc: [], text: '', props: {} });
 
 /**
- * "+ Lesson" while writing a page: paste the point, and it's saved as a Knowledge note linked to this page
+ * "+ Lesson" while writing a page: paste the point, and it's saved as a lesson to test, linked to this page
  * (and so its date), without leaving the page. The page's lessons show as chips.
  */
 function PageLessons({ store, page, onOpen, ensure }: { store: PageStore; page: { id: string; type: string | null; title: string }; onOpen?: (lessonId: string) => void; ensure: () => void }) {
@@ -34,7 +34,7 @@ function PageLessons({ store, page, onOpen, ensure }: { store: PageStore; page: 
     if (!form || !cleanTitle(form.title)) return;
     ensure();
     const from = [page.type, page.title].filter(Boolean).join(': ') || null;
-    saveLesson({ title: cleanTitle(form.title), stage: 'Note', setup: null, rule: null, from, link: null, notes: form.notes.trim() || null, doc: textDoc(form.notes), pageId: page.id }, null, { pages: store });
+    saveLesson({ title: cleanTitle(form.title), stage: 'Draft', setup: null, rule: null, from, link: null, notes: form.notes.trim() || null, doc: textDoc(form.notes), pageId: page.id }, null, { pages: store });
     setSaved(cleanTitle(form.title));
     setForm(null);
   };
@@ -74,7 +74,7 @@ function PageLessons({ store, page, onOpen, ensure }: { store: PageStore; page: 
           <input className="input input--sm" aria-label="Lesson" placeholder="The lesson in a few words" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={120} autoFocus />
           <textarea className="input page-lessons__notes" rows={3} aria-label="Detail" placeholder="Paste the detail: what was said, the example, the numbers" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           <div className="page-lessons__foot">
-            <span className="small muted">Saved as a note in Knowledge, linked to this page.</span>
+            <span className="small muted">Saved as a lesson in Knowledge, linked to this page.</span>
             <button type="button" className="btn btn--ghost btn--sm" onClick={() => setForm(null)}>
               Cancel
             </button>

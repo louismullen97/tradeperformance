@@ -13,8 +13,7 @@ import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { fmtDate, fmtR, Icon, signTone, Spinner } from '../../ui/primitives';
 import { TradeImages } from '../journal/TradeImages';
 import { pageLabel, type PageRow } from '../../domain/pages/pages';
-import { KnowledgeView, SHELF_EVENT } from './KnowledgeView';
-import { loadShelf, moveItem, saveShelf } from '../../domain/lessons/collections';
+import { KnowledgeView } from './KnowledgeView';
 import { ProjectsView } from './ProjectsView';
 import { labProjectFor, projectFindings, projectScope } from '../../domain/lab/projects';
 import { cleanTitle, deleteLesson, renameOnTrades, saveLesson, type LessonDraft, type LessonServices } from './saveLesson';
@@ -306,8 +305,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
   const [area, setArea] = useState<Area>(areaOf(params));
   const [newProject, setNewProject] = useState(0);
   const [openPage, setOpenPage] = useState<string | null>(params.get('page'));
-  // `place`: the collection a new note is filed in (null = Unsorted).
-  const [editing, setEditing] = useState<{ lesson: Lesson | null; start: Partial<LessonDraft>; place?: string | null } | null>(null);
+  const [editing, setEditing] = useState<{ lesson: Lesson | null; start: Partial<LessonDraft> } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => void repo.list().then(setAll), [repo]);
   // Links into the Lab while you're already in it (a lesson's page, an adopted project's rule) switch tab too.
@@ -352,13 +350,8 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
     history.replaceState(null, '', a === 'tests' ? '#/lab' : `#/lab?tab=${a}`);
   };
 
-  const save = async (draft: LessonDraft, existing: Lesson | null, place?: string | null) => {
+  const save = async (draft: LessonDraft, existing: Lesson | null) => {
     const saved = saveLesson(draft, existing, services);
-    const shelf = place && loadShelf();
-    if (shelf) {
-      saveShelf(moveItem(shelf, `lesson:${saved.id}`, place));
-      dispatchEvent(new Event(SHELF_EVENT));
-    }
     await reload();
     select(saved.id);
     if (existing && existing.title !== saved.title) {
@@ -405,11 +398,10 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
           trades={all}
           openId={openPage}
           onLesson={select}
-          onNewLesson={(place) => setEditing({ lesson: null, start: { stage: 'Note' }, place })}
         />
       )}
       {shown && !editing && (
-        <PageWindow open title={shown.stage} onClose={() => select(null)}>
+        <PageWindow open title={shown.stage === 'Note' ? 'Page' : shown.stage} onClose={() => select(null)}>
           <LessonDetail
             key={shown.id}
             lesson={shown}
@@ -434,7 +426,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
           pages={services.pages.list('page')}
           live={services.live}
           onClose={() => setEditing(null)}
-          onSave={(draft) => save(draft, editing.lesson, editing.place)}
+          onSave={(draft) => save(draft, editing.lesson)}
           onDelete={
             editing.lesson
               ? async () => {
