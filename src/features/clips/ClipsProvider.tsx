@@ -12,8 +12,9 @@ interface ClipsApi {
   store: ClipStore;
   clips: Clip[];
   /** Start a watching session (or, where the browser can't record the screen, add a video). */
-  start: () => void;
-  addVideo: () => void;
+  /** pageId: clips taken in this session also belong to that Lab page. */
+  start: (pageId?: string) => void;
+  addVideo: (pageId?: string) => void;
   open: (clip: Clip) => void;
   recording: boolean;
 }
@@ -87,6 +88,7 @@ export function ClipsProvider({ store, trades, children }: { store: ClipStore; t
   const session = useRef<string[]>([]);
   const file = useRef<HTMLInputElement>(null);
   const title = useRef(document.title);
+  const pageFor = useRef<string | null>(null);
 
   // Videos still waiting in this browser go up when the app opens and when it's back online.
   useEffect(() => {
@@ -96,13 +98,13 @@ export function ClipsProvider({ store, trades, children }: { store: ClipStore; t
     return () => removeEventListener('online', retry);
   }, [store]);
 
-  const saveTaken = async (video: Blob, duration: number, props: Clip['props'] = {}, name?: string) => {
+  const saveTaken = async (video: Blob, duration: number, props: Clip['props'] = {}, name?: string, page = pageFor.current) => {
     const id = crypto.randomUUID();
     const { poster, duration: d } = await stillOf(video);
     await keepLocally({ id, video, poster }).catch(() => {});
     const n = session.current.length + 1;
     const ext = /mp4/.test(video.type) ? '.mp4' : /quicktime/.test(video.type) ? '.mov' : '.webm';
-    store.save({ id, kind: 'video', title: name ?? `Clip ${n}`, note: '', tags: [], source: { label: lastSource() }, day: today(), media_id: null, poster_id: null, duration: Math.round(duration || d), page_id: null, props: { ...props, ext } });
+    store.save({ id, kind: 'video', title: name ?? `Clip ${n}`, note: '', tags: [], source: { label: lastSource() }, day: today(), media_id: null, poster_id: null, duration: Math.round(duration || d), page_id: page, props: { ...props, ext } });
     session.current.push(id);
     void uploadPending(store);
     return id;
@@ -121,12 +123,13 @@ export function ClipsProvider({ store, trades, children }: { store: ClipStore; t
     }
     const chunks: Blob[] = [];
     const t0 = Date.now();
+    const page = pageFor.current; // read now: the session may end before this clip saves
     r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     r.onstop = () => {
       const secs = (Date.now() - t0) / 1000;
       const video = new Blob(chunks, { type: (r.mimeType || mimeType || 'video/webm').split(';')[0] });
       if (secs < 1 || !video.size) return;
-      void saveTaken(video, secs).then(() => {
+      void saveTaken(video, secs, {}, undefined, page).then(() => {
         setFlash(`Saved · ${fmtLength(secs)}`);
         setTimeout(() => setFlash(null), 2500);
       });
@@ -179,8 +182,9 @@ export function ClipsProvider({ store, trades, children }: { store: ClipStore; t
     }
   };
 
-  const start = async () => {
+  const start = async (pageId?: string) => {
     if (phase !== 'off') return;
+    pageFor.current = pageId ?? null;
     if (!canRecord()) return file.current?.click();
     session.current = [];
     setPhase('picking');
@@ -244,7 +248,7 @@ export function ClipsProvider({ store, trades, children }: { store: ClipStore; t
     setSheet([id]);
   };
 
-  const api: ClipsApi = { store, clips: list, start: () => void start(), addVideo: () => file.current?.click(), open: setPlaying, recording: phase !== 'off' };
+  const api: ClipsApi = { store, clips: list, start: (pageId) => void start(pageId), addVideo: (pageId) => ((pageFor.current = pageId ?? null), file.current?.click()), open: setPlaying, recording: phase !== 'off' };
   const controls = phase !== 'off' && <SessionControls phase={phase} elapsed={elapsed} saved={session.current.length} flash={flash} error={error} onChoose={() => void share()} onClip={record} onStop={stopClip} onEnd={end} />;
 
   return (

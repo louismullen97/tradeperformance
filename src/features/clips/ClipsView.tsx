@@ -55,10 +55,10 @@ export function ClipsView() {
         <p className="muted">Press C (or Clip, top right) while watching a breakdown, recap or webinar, and pick its tab. Each clip saves itself; tag them when you're done and they come back in your reviews.</p>
         <p className="small muted">For sound, watch in Chrome or Edge and tick "Share tab audio". Safari, the Zoom app and Discord downloads: add the video instead.</p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-          <button className="btn btn--primary" onClick={api.start}>
+          <button className="btn btn--primary" onClick={() => api.start()}>
             Start clipping
           </button>
-          <button className="btn" onClick={api.addVideo}>
+          <button className="btn" onClick={() => api.addVideo()}>
             Add a video
           </button>
         </div>
@@ -68,10 +68,10 @@ export function ClipsView() {
     <section className="panel clips">
       <div className="clips__bar">
         <input className="input clips__search" type="search" placeholder="Search clips" aria-label="Search clips" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className="btn btn--sm" onClick={api.addVideo}>
+        <button className="btn btn--sm" onClick={() => api.addVideo()}>
           Add a video
         </button>
-        <button className="btn btn--sm btn--primary" onClick={api.start} disabled={api.recording}>
+        <button className="btn btn--sm btn--primary" onClick={() => api.start()} disabled={api.recording}>
           <Icon name="video" size={14} /> Clip
         </button>
       </div>
@@ -163,6 +163,30 @@ export function SetupClips({ setup }: { setup: string }) {
       <div className="panel__body">
         <ClipRows clips={clips} max={2} />
       </div>
+    </section>
+  );
+}
+
+/** A Lab page's own clips: record or add straight into the page; they show in Knowledge › Clips too. */
+export function PageClips({ pageId, ensure }: { pageId: string; ensure: () => void }) {
+  const api = useClips();
+  if (!api) return null;
+  const clips = api.clips.filter((c) => c.page_id === pageId);
+  const go = (f: (id: string) => void) => () => (ensure(), f(pageId));
+  return (
+    <section className="page-clips" aria-label="Clips on this page">
+      <div className="page-clips__head">
+        <span className="small strong">
+          <Icon name="video" size={14} /> Clips{clips.length ? ` · ${clips.length}` : ''}
+        </span>
+        <button className="btn btn--sm btn--ghost" onClick={go(api.addVideo)}>
+          Add video
+        </button>
+        <button className="btn btn--sm btn--pill" onClick={go(api.start)} disabled={api.recording} title="Record clips from the webinar into this page">
+          {api.recording ? 'Recording…' : 'Clip'}
+        </button>
+      </div>
+      {clips.length > 0 && <ClipRows clips={clips} max={50} />}
     </section>
   );
 }
