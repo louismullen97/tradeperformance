@@ -142,7 +142,7 @@ ${password ? `${email ? '<button type="button" class="link" id="pw">Site owner? 
 const $=(id)=>document.getElementById(id),e=$('e');
 const problems={not_invited:"That Google account isn't on the tester list yet. Ask for an invite.",google:"Google sign-in didn't finish. Try again."};
 const q=new URLSearchParams(location.search).get('error');if(q)e.textContent=problems[q]||'Sign in failed.';
-const done=()=>location.replace(location.pathname==='/login'?'/':location.href);
+const done=()=>location.pathname==='/login'?location.replace('/'):location.reload();
 const step=(n,t)=>{const b=$('sb');if(!b)return;b.style.width=(n/3*100)+'%';b.parentNode.setAttribute('aria-valuenow',n);$('sl').textContent=t};
 async function post(url,body,btn,label){e.textContent='';const was=btn&&btn.textContent;if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.textContent=label}try{return await send(url,body)}finally{if(btn){btn.disabled=false;btn.removeAttribute('aria-busy');btn.textContent=was}}}
 async function send(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)e.textContent=(j&&j.error&&j.error.message)||'Sign in failed.';return r.ok?(j||{}):null}
