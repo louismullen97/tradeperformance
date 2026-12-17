@@ -4216,9 +4216,13 @@ button.tp-more:hover {
   animation: page-window-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
   transition: width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+.page-window {
+  translate: var(--pw-x, 0px) var(--pw-y, 0px);
+}
 .page-window.is-max {
   width: calc(100vw - 16px);
   height: calc(100dvh - 16px);
+  translate: none;
 }
 .page-window.is-resizing {
   transition: none;
@@ -4271,6 +4275,13 @@ button.tp-more:hover {
   height: var(--topbar-h);
   padding: 0 var(--space-3) 0 var(--space-5);
   border-bottom: var(--border-width) solid var(--divider);
+  cursor: grab;
+}
+.page-window__bar:active {
+  cursor: grabbing;
+}
+.page-window.is-max .page-window__bar {
+  cursor: default;
 }
 .page-window__title {
   font-size: var(--text-sm);
@@ -4313,6 +4324,7 @@ button.tp-more:hover {
     height: calc(100dvh - 24px);
     border-radius: 16px 16px 0 0;
     transform: none;
+    translate: none;
     animation-name: page-window-up;
     transition: transform 0.25s var(--ease);
   }
@@ -5249,6 +5261,8 @@ span.page-lessons__chip { cursor: default; }
 .import-progress { display: grid; gap: 6px; margin-block: var(--space-3); }
 /* Photos saving from the page editor: a ring per photo, then a tick. */
 .page-editor { position: relative; }
+.page-editor__guide { position: absolute; top: 0; bottom: 0; z-index: 3; width: 0; border-left: 1px dashed var(--text-3); pointer-events: none; opacity: 0.6; }
+.page-editor__guide.is-hit { border-left: 1px solid var(--accent, #2f7cf6); opacity: 1; }
 .upload-rings { position: absolute; top: 4px; right: 4px; z-index: 2; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--surface); box-shadow: 0 0 0 1px var(--divider); }
 .upload-ring { transform: rotate(-90deg); }
 .upload-ring circle { fill: none; stroke-width: 3; }
@@ -5659,3 +5673,9 @@ span.page-lessons__chip { cursor: default; }
 .clip-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 4px; border-radius: 8px; cursor: pointer; color: inherit; font: inherit; }
 .clip-row:hover { background: var(--surface-hover); }
 .clip-row__thumb { display: block; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: #0b0d10; }
+/* Forecast: the day and its updates fold away, newest open. */
+.forecast__fold > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+.forecast__fold > summary::-webkit-details-marker { display: none; }
+.forecast__fold > summary::before { content: ''; width: 7px; height: 7px; border-right: 1.5px solid var(--text-3); border-bottom: 1.5px solid var(--text-3); rotate: -45deg; transition: rotate 0.15s var(--ease); }
+.forecast__fold[open] > summary::before { rotate: 45deg; }
+.forecast__fold > summary h3 { margin: 0; }

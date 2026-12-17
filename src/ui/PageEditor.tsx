@@ -1,6 +1,6 @@
 import '@blocknote/core/fonts/inter.css';
 import '@blocknote/mantine/style.css';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { PartialBlock } from '@blocknote/core';
 import { useCreateBlockNote } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
@@ -58,10 +58,32 @@ export default function PageEditor({ doc, remote, editable = true, onChange, pla
       return dataUrl(small);
     },
   });
+  // Resizing a photo: a thin line at each other photo's width, so they can be made the same size by eye.
+  const box = useRef<HTMLDivElement>(null);
+  const [guides, setGuides] = useState<{ xs: number[]; hit: number } | null>(null);
+  const resizeStart = (e: { target: EventTarget }) => {
+    const wrap = (e.target as HTMLElement).closest?.('.bn-resize-handle')?.closest<HTMLElement>('.bn-visual-media-wrapper');
+    const el = box.current;
+    if (!wrap || !el) return;
+    const widths = [...new Set([...el.querySelectorAll<HTMLElement>('.bn-visual-media-wrapper')].filter((w) => w !== wrap).map((w) => Math.round(w.getBoundingClientRect().width)))];
+    if (!widths.length) return;
+    const draw = () => {
+      const r = wrap.getBoundingClientRect();
+      setGuides({ xs: widths.map((w) => r.left - el.getBoundingClientRect().left + w), hit: widths.findIndex((w) => Math.abs(r.width - w) <= 2) });
+    };
+    const move = () => requestAnimationFrame(draw);
+    const up = () => {
+      for (const [t, f] of [['mousemove', move], ['touchmove', move], ['mouseup', up], ['touchend', up]] as const) removeEventListener(t, f);
+      setGuides(null);
+    };
+    for (const [t, f] of [['mousemove', move], ['touchmove', move], ['mouseup', up], ['touchend', up]] as const) addEventListener(t, f);
+    draw();
+  };
   const dark = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
   return (
     // A photo pasted here goes into the text; the page around it mustn't also take it as an attachment.
-    <div className="page-editor" onPaste={(e) => e.stopPropagation()}>
+    <div className="page-editor" ref={box} onPaste={(e) => e.stopPropagation()} onMouseDownCapture={resizeStart} onTouchStartCapture={resizeStart}>
+      {guides?.xs.map((x, i) => <span key={i} className={`page-editor__guide ${i === guides.hit ? 'is-hit' : ''}`} style={{ left: x }} aria-hidden="true" />)}
       {uploads.length > 0 && (
         <div className="upload-rings" role="status" aria-label={uploads.every((u) => u.done) ? 'Photos saved' : 'Saving photos'}>
           {uploads.map((u) => (

@@ -1,4 +1,4 @@
-import { parseForecastDay, parseForecastLines, type Forecast } from '../../src/domain/forecast/forecast';
+import { parseForecastDay, parseForecastLines, parseForecastUpdates, type Forecast } from '../../src/domain/forecast/forecast';
 import { equal, sessionSecret, sign } from '../platform/auth';
 import type { AppEnv } from '../platform/env';
 import type { NotionClient } from './client';
@@ -25,11 +25,11 @@ export async function shareForecast(client: NotionClient, env: AppEnv, req: { da
 type SharedPage = { archived?: boolean; in_trash?: boolean; properties: Record<string, { type: string; checkbox?: boolean; date?: { start: string } | null }> };
 
 /** The published forecast (pairs, notes, charts) and nothing else, or null for a bad, unpublished or deleted link. */
-export async function sharedForecast(client: NotionClient, env: AppEnv, id: string, sig: string): Promise<Pick<Forecast, 'date' | 'pairs' | 'day'> | null> {
+export async function sharedForecast(client: NotionClient, env: AppEnv, id: string, sig: string): Promise<Pick<Forecast, 'date' | 'pairs' | 'day' | 'updates'> | null> {
   if (!equal(sig, await signature(id, env))) return null;
   const page = await client.request<SharedPage>('GET', `/pages/${id}`).catch(() => null);
   if (!page || page.archived || page.in_trash || page.properties[PUBLISHED]?.checkbox !== true) return null;
   const date = Object.values(page.properties).find((p) => p.type === 'date')?.date?.start?.slice(0, 10) ?? '';
   const lines = await pageLines(client, id);
-  return { date, pairs: parseForecastLines(lines), day: parseForecastDay(lines) };
+  return { date, pairs: parseForecastLines(lines), day: parseForecastDay(lines), updates: parseForecastUpdates(lines) };
 }

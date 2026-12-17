@@ -1,9 +1,9 @@
 import { PairPicker } from '../../ui/PairPicker';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { NotesEditor, saveBody } from '../../ui/NotesEditor';
 import { LessonsContext } from '../lab/saveLesson';
 import { pulse } from '../../ui/motion';
-import { BIASES, DAY_HEADING, type Bias, type Forecast, type ForecastImage } from '../../domain/forecast/forecast';
+import { BIASES, DAY_HEADING, updateHeading, type Bias, type Forecast, type ForecastImage } from '../../domain/forecast/forecast';
 import { plainError } from '../../domain/plainError';
 import type { ForecastStore } from '../../sources/http/forecasts';
 import { fmtDate, Icon, Spinner } from '../../ui/primitives';
@@ -114,7 +114,7 @@ const filled = (c: Card) => !!(c.pair.trim() || c.plan.trim() || c.shots.length 
  * screenshots. Opens as a page window; saving adds the pairs to the day's Forecast page in Notion
  * (pairs already there stay as they are), and closing saves first.
  */
-export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainRules = [], onClose, onSaved }: {
+export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainRules = [], setupRules = {}, onClose, onSaved }: {
   open: boolean;
   reveal?: number;
   date: string;
@@ -124,6 +124,8 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
   setups: string[];
   /** Main rules from the Trading plan, shown per pair as a tick-box reminder. */
   mainRules?: string[];
+  /** Each Trading plan setup's criteria (by lower-case setup name), ticked under the pair once that setup is picked. */
+  setupRules?: Record<string, string[]>;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -135,7 +137,10 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
   const saveRef = useRef<HTMLButtonElement>(null);
-  const rules = ruleReminderOn() ? mainRules : [];
+  const rulesOn = ruleReminderOn();
+  const ruleGroups = (picked: string[]): [string, string[]][] => (rulesOn ? [['Main rules', mainRules], ...picked.map((x): [string, string[]] => [x, setupRules[x.toLowerCase()] ?? []])] : []);
+  // Ticks on saved pairs, by place; like a new pair's, they're a checklist for now and aren't saved.
+  const [savedTicks, setSavedTicks] = useState<Record<number, string[]>>({});
   const pages = useContext(LessonsContext)?.pages;
   // Formatted notes as typed, keyed by card (-1 is the day).
   const docs = useRef(new Map<number | string, unknown[]>());
@@ -143,6 +148,10 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
   const [edits, setEdits] = useState<Record<number, Edit>>({});
   const [dayEdited, setDayEdited] = useState(false);
   const [loads, setLoads] = useState(0);
+  // Later notes in the day: changes to saved ones (by place), and the one being written now.
+  const [updEdits, setUpdEdits] = useState<Record<number, { notes: string; shots: Shot[] }>>({});
+  const [newUpdate, setNewUpdate] = useState<{ notes: string; shots: Shot[] } | null>(null);
+  const updBody = (time: string) => bodyId(date, `update-${time}`);
 
   useEffect(() => {
     if (!open) return;
@@ -150,6 +159,8 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
     setExisting(undefined);
     setEdits({});
     setDayEdited(false);
+    setUpdEdits({});
+    setNewUpdate(null);
     store.list(date, date, true).then((l) => {
       setLoads((n) => n + 1);
       setExisting(l[0] ?? null);
@@ -186,7 +197,11 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
   const addFiles = async (i: number | string, files: Iterable<File>) => {
     try {
       const added = await Promise.all([...files].filter((f) => f.type.startsWith('image/')).map((f) => toShot(f, 'forecast')));
-      if (typeof i === 'string') editSaved(+i.slice(1), { shots: [...(edits[+i.slice(1)]?.shots ?? []), ...added].slice(0, 6) });
+      if (i === 'nu') setNewUpdate((n) => n && { ...n, shots: [...n.shots, ...added].slice(0, 6) });
+      else if (typeof i === 'string' && i[0] === 'u') {
+        const k = +i.slice(1);
+        setUpdEdits((m) => ({ ...m, [k]: { notes: m[k]?.notes ?? existing!.updates![k].notes, shots: [...(m[k]?.shots ?? []), ...added].slice(0, 6) } }));
+      } else if (typeof i === 'string') editSaved(+i.slice(1), { shots: [...(edits[+i.slice(1)]?.shots ?? []), ...added].slice(0, 6) });
       else if (i < 0) (setDay((d) => ({ ...d, shots: [...d.shots, ...added].slice(0, 6) })), setDayEdited(true));
       else setCards((cs) => cs.map((c, j) => (j === i ? { ...c, shots: [...c.shots, ...added].slice(0, 6) } : c)));
     } catch (e) {
@@ -202,7 +217,9 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
     const savedDay = !!existing?.day;
     const dayFilled = !savedDay && !!(day.notes.trim() || day.shots.length || docImageUrls(docs.current.get(-1)).length);
     const changed = Object.entries(edits);
-    if (!todo.length && !dayFilled && !changed.length && !(savedDay && dayEdited)) return (setState({ kind: 'error', message: 'Write about the day or add a pair first.' }), false);
+    const updChanged = Object.entries(updEdits);
+    const newFilled = !!newUpdate && !!(newUpdate.notes.trim() || newUpdate.shots.length || docImageUrls(docs.current.get('nu')).length);
+    if (!todo.length && !dayFilled && !changed.length && !updChanged.length && !newFilled && !(savedDay && dayEdited)) return (setState({ kind: 'error', message: 'Write about the day or add a pair first.' }), false);
     if (unnamed >= 0) return (setState({ kind: 'error', message: 'Each forecast needs its pair, e.g. EURUSD.' }), false);
     setState({ kind: 'sending' });
     try {
@@ -218,12 +235,22 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
         const d = docs.current.get(-1);
         if (d) saveBody(pages, bodyId(date), d, day.notes.trim());
       }
-      if (todo.length || dayFilled)
+      for (const [k, u] of updChanged) {
+        const time = existing!.updates![+k].time;
+        await store.update(date, { update: +k }, { text: u.notes.trim(), images: await inline(`u${k}`, u.shots, updBody(time)) });
+        const d = docs.current.get(`u${k}`);
+        if (d) saveBody(pages, updBody(time), d, u.notes.trim());
+      }
+      const time = new Date().toTimeString().slice(0, 5);
+      if (todo.length || dayFilled || newFilled)
         await store.save(
           date,
           await Promise.all(todo.map(async (c) => ({ pair: pairName(c.pair), bias: c.bias, setups: c.setups, plan: c.plan.trim(), images: await inline(c.key, c.shots) }))),
           dayFilled ? { notes: day.notes.trim(), images: await inline(-1, day.shots) } : undefined,
+          newFilled ? { time, notes: newUpdate!.notes.trim(), images: await inline('nu', newUpdate!.shots) } : undefined,
         );
+      const nu = docs.current.get('nu');
+      if (newFilled && nu) saveBody(pages, updBody(time), nu, newUpdate!.notes.trim());
       const day0 = docs.current.get(-1);
       if (dayFilled && day0) saveBody(pages, bodyId(date), day0, day.notes.trim());
       for (const c of todo) {
@@ -233,6 +260,8 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
       docs.current.clear();
       setEdits({});
       setDayEdited(false);
+      setUpdEdits({});
+      setNewUpdate(null);
       setState({ kind: 'idle' });
       onSaved();
       return true;
@@ -259,7 +288,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
     return store.share!(date, on);
   };
   // Red and Esc save first when there's something to save.
-  const dirty = cards.some(filled) || Object.keys(edits).length > 0 || (existing?.day ? dayEdited : !!day.notes.trim() || day.shots.length > 0);
+  const dirty = cards.some(filled) || Object.keys(edits).length > 0 || Object.keys(updEdits).length > 0 || !!(newUpdate && (newUpdate.notes.trim() || newUpdate.shots.length)) || (existing?.day ? dayEdited : !!day.notes.trim() || day.shots.length > 0);
   const closeWindow = () => {
     if (sending) return;
     if (dirty) void save();
@@ -280,8 +309,10 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
 
           {existing === undefined && open && <p className="muted small"><Spinner /> Checking for a forecast already saved…</p>}
           {existing !== undefined && (
-            <section className="forecast-page__pair" onFocus={() => setActive(-1)}>
-              <h3>{DAY_HEADING}</h3>
+            <details className="forecast-page__pair forecast__fold" open={!(existing?.updates?.length || newUpdate)} onFocus={() => setActive(-1)}>
+              <summary>
+                <h3>{DAY_HEADING}</h3>
+              </summary>
               <NotesEditor
                 key={`day-${date}-${loads}-${cards[0].key}`}
                 bodyId={existing?.day ? bodyId(date) : undefined}
@@ -293,7 +324,37 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
               />
               {existing?.day && <Charts images={existing.day.images} count={existing.day.charts} />}
               <PhotoNotes shots={day.shots} onChange={(shots) => (setDay((d) => ({ ...d, shots })), setDayEdited(true))} onFiles={(f) => void addFiles(-1, f)} disabled={sending} />
+            </details>
+          )}
+          {/* The day as it moves: each update folds away once a newer one is written. */}
+          {existing?.updates?.map((u, i, all) => (
+            <details key={`${loads}-u${i}`} className="forecast-page__pair forecast__fold" open={i === all.length - 1 && !newUpdate} onFocus={() => setActive(`u${i}`)}>
+              <summary>
+                <h3>{updateHeading(u.time)}</h3>
+              </summary>
+              <NotesEditor
+                bodyId={updBody(u.time)}
+                text={u.notes}
+                autosave={false}
+                editable={!sending}
+                onChange={(notes, doc) => (docs.current.set(`u${i}`, doc), setUpdEdits((m) => ({ ...m, [i]: { notes, shots: m[i]?.shots ?? [] } })))}
+              />
+              <Charts images={u.images} count={u.charts} />
+              <PhotoNotes shots={updEdits[i]?.shots ?? []} onChange={(shots) => setUpdEdits((m) => ({ ...m, [i]: { notes: m[i]?.notes ?? u.notes, shots } }))} onFiles={(f) => void addFiles(`u${i}`, f)} disabled={sending} />
+            </details>
+          ))}
+          {newUpdate ? (
+            <section className="forecast-page__pair" onFocus={() => setActive('nu')}>
+              <h3>Update · now</h3>
+              <NotesEditor text="" autosave={false} editable={!sending} placeholder="What's changed? Paste a chart straight in." onChange={(notes, doc) => (docs.current.set('nu', doc), setNewUpdate((n) => n && { ...n, notes }))} />
+              <PhotoNotes shots={newUpdate.shots} onChange={(shots) => setNewUpdate((n) => n && { ...n, shots })} onFiles={(f) => void addFiles('nu', f)} disabled={sending} />
             </section>
+          ) : (
+            existing && (existing.day || existing.pairs?.length) ? (
+              <button type="button" className="btn btn--sm btn--pill forecast__more" onClick={() => (setNewUpdate({ notes: '', shots: [] }), setActive('nu'))} disabled={sending} title="A later note in the day, with the time; earlier notes fold away">
+                + Update
+              </button>
+            ) : null
           )}
 
           {existing && (existing.pairs?.length || existing.day) ? (
@@ -321,6 +382,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
                         </span>
                         <TagChip label="Setups you're looking for" empty="+ Setups" options={setups} value={e ? e.setups : p.setups} onChange={(v) => editSaved(i, { setups: v })} />
                       </div>
+                      <RuleTicks label={p.pair} groups={ruleGroups(e ? e.setups : p.setups)} ticked={savedTicks[i] ?? []} onChange={(t) => setSavedTicks((m) => ({ ...m, [i]: t }))} />
                       <NotesEditor bodyId={bodyId(date, p.pair)} text={p.plan} autosave={false} placeholder="Levels, what you need to see, where you're out." onChange={(plan, doc) => (docs.current.set(`p${i}`, doc), editSaved(i, { plan }))} />
                       <Charts images={p.images} count={p.charts} />
                       <PhotoNotes shots={e?.shots ?? []} onChange={(shots) => editSaved(i, { shots })} onFiles={(f) => void addFiles(`p${i}`, f)} disabled={sending} />
@@ -357,16 +419,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
                   </button>
                 )}
               </div>
-              {rules.length > 0 && (
-                <div className="forecast-page__rules" role="group" aria-label={`Main rules for ${c.pair || `pair ${i + 1}`}`}>
-                  <span className="label">Main rules</span>
-                  {rules.map((r) => (
-                    <label key={r} className="small">
-                      <input type="checkbox" checked={c.ticked.includes(r)} onChange={(e) => edit(i, { ticked: e.target.checked ? [...c.ticked, r] : c.ticked.filter((x) => x !== r) })} /> {r}
-                    </label>
-                  ))}
-                </div>
-              )}
+              <RuleTicks label={c.pair || `pair ${i + 1}`} groups={ruleGroups(c.setups)} ticked={c.ticked} onChange={(ticked) => edit(i, { ticked })} />
               <h3>Notes</h3>
               <NotesEditor
                 text={c.plan}
@@ -400,6 +453,29 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
         </footer>
       </div>
     </PageWindow>
+  );
+}
+
+/** The Trading plan as a checklist for one pair: Main rules, then each picked setup's criteria. Turned off in Settings. */
+function RuleTicks({ label, groups, ticked, onChange }: { label: string; groups: [string, string[]][]; ticked: string[]; onChange: (t: string[]) => void }) {
+  const shown = groups.filter(([, r]) => r.length);
+  if (!shown.length) return null;
+  return (
+    <div className="forecast-page__rules" role="group" aria-label={`Trading plan for ${label}`}>
+      {shown.map(([title, rules]) => (
+        <Fragment key={title}>
+          <span className="label">{title}</span>
+          {rules.map((r) => {
+            const k = `${title}\u0000${r}`;
+            return (
+              <label key={k} className="small">
+                <input type="checkbox" checked={ticked.includes(k)} onChange={(ev) => onChange(ev.target.checked ? [...ticked, k] : ticked.filter((x) => x !== k))} /> {r}
+              </label>
+            );
+          })}
+        </Fragment>
+      ))}
+    </div>
   );
 }
 

@@ -1,4 +1,4 @@
-import { DAY_HEADING, pairKey, parseForecastDay, parseForecastLines, parsePairHeader, SETUPS_PREFIX, type Forecast, type ForecastPair } from '../../src/domain/forecast/forecast';
+import { DAY_HEADING, pairKey, parseForecastDay, parseForecastLines, parseForecastUpdates, parsePairHeader, SETUPS_PREFIX, updateHeading, updateTime, type Forecast, type ForecastPair } from '../../src/domain/forecast/forecast';
 import type { UpdateTradeRequest } from '../../src/domain/trades/writeback';
 import type { NotionPropertySchema } from '../../src/sources/notion/types';
 import type { NotionClient } from './client';
@@ -15,6 +15,8 @@ export interface SaveForecastRequest {
   pairs: (Omit<ForecastPair, 'charts'> & { images: Image[] })[];
   /** Notes and charts for the whole day, written above the pairs. */
   day?: { notes: string; images: Image[] };
+  /** A later note in the day, written under "Update · HH:MM" at the end of the page. */
+  update?: { time: string; notes: string; images: Image[] };
 }
 type Page = { id: string; url: string; properties: Record<string, { type: string; date?: { start: string } | null; checkbox?: boolean }> };
 type Block = { id: string; type: string; has_children?: boolean } & Record<string, unknown>;
@@ -67,7 +69,8 @@ export async function listForecasts(client: NotionClient, dataSourceId: string, 
   const out: Forecast[] = [];
   for (const p of pages) {
     const lines = await pageLines(client, p.id);
-    out.push({ ...p, pairs: parseForecastLines(lines), day: parseForecastDay(lines) });
+    const updates = parseForecastUpdates(lines);
+    out.push({ ...p, pairs: parseForecastLines(lines), day: parseForecastDay(lines), ...(updates.length && { updates }) });
   }
   return out;
 }
@@ -98,6 +101,12 @@ export async function saveForecast(client: NotionClient, req: SaveForecastReques
     children.push({ type: 'divider', divider: {} });
   }
   for (const [i, p] of req.pairs.entries()) children.push(...(await pairBlocks(client, already + i + 1, p)));
+  if (req.update) {
+    children.push({ type: 'heading_2', heading_2: { rich_text: text(updateHeading(req.update.time)) } });
+    for (const line of req.update.notes.split('\n').filter((l) => l.trim())) children.push({ type: 'paragraph', paragraph: { rich_text: text(line) } });
+    for (const img of req.update.images) children.push(await imageBlock(client, img));
+    children.push({ type: 'divider', divider: {} });
+  }
   let page = existing;
   if (!page) {
     const properties: Record<string, unknown> = { [col.title]: { title: text('Forecast') }, [col.date!]: { date: { start: req.date } } };
@@ -117,7 +126,7 @@ export function pairRange(lines: string[], index: number, pair: string): [number
   const start = heads[index];
   if (start === undefined || parsePairHeader(lines[start])!.pair !== pairKey(pair)) return null;
   let end = start + 1;
-  while (end < lines.length && !parsePairHeader(lines[end]) && lines[end].trim().toLowerCase() !== DAY_HEADING.toLowerCase()) end++;
+  while (end < lines.length && !parsePairHeader(lines[end]) && !updateTime(lines[end]) && lines[end].trim().toLowerCase() !== DAY_HEADING.toLowerCase()) end++;
   return [start, end];
 }
 
@@ -140,7 +149,17 @@ const isImage = (l: string) => l.startsWith('[image]');
  * What an edit of a saved section rewrites, by line index: its written text (and, for a pair, its setups line),
  * plus any extra "The day" headings so the day reads as one section. Charts, labels and dividers stay.
  */
-export function editableLines(lines: string[], target: { day: true } | { index: number; pair: string }): { head: number; drop: number[]; images: number[] } | null {
+export type SectionTarget = { day: true } | { index: number; pair: string } | { update: number };
+export function editableLines(lines: string[], target: SectionTarget): { head: number; drop: number[]; images: number[] } | null {
+  const isDay = (l: string) => l.trim().toLowerCase() === DAY_HEADING.toLowerCase();
+  if ('update' in target) {
+    const head = lines.flatMap((l, i) => (updateTime(l) ? [i] : []))[target.update];
+    if (head === undefined) return null;
+    let end = head + 1;
+    while (end < lines.length && !parsePairHeader(lines[end].trim()) && !updateTime(lines[end]) && !isDay(lines[end])) end++;
+    const idx = Array.from({ length: end - head - 1 }, (_, k) => head + 1 + k);
+    return { head, drop: idx.filter((i) => lines[i].trim() && !isImage(lines[i])), images: idx.filter((i) => isImage(lines[i])) };
+  }
   if ('index' in target) {
     const range = pairRange(lines, target.index, target.pair);
     if (!range) return null;
@@ -148,14 +167,13 @@ export function editableLines(lines: string[], target: { day: true } | { index: 
     const keep = (l: string) => !l.trim() || isImage(l) || PLAN_SKIP.test(l.trim());
     return { head: range[0], drop: idx.filter((i) => !keep(lines[i])), images: idx.filter((i) => isImage(lines[i])) };
   }
-  const isDay = (l: string) => l.trim().toLowerCase() === DAY_HEADING.toLowerCase();
   const head = lines.findIndex(isDay);
   if (head < 0) return null;
   const drop: number[] = [];
   const images: number[] = [];
   let inDay = false;
   lines.forEach((raw, i) => {
-    if (parsePairHeader(raw.trim())) inDay = false;
+    if (parsePairHeader(raw.trim()) || updateTime(raw)) inDay = false;
     else if (isDay(raw)) {
       inDay = true;
       if (i !== head) drop.push(i);
@@ -168,7 +186,7 @@ export function editableLines(lines: string[], target: { day: true } | { index: 
 /** Rewrites one saved section in place: a pair's bias, setups and plan, or the day's notes; new charts are added, old ones kept. */
 export async function updateForecastSection(
   client: NotionClient,
-  req: { dataSourceId: string; date: string; target: { day: true } | { index: number; pair: string }; bias?: ForecastPair['bias']; setups?: string[]; text: string; images: Image[] },
+  req: { dataSourceId: string; date: string; target: SectionTarget; bias?: ForecastPair['bias']; setups?: string[]; text: string; images: Image[] },
 ): Promise<{ ok: true }> {
   const { pages } = await queryForecasts(client, req.dataSourceId, req.date, req.date);
   if (!pages[0]) throw new Error('No forecast saved for that day.');

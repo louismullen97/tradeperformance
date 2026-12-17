@@ -42,7 +42,21 @@ export interface Forecast {
   published?: boolean;
   /** Notes for the whole day, read with the pairs. */
   day?: { notes: string; charts: number; images?: ForecastImage[] };
+  /** Later notes in the day ("Update · 14:30"), oldest first. */
+  updates?: ForecastUpdate[];
 }
+
+/** A note added later in the day, as the market moves. */
+export interface ForecastUpdate {
+  time: string;
+  notes: string;
+  charts: number;
+  images?: ForecastImage[];
+}
+
+/** "Update · 14:30" heading → "14:30"; null for any other line. */
+export const updateTime = (line: string) => /^update\s*[·:\-–]\s*(\d{1,2}:\d{2})$/i.exec(line.trim())?.[1] ?? null;
+export const updateHeading = (time: string) => `Update · ${time}`;
 
 /** "EUR JPY", "eur/jpy", "EURJPY" → "EURJPY". */
 export const pairKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -81,8 +95,8 @@ export function parseForecastLines(lines: string[]): ForecastPair[] {
       inDay = false;
       continue;
     }
-    // Notes for the whole day belong to no pair, until the next pair heading.
-    if (line.toLowerCase() === DAY_HEADING.toLowerCase()) inDay = true;
+    // Notes for the whole day (and later updates) belong to no pair, until the next pair heading.
+    if (line.toLowerCase() === DAY_HEADING.toLowerCase() || updateTime(line)) inDay = true;
     const cur = inDay ? undefined : out.at(-1);
     if (!cur || !line) continue;
     const img = imageOf(line);
@@ -105,7 +119,7 @@ export function parseForecastDay(lines: string[]): Forecast['day'] {
   let found = false;
   for (const raw of lines) {
     const line = raw.trim();
-    if (parsePairHeader(line)) inDay = false;
+    if (parsePairHeader(line) || updateTime(line)) inDay = false;
     else if (line.toLowerCase() === DAY_HEADING.toLowerCase()) inDay = found = true;
     else if (inDay && imageOf(line)) {
       charts++;
@@ -114,6 +128,23 @@ export function parseForecastDay(lines: string[]): Forecast['day'] {
     else if (inDay && line) notes.push(line);
   }
   return found ? { notes: notes.join('\n'), charts, ...(images.length && { images }) } : undefined;
+}
+
+/** The "Update · HH:MM" sections of a forecast page, each up to the next heading. */
+export function parseForecastUpdates(lines: string[]): ForecastUpdate[] {
+  const out: ForecastUpdate[] = [];
+  let cur: ForecastUpdate | null = null;
+  for (const raw of lines) {
+    const line = raw.trim();
+    const time = updateTime(line);
+    if (time) out.push((cur = { time, notes: '', charts: 0 }));
+    else if (parsePairHeader(line) || line.toLowerCase() === DAY_HEADING.toLowerCase()) cur = null;
+    else if (cur && imageOf(line)) {
+      cur.charts++;
+      if (imageOf(line)!.url) cur.images = [...(cur.images ?? []), imageOf(line)!];
+    } else if (cur && line) cur.notes = cur.notes ? `${cur.notes}\n${line}` : line;
+  }
+  return out;
 }
 
 export type PairOutcome = { kind: 'taken'; r: number } | { kind: 'missed'; r: number } | { kind: 'avoided' } | { kind: 'none' };

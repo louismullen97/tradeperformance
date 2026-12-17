@@ -50,6 +50,8 @@ export function PageWindow({
   const [big, setBig] = useState(false);
   const [size, setSize] = useState<Size | null>(savedSize);
   const [resizing, setResizing] = useState(false);
+  // Moved by its title bar, from the centre of the screen; every opening starts centred.
+  const [pos, setPos] = useState({ x: 0, y: 0 });
   const [z, setZ] = useState(top);
   const ref = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
@@ -58,6 +60,7 @@ export function PageWindow({
   useEffect(() => {
     if (!open) return;
     setBig(false);
+    setPos({ x: 0, y: 0 });
     setZ(++top);
   }, [open]);
 
@@ -126,7 +129,7 @@ export function PageWindow({
     setBig(false);
     setResizing(true);
     let last = size;
-    const move = (ev: globalThis.PointerEvent) => setSize((last = sizeFromCorner(ev.clientX, ev.clientY, innerWidth, innerHeight)));
+    const move = (ev: globalThis.PointerEvent) => setSize((last = sizeFromCorner(ev.clientX - pos.x, ev.clientY - pos.y, innerWidth, innerHeight)));
     const up = () => {
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', up);
@@ -141,10 +144,27 @@ export function PageWindow({
     addEventListener('pointerup', up);
   };
 
+  // Bigger screens: drag the title bar to move the page, keeping its bar on screen.
+  const drag = (e: PointerEvent) => {
+    if (e.button !== 0 || big || (e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+    e.preventDefault();
+    const x0 = e.clientX - pos.x;
+    const y0 = e.clientY - pos.y;
+    const clamp = (v: number, half: number, keep: number) => Math.max(-half + keep, Math.min(half - keep, v));
+    const move = (ev: globalThis.PointerEvent) => setPos({ x: clamp(ev.clientX - x0, innerWidth / 2, 80), y: clamp(ev.clientY - y0, innerHeight / 2, 40) });
+    const up = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+  };
+
   // Phones: drag the title bar down to put the sheet away.
   const swipe = (e: PointerEvent) => {
     const el = ref.current;
-    if (!el || !matchMedia('(max-width: 640px)').matches || (e.target as HTMLElement).closest('button')) return;
+    if (el && !matchMedia('(max-width: 640px)').matches) return drag(e);
+    if (!el || (e.target as HTMLElement).closest('button')) return;
     const y0 = e.clientY;
     el.style.transition = 'none';
     const move = (ev: globalThis.PointerEvent) => (el.style.transform = `translateY(${Math.max(0, ev.clientY - y0)}px)`);
@@ -191,7 +211,7 @@ export function PageWindow({
         aria-modal="true"
         tabIndex={-1}
         aria-label={typeof title === 'string' ? title : 'Page'}
-        style={{ zIndex: z * 2, ...(size && ({ '--pw-w': `${size.w}px`, '--pw-h': `${size.h}px` } as CSSProperties)) }}
+        style={{ zIndex: z * 2, ...(size && ({ '--pw-w': `${size.w}px`, '--pw-h': `${size.h}px` } as CSSProperties)), ...({ '--pw-x': `${pos.x}px`, '--pw-y': `${pos.y}px` } as CSSProperties) }}
       >
         <header className="page-window__bar" onPointerDown={swipe}>
           <span className="page-window__title">{title}</span>

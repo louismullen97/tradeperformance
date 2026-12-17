@@ -3,13 +3,14 @@ import { centreTarget } from '../../domain/centre/settings';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { UpdateTradeRequest } from '../../domain/trades/writeback';
 
-export type SectionTarget = { day: true } | { index: number; pair: string };
+export type SectionTarget = { day: true } | { index: number; pair: string } | { update: number };
+type Note = { notes: string; images: NonNullable<UpdateTradeRequest['images']> };
 export type NewPair = Omit<ForecastPair, 'charts' | 'images'> & { images: NonNullable<UpdateTradeRequest['images']> };
 export interface ForecastStore {
   /** Forecasts dated from..to (YYYY-MM-DD); `pairs` also reads each page's pairs. */
   list(from: string, to: string, pairs?: boolean): Promise<Forecast[]>;
   /** Adds pairs, and notes for the whole day, to the day's forecast (never rewrites what's there). */
-  save(date: string, pairs: NewPair[], day?: { notes: string; images: NewPair['images'] }): Promise<{ url?: string }>;
+  save(date: string, pairs: NewPair[], day?: Note, update?: Note & { time: string }): Promise<{ url?: string }>;
   /** Deletes the `index`th saved pair of the day, checked against its name so a changed page isn't cut wrongly. */
   removePair(date: string, index: number, pair: string): Promise<void>;
   /** Rewrites a saved pair (bias, setups, plan) or the day's notes in place; new charts are added, saved ones kept. */
@@ -34,7 +35,7 @@ export function notionForecasts(base: string, connector: DataSourceConnector): F
       const id = await find();
       return id ? call<Forecast[]>(`${base}/forecasts?dataSourceId=${id}&from=${from}&to=${to}${pairs ? '&pairs=1' : ''}`) : [];
     },
-    async save(date, pairs, day) {
+    async save(date, pairs, day, update) {
       let id = await find();
       if (!id) {
         const near = centreTarget('trades') ?? (await connector.listDatasets())[0]?.id;
@@ -42,7 +43,7 @@ export function notionForecasts(base: string, connector: DataSourceConnector): F
         id = (await call<{ dataSourceId: string }>(`${base}/forecast-database`, { nearDataSourceId: near })).dataSourceId;
         found = Promise.resolve(id);
       }
-      return call<{ url: string }>(`${base}/forecasts`, { dataSourceId: id, date, pairs, ...(day && { day }) });
+      return call<{ url: string }>(`${base}/forecasts`, { dataSourceId: id, date, pairs, ...(day && { day }), ...(update && { update }) });
     },
     async removePair(date, index, pair) {
       const id = await find();
@@ -73,11 +74,12 @@ export function localForecasts(key = 'tradelens.forecasts.v1'): ForecastStore {
     async list(from, to) {
       return read().filter((f) => f.date >= from && f.date <= to);
     },
-    async save(date, pairs, note) {
+    async save(date, pairs, note, update) {
       const all = read();
       const day = all.find((f) => f.date === date) ?? (all.push({ id: `local-${date}`, date, pairs: [] }), all.at(-1)!);
       const pics = (images: NewPair['images']) => images.map((i) => ({ url: `data:${i.contentType};base64,${i.base64}`, ...(i.caption && { name: i.caption }) }));
       day.pairs!.push(...pairs.map(({ images, ...p }) => ({ ...p, charts: images.length, images: pics(images) })));
+      if (update) day.updates = [...(day.updates ?? []), { time: update.time, notes: update.notes, charts: update.images.length, images: pics(update.images) }];
       if (note) day.day = { notes: [day.day?.notes, note.notes].filter(Boolean).join('\n'), charts: (day.day?.charts ?? 0) + note.images.length, images: [...(day.day?.images ?? []), ...pics(note.images)] };
       try {
         localStorage.setItem(key, JSON.stringify(all));
@@ -100,6 +102,8 @@ export function localForecasts(key = 'tradelens.forecasts.v1'): ForecastStore {
       const f = all.find((x) => x.date === date);
       const pics = images.map((i) => ({ url: `data:${i.contentType};base64,${i.base64}` }));
       if (f && 'day' in target && f.day) f.day = { ...f.day, notes: text, charts: f.day.charts + pics.length, images: [...(f.day.images ?? []), ...pics] };
+      const u = f && 'update' in target ? f.updates?.[target.update] : undefined;
+      if (u) Object.assign(u, { notes: text, charts: u.charts + pics.length, images: [...(u.images ?? []), ...pics] });
       const p = f && 'index' in target ? f.pairs?.[target.index] : undefined;
       if (p) Object.assign(p, rest, { plan: text, charts: (p.charts ?? 0) + pics.length, images: [...(p.images ?? []), ...pics] });
       localStorage.setItem(key, JSON.stringify(all));
