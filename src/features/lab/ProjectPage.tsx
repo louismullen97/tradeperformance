@@ -5,6 +5,7 @@ import type { Moment } from '../../domain/moments/moments';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { tradeStatus } from '../../domain/trades/status';
+import { setExcluded } from '../../domain/centre/settings';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import type { TradeSync } from '../../domain/trades/writeback';
 import type { LocalStorageRows } from '../../domain/centre/playbook';
@@ -154,12 +155,29 @@ export function ProjectPage({ datasetId, tab, trades: repo, sync, connector, liv
                 Remove project
               </button>
             ) : (
-              <button className="btn btn--ghost btn--sm" onClick={() => save({ ...p, archived: !p.archived })}>
-                {p.archived ? 'Unarchive' : 'Archive'}
-              </button>
+              <>
+                <button className="btn btn--ghost btn--sm" onClick={() => save({ ...p, archived: !p.archived })}>
+                  {p.archived ? 'Unarchive' : 'Archive'}
+                </button>
+                {p.archived && (
+                  <button
+                    className="btn btn--ghost btn--sm num-loss"
+                    onClick={async () => {
+                      if (!confirm(`Delete "${p.name}" and its ${n} test${n === 1 ? '' : 's'} from Tradelens for good? Its Notion database is kept, and syncs will skip it.`)) return;
+                      // Skipped by syncs first, so its tests can't come back in as live trades.
+                      setExcluded(p.datasetId, true);
+                      await repo.removeDataset(p.datasetId);
+                      removeLabProject(p.datasetId);
+                      location.hash = back;
+                    }}
+                  >
+                    Delete for good
+                  </button>
+                )}
+              </>
             )}
           </div>
-          {n > 0 && <p className="small muted">Archiving hides the project from Testing and Log test. Its tests stay out of your live stats.</p>}
+          {n > 0 && <p className="small muted">Archiving hides the project from Testing and Log test. Its tests stay out of your live stats. Once archived, you can delete it for good.</p>}
         </section>
       )}
       {p.verdict === 'Adopt' && n > 0 && (

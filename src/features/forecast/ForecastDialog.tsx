@@ -54,10 +54,11 @@ export function docImageUrls(doc: unknown[] | undefined): string[] {
   });
 }
 
-/** Charts pasted into the notes, ready to send to Notion with the forecast so its page (and a published link) has them. */
-async function docImages(doc: unknown[] | undefined): Promise<Shot[]> {
+/** Charts pasted into the notes, ready to send to Notion with the forecast so its page (and a published link) has them. `sent`: ones already there. */
+async function docImages(doc: unknown[] | undefined, sent: unknown[] = []): Promise<Shot[]> {
+  const old = new Set(docImageUrls(sent));
   const shots = await Promise.all(
-    docImageUrls(doc).map(async (url) => {
+    docImageUrls(doc).filter((u) => !old.has(u)).map(async (url) => {
       const blob = await (await fetch(url)).blob();
       return toShot(new File([blob], 'chart', { type: blob.type || 'image/png' }), 'forecast');
     }),
@@ -104,6 +105,8 @@ const pairName = (s: string) => s.trim().toUpperCase().replace(/[^A-Z0-9/ ]+/g, 
 const blank = (): Card => ({ key: nextKey++, pair: '', bias: null, setups: [], plan: '', shots: [], ticked: [] });
 /** Where the formatted notes are kept in Tradelens; Notion has the plain text. */
 const bodyId = (date: string, pair?: string) => `forecast:${date}:${pair ? pair.trim().toUpperCase() : 'day'}`;
+/** Changes to a pair already saved: written over it in place on save. */
+type Edit = Pick<Card, 'bias' | 'setups' | 'plan' | 'shots'>;
 const filled = (c: Card) => !!(c.pair.trim() || c.plan.trim() || c.shots.length || c.setups.length || c.bias);
 
 /**
@@ -127,7 +130,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
   const [existing, setExisting] = useState<Forecast | null | undefined>(undefined);
   const [cards, setCards] = useState<Card[]>(() => [blank()]);
   // -1 is the notes for the whole day.
-  const [active, setActive] = useState(-1);
+  const [active, setActive] = useState<number | string>(-1);
   const [day, setDay] = useState<{ notes: string; shots: Shot[] }>({ notes: '', shots: [] });
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const sending = state.kind === 'sending';
@@ -135,71 +138,128 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
   const rules = ruleReminderOn() ? mainRules : [];
   const pages = useContext(LessonsContext)?.pages;
   // Formatted notes as typed, keyed by card (-1 is the day).
-  const docs = useRef(new Map<number, unknown[]>());
+  const docs = useRef(new Map<number | string, unknown[]>());
+  // Saved pairs being changed, by their place on the page; the saved day's notes once you edit them.
+  const [edits, setEdits] = useState<Record<number, Edit>>({});
+  const [dayEdited, setDayEdited] = useState(false);
+  const [loads, setLoads] = useState(0);
 
   useEffect(() => {
     if (!open) return;
-    store.list(date, date, true).then((l) => setExisting(l[0] ?? null), () => setExisting(null));
+    // Each opening reads the page again, and the editors start from what's saved now (a new load = new editors).
+    setExisting(undefined);
+    setEdits({});
+    setDayEdited(false);
+    store.list(date, date, true).then((l) => {
+      setLoads((n) => n + 1);
+      setExisting(l[0] ?? null);
+      // The saved day is edited where it is: its notes start in the day's editor.
+      setDay({ notes: l[0]?.day?.notes ?? '', shots: [] });
+    }, () => setExisting(null));
   }, [open, date, store]);
 
+  const reload = async () => {
+    const f = (await store.list(date, date, true))[0] ?? null;
+    setLoads((n) => n + 1);
+    setExisting(f);
+    setDay({ notes: f?.day?.notes ?? '', shots: [] });
+  };
   const removeSaved = async (i: number, pair: string) => {
     if (!window.confirm(`Delete ${pair} from this forecast? Notion keeps it in the page's history.`)) return;
+    // Changes are kept by each pair's place, which a delete shifts: save them first.
+    if ((Object.keys(edits).length || dayEdited) && !(await persist())) return;
     setState({ kind: 'sending' });
     try {
       await store.removePair(date, i, pair);
-      setExisting(await store.list(date, date, true).then((l) => l[0] ?? null));
+      await reload();
       setState({ kind: 'idle' });
       onSaved();
     } catch (e) {
       setState({ kind: 'error', message: plainError(e, "Couldn't delete that pair.") });
     }
   };
+  const editSaved = (i: number, patch: Partial<Edit>) => {
+    const p = existing!.pairs![i];
+    setEdits((e) => ({ ...e, [i]: { ...(e[i] ?? { bias: p.bias, setups: p.setups, plan: p.plan, shots: [] }), ...patch } }));
+  };
   const edit = (i: number, patch: Partial<Card>) => setCards((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
-  const addFiles = async (i: number, files: Iterable<File>) => {
+  const addFiles = async (i: number | string, files: Iterable<File>) => {
     try {
       const added = await Promise.all([...files].filter((f) => f.type.startsWith('image/')).map((f) => toShot(f, 'forecast')));
-      if (i < 0) setDay((d) => ({ ...d, shots: [...d.shots, ...added].slice(0, 6) }));
+      if (typeof i === 'string') editSaved(+i.slice(1), { shots: [...(edits[+i.slice(1)]?.shots ?? []), ...added].slice(0, 6) });
+      else if (i < 0) (setDay((d) => ({ ...d, shots: [...d.shots, ...added].slice(0, 6) })), setDayEdited(true));
       else setCards((cs) => cs.map((c, j) => (j === i ? { ...c, shots: [...c.shots, ...added].slice(0, 6) } : c)));
     } catch (e) {
       setState({ kind: 'error', message: plainError(e, "Couldn't add that screenshot.") });
     }
   };
 
-  const save = async () => {
+  // Writes every change: saved pairs and the saved day in place, then new pairs (and a first day) added. True when it's all saved.
+  const persist = async (): Promise<boolean> => {
     const todo = cards.filter(filled);
     // Any spelling your journal uses: "EUR-AUD" is saved as "EUR/AUD" so the page reads back as that pair.
     const unnamed = todo.findIndex((c) => !/^[A-Z0-9/ ]{3,12}$/.test(pairName(c.pair)));
-    const dayFilled = !!(day.notes.trim() || day.shots.length || docImageUrls(docs.current.get(-1)).length);
-    if (!todo.length && !dayFilled) return setState({ kind: 'error', message: 'Write about the day or add a pair first.' });
-    if (unnamed >= 0) return setState({ kind: 'error', message: 'Each forecast needs its pair, e.g. EURUSD.' });
+    const savedDay = !!existing?.day;
+    const dayFilled = !savedDay && !!(day.notes.trim() || day.shots.length || docImageUrls(docs.current.get(-1)).length);
+    const changed = Object.entries(edits);
+    if (!todo.length && !dayFilled && !changed.length && !(savedDay && dayEdited)) return (setState({ kind: 'error', message: 'Write about the day or add a pair first.' }), false);
+    if (unnamed >= 0) return (setState({ kind: 'error', message: 'Each forecast needs its pair, e.g. EURUSD.' }), false);
     setState({ kind: 'sending' });
     try {
-      const inline = async (key: number, shots: Shot[]) => [...shots, ...(await docImages(docs.current.get(key)))].map(({ preview: _p, ...img }) => img);
-      await store.save(
-        date,
-        await Promise.all(todo.map(async (c) => ({ pair: pairName(c.pair), bias: c.bias, setups: c.setups, plan: c.plan.trim(), images: await inline(c.key, c.shots) }))),
-        dayFilled ? { notes: day.notes.trim(), images: await inline(-1, day.shots) } : undefined,
-      );
+      const inline = async (key: number | string, shots: Shot[], sent?: string) => [...shots, ...(await docImages(docs.current.get(key), sent ? (pages?.get(sent)?.doc ?? []) : []))].map(({ preview: _p, ...img }) => img);
+      for (const [k, e] of changed) {
+        const p = existing!.pairs![+k];
+        await store.update(date, { index: +k, pair: p.pair }, { bias: e.bias, setups: e.setups, text: e.plan.trim(), images: await inline(`p${k}`, e.shots, bodyId(date, p.pair)) });
+        const d = docs.current.get(`p${k}`);
+        if (d) saveBody(pages, bodyId(date, p.pair), d, e.plan.trim());
+      }
+      if (savedDay && dayEdited) {
+        await store.update(date, { day: true }, { text: day.notes.trim(), images: await inline(-1, day.shots, bodyId(date)) });
+        const d = docs.current.get(-1);
+        if (d) saveBody(pages, bodyId(date), d, day.notes.trim());
+      }
+      if (todo.length || dayFilled)
+        await store.save(
+          date,
+          await Promise.all(todo.map(async (c) => ({ pair: pairName(c.pair), bias: c.bias, setups: c.setups, plan: c.plan.trim(), images: await inline(c.key, c.shots) }))),
+          dayFilled ? { notes: day.notes.trim(), images: await inline(-1, day.shots) } : undefined,
+        );
       const day0 = docs.current.get(-1);
-      if (dayFilled && day0 && !existing?.day) saveBody(pages, bodyId(date), day0, day.notes.trim());
+      if (dayFilled && day0) saveBody(pages, bodyId(date), day0, day.notes.trim());
       for (const c of todo) {
         const d = docs.current.get(c.key);
         if (d && c.plan.trim()) saveBody(pages, bodyId(date, c.pair), d, c.plan.trim());
       }
       docs.current.clear();
-      await pulse(saveRef.current);
-      setCards([blank()]);
-      setDay({ notes: '', shots: [] });
-      setActive(-1);
+      setEdits({});
+      setDayEdited(false);
       setState({ kind: 'idle' });
       onSaved();
-      onClose();
+      return true;
     } catch (e) {
       setState({ kind: 'error', message: plainError(e, "Couldn't save the forecast.") });
+      return false;
     }
   };
+  const save = async () => {
+    if (!(await persist())) return;
+    await pulse(saveRef.current);
+    setCards([blank()]);
+    setDay({ notes: '', shots: [] });
+    setActive(-1);
+    onClose();
+  };
+  // Publishing shows what's on screen: unsaved changes are saved first, then the page is read again.
+  const publish = async (on: boolean) => {
+    if (on && dirty) {
+      if (!(await persist())) throw new Error('Save the forecast first, then publish it.');
+      setCards([blank()]);
+      await reload();
+    }
+    return store.share!(date, on);
+  };
   // Red and Esc save first when there's something to save.
-  const dirty = cards.some(filled) || !!day.notes.trim() || day.shots.length > 0;
+  const dirty = cards.some(filled) || Object.keys(edits).length > 0 || (existing?.day ? dayEdited : !!day.notes.trim() || day.shots.length > 0);
   const closeWindow = () => {
     if (sending) return;
     if (dirty) void save();
@@ -208,7 +268,7 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
 
   return (
     <PageWindow open={open} reveal={reveal} title={`Forecast · ${fmtDate(date)}`} status={sending ? 'Saving…' : state.kind === 'error' ? 'Not saved' : dirty ? 'Edited' : undefined} onClose={closeWindow}
-      tools={store.share && existing && (existing.pairs?.length || existing.day) ? <ShareButton key={existing.id} share={(on) => store.share!(date, on)} published={!!existing.published} /> : undefined}
+      tools={store.share && (dirty || (existing && (existing.pairs?.length || existing.day))) ? <ShareButton key={existing?.id ?? 'new'} share={publish} published={!!existing?.published} /> : undefined}
     >
       {/* A pasted chart goes to the pair you're working on. */}
       <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(active, e.clipboardData.files)}>
@@ -219,30 +279,55 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
           {open && <DayNews date={date} />}
 
           {existing === undefined && open && <p className="muted small"><Spinner /> Checking for a forecast already saved…</p>}
+          {existing !== undefined && (
+            <section className="forecast-page__pair" onFocus={() => setActive(-1)}>
+              <h3>{DAY_HEADING}</h3>
+              <NotesEditor
+                key={`day-${date}-${loads}-${cards[0].key}`}
+                bodyId={existing?.day ? bodyId(date) : undefined}
+                text={day.notes}
+                autosave={false}
+                placeholder="Write freely: news, sessions, the dollar, how you feel going in. Paste photos straight in."
+                onChange={(notes, doc) => (docs.current.set(-1, doc), setDay((d) => ({ ...d, notes })), setDayEdited(true))}
+                editable={!sending}
+              />
+              {existing?.day && <Charts images={existing.day.images} count={existing.day.charts} />}
+              <PhotoNotes shots={day.shots} onChange={(shots) => (setDay((d) => ({ ...d, shots })), setDayEdited(true))} onFiles={(f) => void addFiles(-1, f)} disabled={sending} />
+            </section>
+          )}
+
           {existing && (existing.pairs?.length || existing.day) ? (
             <div className="forecast__existing">
-              <span className="label">Already forecast</span>
-              {existing.day && (
-                <details className="forecast__saved" open>
-                  <summary><span className="strong">{DAY_HEADING}</span></summary>
-                  {existing.day.notes ? <NotesEditor bodyId={bodyId(date)} text={existing.day.notes} editable={false} /> : <p className="muted small">No notes written.</p>}
-                  <Charts images={existing.day.images} count={existing.day.charts} />
-                </details>
-              )}
-              {existing.pairs?.map((p, i) => (
-                <details key={i} className="forecast__saved" open>
-                  <summary>
-                    <span className="strong">{p.pair}</span>
-                    {p.bias && <span className={`forecast__bias forecast__bias--${p.bias.toLowerCase()}`}>{p.bias}</span>}
-                    {p.setups.length > 0 && <span className="muted small">{p.setups.join(', ')}</span>}
-                    <button type="button" className="icon-btn forecast__delete" aria-label={`Delete ${p.pair} from this forecast`} title="Delete pair" disabled={sending} onClick={(e) => (e.preventDefault(), void removeSaved(i, p.pair))}>
-                      <Icon name="x" size={14} />
-                    </button>
-                  </summary>
-                  {p.plan ? <NotesEditor bodyId={bodyId(date, p.pair)} text={p.plan} editable={false} /> : <p className="muted small">No plan written.</p>}
-                  <Charts images={p.images} count={p.charts} />
-                </details>
-              ))}
+              {existing.pairs?.map((p, i) => {
+                const e = edits[i];
+                const bias = e ? e.bias : p.bias;
+                return (
+                  <details key={`${loads}-${i}`} className="forecast__saved" open onFocus={() => setActive(`p${i}`)}>
+                    <summary>
+                      <span className="strong">{p.pair}</span>
+                      {bias && <span className={`forecast__bias forecast__bias--${bias.toLowerCase()}`}>{bias}</span>}
+                      <button type="button" className="icon-btn forecast__delete" aria-label={`Delete ${p.pair} from this forecast`} title="Delete pair" disabled={sending} onClick={(ev) => (ev.preventDefault(), void removeSaved(i, p.pair))}>
+                        <Icon name="x" size={14} />
+                      </button>
+                    </summary>
+                    <fieldset className="forecast__saved-body" disabled={sending}>
+                      <div className="forecast-page__tags">
+                        <span className="moment-page__group" role="radiogroup" aria-label={`Bias for ${p.pair}`}>
+                          {BIASES.map((b) => (
+                            <button key={b} type="button" role="radio" aria-checked={bias === b} className={`tag-toggle tag-toggle--neutral ${bias === b ? 'is-active' : ''}`} onClick={() => editSaved(i, { bias: bias === b ? null : b })}>
+                              {b}
+                            </button>
+                          ))}
+                        </span>
+                        <TagChip label="Setups you're looking for" empty="+ Setups" options={setups} value={e ? e.setups : p.setups} onChange={(v) => editSaved(i, { setups: v })} />
+                      </div>
+                      <NotesEditor bodyId={bodyId(date, p.pair)} text={p.plan} autosave={false} placeholder="Levels, what you need to see, where you're out." onChange={(plan, doc) => (docs.current.set(`p${i}`, doc), editSaved(i, { plan }))} />
+                      <Charts images={p.images} count={p.charts} />
+                      <PhotoNotes shots={e?.shots ?? []} onChange={(shots) => editSaved(i, { shots })} onFiles={(f) => void addFiles(`p${i}`, f)} disabled={sending} />
+                    </fieldset>
+                  </details>
+                );
+              })}
               {existing.url && (
                 <a className="link small" href={existing.url} target="_blank" rel="noreferrer">
                   Open in Notion <Icon name="arrowRight" size={12} />
@@ -251,18 +336,6 @@ export function ForecastDialog({ open, reveal, date, store, pairs, setups, mainR
             </div>
           ) : null}
 
-          <section className="forecast-page__pair" onFocus={() => setActive(-1)}>
-            <h3>{existing?.day ? 'Add to the day' : DAY_HEADING}</h3>
-            <NotesEditor
-              key={`day-${date}-${existing?.day ? 'add' : 'new'}-${cards[0].key}`}
-              text={day.notes}
-              autosave={false}
-              placeholder="Write freely: news, sessions, the dollar, how you feel going in. Paste photos straight in."
-              onChange={(notes, doc) => (docs.current.set(-1, doc), setDay((d) => ({ ...d, notes })))}
-              editable={!sending}
-            />
-            <PhotoNotes shots={day.shots} onChange={(shots) => setDay((d) => ({ ...d, shots }))} onFiles={(f) => void addFiles(-1, f)} disabled={sending} />
-          </section>
 
           {cards.map((c, i) => (
             <fieldset key={c.key} className="forecast-page__pair" onFocus={() => setActive(i)} disabled={sending}>
@@ -337,9 +410,7 @@ function Charts({ images, count }: { images?: ForecastImage[]; count?: number })
       <div className="photos">
         {images.map((img, i) => (
           <figure key={img.url} className="photos__item">
-            <a href={img.url} target="_blank" rel="noreferrer" aria-label={`Open chart ${i + 1}`}>
-              <img src={img.url} alt={img.name ?? `Chart ${i + 1}`} loading="lazy" />
-            </a>
+            <img src={img.url} alt={img.name ?? `Chart ${i + 1}`} loading="lazy" />
             {img.name && <figcaption className="photos__caption">{img.name}</figcaption>}
           </figure>
         ))}

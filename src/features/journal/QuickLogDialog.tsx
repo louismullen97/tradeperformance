@@ -25,7 +25,7 @@ import { CUSTOM_TAG_PREFIX } from '../../domain/import/importService';
 /** Three short steps instead of one long sheet; you can log from any step once the trade's basics are in. */
 const STEPS = [
   { title: 'The trade', fields: ['currency_pair', 'setup', 'direction', 'risk_percentage', 'trade_date', 'account', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style'] },
-  { title: 'Why you took it', fields: ['tags', 'pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'trade_location', 'trade_grade', 'execution_rating'] },
+  { title: 'Why you took it', fields: ['tags', 'pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'trade_grade', 'execution_rating'] },
   { title: 'Notes & photos', fields: [] },
 ];
 /** Older tag columns, hidden once the journal has the pre-trade ones. */
@@ -160,6 +160,7 @@ export function QuickLogDialog({
         setKind(lab ? 'backtest' : pickKind === 'backtest' || pickKind === 'missed' ? pickKind : 'taken');
         setShots([]);
         setNotes('');
+        doc.current = [];
         setStep(0);
         setFromLab(!!lab);
         setAlso([]);
@@ -244,7 +245,8 @@ export function QuickLogDialog({
     if (props && kind === 'missed' && !canMiss) setKind('taken');
   }, [props, kind, canMiss]);
   // A taken trade with no P/L yet is logged as open (when the journal has an Open status) and closed later from the Journal.
-  const plOptional = kind === 'taken' && !!openOption;
+  // A live test (e.g. a challenge trade) can be logged while it's still open, like a taken trade.
+  const plOptional = (kind === 'taken' && !!openOption) || !!project;
   const closed = kind === 'taken' && !(plOptional && (values.profit_loss_percentage === undefined || values.profit_loss_percentage === null));
   const required = project ? TEST_REQUIRED : REQUIRED;
   const has = (k: string) => !!props?.[k] && (k !== 'missed_reason' || missedTrade) && (k !== 'tags' || !!project) && !(OLD_PRE.includes(k) && props.pre_positive_tags) && !((project || kind === 'backtest') && NOT_IN_TESTS.has(k));
@@ -511,6 +513,7 @@ export function QuickLogDialog({
                   <>
                     <h3>Notes</h3>
                     <NotesEditor
+                      initial={doc.current}
                       text={notes}
                       placeholder="Write freely: paste charts into the text, select words for bold or italic"
                       onChange={(text, next) => {

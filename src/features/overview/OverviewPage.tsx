@@ -73,6 +73,16 @@ export function OverviewPage({
   const [allTrades, setTrades] = useState<StandardTrade[] | null>(null);
   const [account, setAccount] = useState('');
   const [openTrades, setOpenTrades] = useState<StandardTrade[]>([]);
+  // A tab left open overnight: redraw when you come back and at midnight, so Today (habits, check-ins) is the new day.
+  const [, setDay] = useState(todayIso);
+  useEffect(() => {
+    const check = () => setDay(todayIso());
+    const toMidnight = new Date().setHours(24, 0, 1, 0) - Date.now();
+    const t = setTimeout(check, toMidnight);
+    document.addEventListener('visibilitychange', check);
+    addEventListener('focus', check);
+    return () => (clearTimeout(t), document.removeEventListener('visibilitychange', check), removeEventListener('focus', check));
+  });
   const accountNames = useMemo(() => {
     const hidden = hiddenAccounts();
     return [...new Set((allTrades ?? []).flatMap(accountsOf))].filter((a) => !isHidden(a, hidden)).sort((a, b) => a.localeCompare(b));

@@ -69,7 +69,7 @@ export function SharedForecast({ token }: { token: string }) {
         </section>
       ))}
       {!pairs.length && <p className="muted">No pairs in this forecast yet.</p>}
-      <footer className="shared-fc__foot muted small">Shared from Tradelens · read-only · not financial advice</footer>
+      <footer className="shared-fc__foot muted small">Shared from Tradelens · read-only</footer>
     </main>
   );
 }
