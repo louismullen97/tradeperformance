@@ -137,7 +137,7 @@ export function SharedDayPage({ token }: { token: string }) {
           ))}
         </section>
       )}
-      <footer className="shared-fc__foot muted small">Shared from Tradelens · read-only · not financial advice</footer>
+      <footer className="shared-fc__foot muted small">Shared from Tradelens · read-only</footer>
     </main>
   );
 }

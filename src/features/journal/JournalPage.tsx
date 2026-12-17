@@ -280,7 +280,7 @@ export function JournalPage({
       !f.required &&
       ![
         'trade_notes', 'trading_plan', 'lessons', 'strategy', 'entry_price', 'exit_price', 'profit_loss_amount', 'management_style', ...TAG_FIELDS, 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
-        'technical_review_tags', 'psychology_review_tags', 'review_rating', 'lesson', 'observations', 'review_status', 'trade_status', 'missed_reason',
+        'technical_review_tags', 'psychology_review_tags', 'review_rating', 'lesson', 'observations', 'review_status', 'trade_status', 'missed_reason', 'trade_location', 'trade_source',
       ].includes(f.key) &&
       // A project's tests: only the details its tests use (no account, no "—" rows for live-only fields).
       !(scope && (f.key === 'account' || f.key === 'trade_source' || !trades.some((t) => t.optional[f.key] !== undefined && t.optional[f.key] !== null && t.optional[f.key] !== ''))),

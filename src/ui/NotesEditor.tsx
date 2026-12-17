@@ -16,8 +16,10 @@ export function saveBody(store: PageStore | undefined, id: string, doc: unknown[
  * plain text for the record's own notes field. With `bodyId` the formatted version is kept as you type; for a
  * record that doesn't exist yet, save it with saveBody once the record is saved.
  */
-export function NotesEditor({ bodyId, text, onChange, placeholder, editable = true, autosave = true }: {
+export function NotesEditor({ bodyId, initial, text, onChange, placeholder, editable = true, autosave = true }: {
   bodyId?: string;
+  /** The formatted notes so far, for an editor that comes back (e.g. returning to a step): photos stay in. */
+  initial?: unknown[];
   text: string | null;
   onChange?: (text: string, doc: unknown[]) => void;
   placeholder?: string;
@@ -28,7 +30,7 @@ export function NotesEditor({ bodyId, text, onChange, placeholder, editable = tr
   const lab = useContext(LessonsContext);
   const store = lab?.pages;
   // Read once: the editor owns the text from here on.
-  const doc = useMemo(() => bodyFor(bodyId ? store?.get(bodyId) : undefined, text), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const doc = useMemo(() => (initial?.length ? initial : bodyFor(bodyId ? store?.get(bodyId) : undefined, text)), []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <LazyPageEditor
       doc={doc}

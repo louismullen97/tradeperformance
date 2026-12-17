@@ -1,8 +1,9 @@
-import type { Forecast, ForecastPair } from '../../domain/forecast/forecast';
+import type { Bias, Forecast, ForecastPair } from '../../domain/forecast/forecast';
 import { centreTarget } from '../../domain/centre/settings';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { UpdateTradeRequest } from '../../domain/trades/writeback';
 
+export type SectionTarget = { day: true } | { index: number; pair: string };
 export type NewPair = Omit<ForecastPair, 'charts' | 'images'> & { images: NonNullable<UpdateTradeRequest['images']> };
 export interface ForecastStore {
   /** Forecasts dated from..to (YYYY-MM-DD); `pairs` also reads each page's pairs. */
@@ -11,6 +12,8 @@ export interface ForecastStore {
   save(date: string, pairs: NewPair[], day?: { notes: string; images: NewPair['images'] }): Promise<{ url?: string }>;
   /** Deletes the `index`th saved pair of the day, checked against its name so a changed page isn't cut wrongly. */
   removePair(date: string, index: number, pair: string): Promise<void>;
+  /** Rewrites a saved pair (bias, setups, plan) or the day's notes in place; new charts are added, saved ones kept. */
+  update(date: string, target: SectionTarget, change: { bias?: Bias | null; setups?: string[]; text: string; images: NewPair['images'] }): Promise<void>;
   /** Publishes (or unpublishes) the day's forecast; returns its link path while published. Notion only. */
   share?(date: string, on: boolean): Promise<{ path?: string }>;
 }
@@ -44,6 +47,10 @@ export function notionForecasts(base: string, connector: DataSourceConnector): F
     async removePair(date, index, pair) {
       const id = await find();
       if (id) await call(`${base}/forecast-pair/remove`, { dataSourceId: id, date, index, pair });
+    },
+    async update(date, target, change) {
+      const id = await find();
+      if (id) await call(`${base}/forecast-section`, { dataSourceId: id, date, target, ...change });
     },
     async share(date, on) {
       const id = await find();
@@ -87,6 +94,15 @@ export function localForecasts(key = 'tradelens.forecasts.v1'): ForecastStore {
         }
       }
       return {};
+    },
+    async update(date, target, { images, text, ...rest }) {
+      const all = read();
+      const f = all.find((x) => x.date === date);
+      const pics = images.map((i) => ({ url: `data:${i.contentType};base64,${i.base64}` }));
+      if (f && 'day' in target && f.day) f.day = { ...f.day, notes: text, charts: f.day.charts + pics.length, images: [...(f.day.images ?? []), ...pics] };
+      const p = f && 'index' in target ? f.pairs?.[target.index] : undefined;
+      if (p) Object.assign(p, rest, { plan: text, charts: (p.charts ?? 0) + pics.length, images: [...(p.images ?? []), ...pics] });
+      localStorage.setItem(key, JSON.stringify(all));
     },
     async removePair(date, index) {
       const all = read();

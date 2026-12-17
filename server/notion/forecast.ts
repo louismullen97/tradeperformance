@@ -133,6 +133,73 @@ export async function removeForecastPair(client: NotionClient, req: { dataSource
   return { removed: range[1] - range[0] };
 }
 
+const PLAN_SKIP = /^(grade:?|higher risk|lower risk|my forecasts \(screenshots\)|table of contents)$/i;
+const isImage = (l: string) => l.startsWith('[image]');
+
+/**
+ * What an edit of a saved section rewrites, by line index: its written text (and, for a pair, its setups line),
+ * plus any extra "The day" headings so the day reads as one section. Charts, labels and dividers stay.
+ */
+export function editableLines(lines: string[], target: { day: true } | { index: number; pair: string }): { head: number; drop: number[]; images: number[] } | null {
+  if ('index' in target) {
+    const range = pairRange(lines, target.index, target.pair);
+    if (!range) return null;
+    const idx = Array.from({ length: range[1] - range[0] - 1 }, (_, k) => range[0] + 1 + k);
+    const keep = (l: string) => !l.trim() || isImage(l) || PLAN_SKIP.test(l.trim());
+    return { head: range[0], drop: idx.filter((i) => !keep(lines[i])), images: idx.filter((i) => isImage(lines[i])) };
+  }
+  const isDay = (l: string) => l.trim().toLowerCase() === DAY_HEADING.toLowerCase();
+  const head = lines.findIndex(isDay);
+  if (head < 0) return null;
+  const drop: number[] = [];
+  const images: number[] = [];
+  let inDay = false;
+  lines.forEach((raw, i) => {
+    if (parsePairHeader(raw.trim())) inDay = false;
+    else if (isDay(raw)) {
+      inDay = true;
+      if (i !== head) drop.push(i);
+    } else if (inDay && isImage(raw)) images.push(i);
+    else if (inDay && raw.trim()) drop.push(i);
+  });
+  return { head, drop, images };
+}
+
+/** Rewrites one saved section in place: a pair's bias, setups and plan, or the day's notes; new charts are added, old ones kept. */
+export async function updateForecastSection(
+  client: NotionClient,
+  req: { dataSourceId: string; date: string; target: { day: true } | { index: number; pair: string }; bias?: ForecastPair['bias']; setups?: string[]; text: string; images: Image[] },
+): Promise<{ ok: true }> {
+  const { pages } = await queryForecasts(client, req.dataSourceId, req.date, req.date);
+  if (!pages[0]) throw new Error('No forecast saved for that day.');
+  const pageId = pages[0].id;
+  const ids: string[] = [];
+  const lines = await pageLines(client, pageId, ids);
+  const at = editableLines(lines, req.target);
+  if (!at) throw new Error('That forecast changed in Notion. Reopen it and try again.');
+  for (const i of at.drop) await client.request('DELETE', `/blocks/${ids[i]}`);
+  const insert = async (after: string, children: Record<string, unknown>[]) =>
+    children.length ? (await client.request<{ results: { id: string }[] }>('PATCH', `/blocks/${pageId}/children`, { children, after })).results.map((b) => b.id) : [];
+  const paras = req.text.split('\n').filter((l) => l.trim());
+  const pics = await Promise.all(req.images.map((img) => imageBlock(client, img)));
+  const lastImage = at.images.length ? ids[at.images.at(-1)!] : undefined;
+  if ('index' in req.target) {
+    // "Pair #1) EUR/USD – Long": keep the number and the pair as written, change only the bias.
+    const name = lines[at.head].trim().replace(/\s+[–-]\s+(long|short|neutral)\s*$/i, '');
+    await client.request('PATCH', `/blocks/${ids[at.head]}`, { heading_2: { rich_text: text(`${name}${req.bias ? ` – ${req.bias}` : ''}`), color: 'purple_background' } });
+    const top = await insert(ids[at.head], [
+      ...(req.setups?.length ? [{ type: 'paragraph', paragraph: { rich_text: text(`${SETUPS_PREFIX} ${req.setups.join(', ')}`) } }] : []),
+      ...(!lastImage && pics.length ? [{ type: 'paragraph', paragraph: { rich_text: text('My Forecasts (Screenshots)', { bold: true }) } }] : []),
+    ]);
+    const added = await insert(lastImage ?? top.at(-1) ?? ids[at.head], pics);
+    await insert(added.at(-1) ?? lastImage ?? top.at(-1) ?? ids[at.head], paras.map((l) => ({ type: 'paragraph', paragraph: { rich_text: text(l, { italic: true }) } })));
+  } else {
+    const notes = await insert(ids[at.head], paras.map((l) => ({ type: 'paragraph', paragraph: { rich_text: text(l) } })));
+    await insert(lastImage ?? notes.at(-1) ?? ids[at.head], pics);
+  }
+  return { ok: true };
+}
+
 /** Creates a "Daily Forecast" database on the same page as another Trading Centre database. Returns its data source id. */
 export async function createForecastDatabase(client: NotionClient, nearDataSourceId: string): Promise<{ dataSourceId: string }> {
   const near = await client.retrieveDataSource(nearDataSourceId);

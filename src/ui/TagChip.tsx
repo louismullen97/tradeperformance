@@ -23,8 +23,14 @@ export function TagChip({ label, empty, options, value, onChange, disabled }: {
   }, [open]);
   return (
     <span className="tag-chip" ref={ref}>
-      <button type="button" className={`tag-toggle tag-toggle--neutral ${value.length ? 'is-active' : ''}`} aria-expanded={open} onClick={() => setOpen((o) => !o)} disabled={disabled}>
-        {value.length ? value.join(', ') : empty}
+      {/* Each pick is its own pill, so long setup names stay readable. */}
+      {value.map((v) => (
+        <button key={v} type="button" className="tag-toggle tag-toggle--neutral is-active" onClick={() => setOpen((o) => !o)} disabled={disabled}>
+          {v}
+        </button>
+      ))}
+      <button type="button" className="tag-toggle tag-toggle--neutral" aria-expanded={open} aria-label={value.length ? `Change ${label.toLowerCase()}` : undefined} onClick={() => setOpen((o) => !o)} disabled={disabled}>
+        {value.length ? '+' : empty}
       </button>
       {open && (
         <div className="tag-chip__pop" role="dialog" aria-label={label}>
