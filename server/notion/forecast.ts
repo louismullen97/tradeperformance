@@ -23,8 +23,12 @@ type Block = { id: string; type: string; has_children?: boolean } & Record<strin
 
 const text = (content: string, annotations: Record<string, unknown> = {}) => (content.match(/[\s\S]{1,2000}/g) ?? []).slice(0, 100).map((c) => ({ type: 'text', text: { content: c }, annotations }));
 
+// shortcut: per-isolate cache, so a renamed Date or Name column is picked up within 5 minutes; drop it if that bites.
+const colCache = new Map<string, { at: number; props: NotionPropertySchema[] }>();
 async function columns(client: NotionClient, dataSourceId: string) {
-  const props = Object.values((await client.retrieveDataSource(dataSourceId)).properties) as NotionPropertySchema[];
+  const hit = colCache.get(dataSourceId);
+  const props = hit && Date.now() - hit.at < 300_000 ? hit.props : (Object.values((await client.retrieveDataSource(dataSourceId)).properties) as NotionPropertySchema[]);
+  if (hit?.props !== props) colCache.set(dataSourceId, { at: Date.now(), props });
   const option = (name: string, value: string) => {
     const p = props.find((x) => x.name.toLowerCase() === name && x.type === 'select');
     return p && p.type === 'select' && p.select.options.some((o) => o.name === value) ? p.name : undefined;

@@ -96,6 +96,14 @@ export const NOTION_SYNCED = 'tradelens:notion-synced';
 /** True while the user is typing or has a dialog open, so the page shouldn't be swapped under them. */
 const busy = () => document.querySelector('dialog[open]') !== null || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName ?? '');
 
+/** Set in a window opened by the forecast's Pop out: the day it shows. */
+const POPPED_FORECAST = /^\d{4}-\d{2}-\d{2}$/.test(new URLSearchParams(location.search).get('forecast') ?? '') ? new URLSearchParams(location.search).get('forecast')! : null;
+function popOutForecast(date: string) {
+  const q = new URLSearchParams(location.search);
+  q.set('forecast', date);
+  window.open(`${location.pathname}?${q}#/`, `tradelens-forecast-${date}`, 'popup,width=640,height=900');
+}
+
 export function App({
   services,
   accounts,
@@ -312,6 +320,13 @@ export function App({
   const [forecastVersion, setForecastVersion] = useState(0);
   const forecasts: ForecastAccess = useMemo(() => ({ store: forecastStore, version: forecastVersion, open: (date) => (loadSuggestions(date), setForecastDay((f) => ({ open: true, date, shown: (f.shown ?? 0) + 1 }))) }), [forecastStore, forecastVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A forecast popped out into its own window opens straight away, filling it.
+  useEffect(() => {
+    if (!POPPED_FORECAST) return;
+    document.documentElement.classList.add('is-popout');
+    forecasts.open(POPPED_FORECAST);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // M opens a new Moment and F today's forecast, unless you're typing or another window is open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -390,8 +405,9 @@ export function App({
           setups={suggest.setups}
           mainRules={suggest.mainRules}
           setupRules={suggest.setupRules}
-          onClose={() => setForecastDay((f) => ({ ...f, open: false }))}
+          onClose={() => (POPPED_FORECAST ? close() : setForecastDay((f) => ({ ...f, open: false })))}
           onSaved={() => setForecastVersion((v) => v + 1)}
+          onPopOut={POPPED_FORECAST ? undefined : () => (popOutForecast(forecastDay.date), setForecastDay((f) => ({ ...f, open: false })))}
         />
       )}
       <MomentDialog

@@ -17,6 +17,8 @@ export interface ForecastStore {
   update(date: string, target: SectionTarget, change: { bias?: Bias | null; setups?: string[]; text: string; images: NewPair['images'] }): Promise<void>;
   /** Publishes (or unpublishes) the day's forecast; returns its link path while published. Notion only. */
   share?(date: string, on: boolean): Promise<{ path?: string }>;
+  /** The day as last read with its pairs (null = no forecast that day), or undefined if not read yet. */
+  cached?(date: string): Forecast | null | undefined;
 }
 
 async function call<T>(url: string, body?: unknown): Promise<T> {
@@ -29,13 +31,23 @@ async function call<T>(url: string, body?: unknown): Promise<T> {
 /** Forecasts in the Notion database whose name has "Forecast" in it, else a calendar (Forecast pages in a Master Calendar); one is created beside the journal on first save if there's none. */
 export function notionForecasts(base: string, connector: DataSourceConnector): ForecastStore {
   let found: Promise<string | undefined> | undefined;
+  // The last read of each day, so a day opens at once while it's read again.
+  const seen = new Map<string, Forecast | null>();
   const find = () => (found ??= connector.listDatasets().then((l) => (l.find((d) => /forecast/i.test(d.name)) ?? l.find((d) => /calendar/i.test(d.name)))?.id).catch((e) => ((found = undefined), Promise.reject(e))));
   return {
     async list(from, to, pairs) {
       const id = await find();
-      return id ? call<Forecast[]>(`${base}/forecasts?dataSourceId=${id}&from=${from}&to=${to}${pairs ? '&pairs=1' : ''}`) : [];
+      const l = id ? await call<Forecast[]>(`${base}/forecasts?dataSourceId=${id}&from=${from}&to=${to}${pairs ? '&pairs=1' : ''}`) : [];
+      if (pairs) {
+        // Every day read: a day with no forecast is known to be empty too.
+        for (let d = new Date(`${from}T00:00:00Z`); d.toISOString().slice(0, 10) <= to; d.setUTCDate(d.getUTCDate() + 1)) seen.set(d.toISOString().slice(0, 10), null);
+        for (const f of l) seen.set(f.date, f);
+      }
+      return l;
     },
+    cached: (date) => seen.get(date),
     async save(date, pairs, day, update) {
+      seen.delete(date);
       let id = await find();
       if (!id) {
         const near = centreTarget('trades') ?? (await connector.listDatasets())[0]?.id;
@@ -46,10 +58,12 @@ export function notionForecasts(base: string, connector: DataSourceConnector): F
       return call<{ url: string }>(`${base}/forecasts`, { dataSourceId: id, date, pairs, ...(day && { day }), ...(update && { update }) });
     },
     async removePair(date, index, pair) {
+      seen.delete(date);
       const id = await find();
       if (id) await call(`${base}/forecast-pair/remove`, { dataSourceId: id, date, index, pair });
     },
     async update(date, target, change) {
+      seen.delete(date);
       const id = await find();
       if (id) await call(`${base}/forecast-section`, { dataSourceId: id, date, target, ...change });
     },
