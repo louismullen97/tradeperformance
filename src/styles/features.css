@@ -5676,7 +5676,8 @@ span.page-lessons__chip { cursor: default; }
 .forecast-list__shots { display: flex; gap: 8px; overflow-x: auto; margin: 8px 0; }
 .forecast-list__shots img { max-height: 180px; border-radius: 8px; }
 .forecast-list__review { display: grid; gap: 12px; margin-top: 12px; }
-.after-charts .list__item { flex-wrap: wrap; gap: 8px; }
+.after-charts .list__item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.after-charts .list__main { flex: 1 1 200px; }
 
 /* Lab › Knowledge: collections */
 .knowledge { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
