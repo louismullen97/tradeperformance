@@ -114,6 +114,17 @@ export async function ensureColumn(client: NotionClient, dataSourceId: string, n
   return { propertyId: updated.properties[name].id };
 }
 
+/** Deletes a tag category (a multi-select column), only while no page in the database has a tag in it: nothing logged is lost. */
+export async function removeTagColumn(client: NotionClient, dataSourceId: string, propertyId: string): Promise<{ removed: true }> {
+  const ds = await client.retrieveDataSource(dataSourceId);
+  const prop = (Object.values(ds.properties) as NotionPropertySchema[]).find((p) => p.id === propertyId);
+  if (!prop || prop.type !== 'multi_select') throw new NotionApiError(400, 'bad_request', 'Only a tag category can be removed here.');
+  const used = await client.request<{ results: unknown[] }>('POST', `/data_sources/${encodeURIComponent(dataSourceId)}/query`, { page_size: 1, filter: { property: propertyId, multi_select: { is_not_empty: true } } });
+  if (used.results.length) throw new NotionApiError(409, 'in_use', `Some trades have "${prop.name}" tags. Clear them first, or remove the column in Notion.`);
+  await client.request('PATCH', `/data_sources/${encodeURIComponent(dataSourceId)}`, { properties: { [prop.name]: null } });
+  return { removed: true };
+}
+
 /** Moves a journal page to Notion's trash (restorable there for 30 days). Only pages of `dataSourceId`, so a stray id can't trash anything else. */
 export async function trashTradePage(client: NotionClient, dataSourceId: string, pageId: string): Promise<{ id: string }> {
   const page = await client.request<{ parent?: { data_source_id?: string }; in_trash?: boolean; archived?: boolean }>('GET', `/pages/${pageId}`);

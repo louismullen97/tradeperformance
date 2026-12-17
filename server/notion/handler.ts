@@ -4,7 +4,7 @@ import { createAsrPage, type CreateAsrRequest } from './asr';
 import { NotionApiError, NotionClient } from './client';
 import { upsertDailyPage, type SyncDailyRequest } from './daily';
 import { syncPlanPage, type SyncPlanRequest } from './plans';
-import { COLUMN_TYPES, ensureColumn, ensureTradeRelation, trashTradePage, updateTradePage, type ColumnType, type UpdateTradeRequest } from './trade';
+import { COLUMN_TYPES, ensureColumn, ensureTradeRelation, removeTagColumn, trashTradePage, updateTradePage, type ColumnType, type UpdateTradeRequest } from './trade';
 import { pageImages } from './images';
 import { createLabDatabase } from './lab';
 import { createForecastDatabase, listForecasts, removeForecastPair, saveForecast, updateForecastSection, type SaveForecastRequest } from './forecast';
@@ -140,7 +140,7 @@ function isDailyRequest(b: unknown): b is SyncDailyRequest {
 /** `path` is relative to /api/notion, e.g. `/data-sources`. */
 export async function handleNotionApi(request: Request, path: string, config: NotionApiConfig): Promise<Response> {
   path = path.replace(/\/+$/, '') || '/';
-  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations', '/columns', '/forecasts', '/forecast-pair/remove', '/forecast-section', '/forecast-database', '/trash', '/lab-project'].includes(path);
+  const isWrite = request.method === 'POST' && ['/reviews', '/daily', '/plans', '/trades', '/relations', '/columns', '/columns/remove', '/forecasts', '/forecast-pair/remove', '/forecast-section', '/forecast-database', '/trash', '/lab-project'].includes(path);
   if (request.method !== 'GET' && !isWrite) return json(405, { error: { code: 'method_not_allowed', message: 'Method not allowed' } });
 
   if (!config.token) {
@@ -200,6 +200,11 @@ export async function handleNotionApi(request: Request, path: string, config: No
           (r.options === undefined || (Array.isArray(r.options) && r.options.length <= 20 && r.options.every((o) => typeof o === 'string' && o.length <= 50 && !o.includes(','))));
         if (!ok) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, name, type, options? }.' } });
         return json(200, await ensureColumn(client, r!.dataSourceId!, r!.name!, r!.type!, r!.options));
+      }
+      if (path === '/columns/remove') {
+        const r = body as { dataSourceId?: string; propertyId?: string } | null;
+        if (!NOTION_ID.test(r?.dataSourceId ?? '') || typeof r?.propertyId !== 'string' || !r.propertyId || r.propertyId.length > 100) return json(400, { error: { code: 'bad_request', message: 'Expected { dataSourceId, propertyId }.' } });
+        return json(200, await removeTagColumn(client, r.dataSourceId!, r.propertyId));
       }
       if (path === '/relations') {
         const r = body as { dataSourceId?: string; tradesDataSourceId?: string } | null;
