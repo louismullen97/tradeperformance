@@ -1,4 +1,3 @@
-import { ClipsView } from '../clips/ClipsView';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { strategySetups } from '../../domain/analytics/strategy';
 import { journalLink } from '../../domain/journal/journalQuery';
@@ -14,12 +13,12 @@ import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { fmtDate, fmtR, Icon, signTone, Spinner } from '../../ui/primitives';
 import { TradeImages } from '../journal/TradeImages';
 import { pageLabel, type PageRow } from '../../domain/pages/pages';
-import { PagesView } from './PagesView';
+import { KnowledgeView, SHELF_EVENT } from './KnowledgeView';
+import { loadShelf, moveItem, saveShelf } from '../../domain/lessons/collections';
 import { ProjectsView } from './ProjectsView';
 import { labProjectFor, projectFindings, projectScope } from '../../domain/lab/projects';
 import { cleanTitle, deleteLesson, renameOnTrades, saveLesson, type LessonDraft, type LessonServices } from './saveLesson';
 
-const STAGE_LABEL: Record<LessonStage, string> = { Note: 'Notes', Draft: 'Drafts', Rule: 'Rules' };
 const STATUS_LABEL: Record<string, string> = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
 const EMPTY: LessonDraft = { title: '', stage: 'Draft', setup: null, rule: null, from: null, link: null, notes: null };
 
@@ -293,8 +292,10 @@ function LessonDetail({ lesson, trades, live, page, onPage, onEdit, onStage }: {
   );
 }
 
-type Area = 'knowledge' | 'pages' | 'tests';
-const AREA_LABEL: Record<Area, string> = { knowledge: 'Knowledge', pages: 'Pages', tests: 'Testing' };
+type Area = 'knowledge' | 'tests';
+const AREA_LABEL: Record<Area, string> = { knowledge: 'Knowledge', tests: 'Testing' };
+// Pages now live in Knowledge's collections: old links to the Pages tab open Knowledge.
+const areaOf = (q: URLSearchParams): Area => (q.has('lesson') || q.has('rule') || q.has('page') || q.get('tab') === 'knowledge' || q.get('tab') === 'pages' ? 'knowledge' : 'tests');
 
 /** Lab: Knowledge (notes become drafts, drafts with enough examples become rules), Pages and Testing. */
 export function LabPage({ trades: repo, services }: { trades: TradeRepository; services: LessonServices }) {
@@ -302,22 +303,19 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const [selected, setSelected] = useState<string | null>(params.get('lesson'));
-  const [area, setArea] = useState<Area>(params.has('lesson') || params.get('tab') === 'knowledge' ? 'knowledge' : params.get('tab') === 'pages' ? 'pages' : 'tests');
-  const [newPage, setNewPage] = useState(0);
+  const [area, setArea] = useState<Area>(areaOf(params));
   const [newProject, setNewProject] = useState(0);
   const [openPage, setOpenPage] = useState<string | null>(params.get('page'));
-  const [stage, setStage] = useState<LessonStage | null>(null);
-  const [editing, setEditing] = useState<{ lesson: Lesson | null; start: Partial<LessonDraft> } | null>(null);
+  // `place`: the collection a new note is filed in (null = Unsorted).
+  const [editing, setEditing] = useState<{ lesson: Lesson | null; start: Partial<LessonDraft>; place?: string | null } | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [shelf, setShelf] = useState<'lessons' | 'clips'>(params.get('shelf') === 'clips' ? 'clips' : 'lessons');
-  const detailRef = useRef<HTMLDivElement>(null);
   useEffect(() => void repo.list().then(setAll), [repo]);
   // Links into the Lab while you're already in it (a lesson's page, an adopted project's rule) switch tab too.
   useEffect(() => {
     const onHash = () => {
       const q = new URLSearchParams(location.hash.split('?')[1] ?? '');
       if (!location.hash.startsWith('#/lab') || location.hash.startsWith('#/lab/')) return;
-      setArea(q.has('lesson') || q.has('rule') || q.get('tab') === 'knowledge' ? 'knowledge' : q.get('tab') === 'pages' ? 'pages' : 'tests');
+      setArea(areaOf(q));
       if (q.get('lesson')) setSelected(q.get('lesson'));
     };
     addEventListener('hashchange', onHash);
@@ -343,17 +341,10 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
   const setups = useMemo(() => strategySetups(all ?? []).map((s) => s.label), [all]);
   if (!all || !lessons) return null;
 
-  const counts = Object.fromEntries(LESSON_STAGES.map((s) => [s, lessons.filter((l) => l.stage === s).length])) as Record<LessonStage, number>;
-  const current = lessons.find((l) => l.id === selected) ?? null;
-  // Start on the opened lesson's stage, else drafts, else whatever has lessons.
-  const tab = stage ?? current?.stage ?? (counts.Draft ? 'Draft' : counts.Rule ? 'Rule' : counts.Note ? 'Note' : 'Draft');
-  const list = lessons.filter((l) => l.stage === tab).sort((a, b) => a.title.localeCompare(b.title));
-  const shown = current && current.stage === tab ? current : (list[0] ?? null);
-  const select = (l: Lesson, scroll = false) => {
-    setSelected(l.id);
-    history.replaceState(null, '', `#/lab?lesson=${encodeURIComponent(l.id)}`);
-    // Phones stack the list above the lesson: bring the lesson into view.
-    if (scroll && matchMedia('(max-width: 860px)').matches) requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  const shown = lessons.find((l) => l.id === selected) ?? null;
+  const select = (id: string | null) => {
+    setSelected(id);
+    history.replaceState(null, '', id ? `#/lab?lesson=${encodeURIComponent(id)}` : '#/lab?tab=knowledge');
   };
   const goTo = (a: Area) => {
     setOpenPage(null);
@@ -361,11 +352,15 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
     history.replaceState(null, '', a === 'tests' ? '#/lab' : `#/lab?tab=${a}`);
   };
 
-  const save = async (draft: LessonDraft, existing: Lesson | null) => {
+  const save = async (draft: LessonDraft, existing: Lesson | null, place?: string | null) => {
     const saved = saveLesson(draft, existing, services);
+    const shelf = place && loadShelf();
+    if (shelf) {
+      saveShelf(moveItem(shelf, `lesson:${saved.id}`, place));
+      dispatchEvent(new Event(SHELF_EVENT));
+    }
     await reload();
-    setStage(saved.stage);
-    select(saved);
+    select(saved.id);
     if (existing && existing.title !== saved.title) {
       setNote('Renaming the lesson on its trades…');
       renameOnTrades(all, existing.title, saved.title, services)
@@ -387,19 +382,11 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
                 + New project
               </button>
             )
-          ) : area === 'knowledge' && shelf === 'clips' ? null : area === 'knowledge' ? (
-            <button className="btn btn--primary btn--sm" onClick={() => setEditing({ lesson: null, start: { stage: tab } })}>
-              + New {tab === 'Note' ? 'note' : 'lesson'}
-            </button>
-          ) : area === 'pages' ? (
-            <button className="btn btn--primary btn--sm" onClick={() => setNewPage((n) => n + 1)}>
-              + New page
-            </button>
           ) : null
         }
       />
       <div className="segmented lab-area" role="tablist" aria-label="Lab">
-        {(['tests', 'knowledge', 'pages'] as const).map((a) => (
+        {(['tests', 'knowledge'] as const).map((a) => (
           <button key={a} role="tab" aria-selected={area === a} className={area === a ? 'is-active' : ''} onClick={() => goTo(a)}>
             {AREA_LABEL[a]}
           </button>
@@ -410,98 +397,34 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
         <>
         <ProjectsView trades={all} repo={repo} live={services.live} newAt={newProject} onTrades={() => void repo.list().then(setAll)} />
         </>
-      ) : area === 'pages' ? (
-        <PagesView
+      ) : (
+        <KnowledgeView
           store={services.pages}
           remote={services.live}
-          newAt={newPage}
+          lessons={lessons}
+          trades={all}
           openId={openPage}
-          onLesson={(id) => {
-            setOpenPage(null);
-            setStage(null);
-            goTo('knowledge');
-            setSelected(id);
-            history.replaceState(null, '', `#/lab?lesson=${encodeURIComponent(id)}`);
-          }}
+          onLesson={select}
+          onNewLesson={(place) => setEditing({ lesson: null, start: { stage: 'Note' }, place })}
         />
-      ) : (
-        <>
-        <div className="segmented lab-shelf" role="tablist" aria-label="Knowledge">
-          {(['lessons', 'clips'] as const).map((k) => (
-            <button
-              key={k}
-              role="tab"
-              aria-selected={shelf === k}
-              className={shelf === k ? 'is-active' : ''}
-              onClick={() => {
-                setShelf(k);
-                history.replaceState(null, '', k === 'clips' ? '#/lab?tab=knowledge&shelf=clips' : '#/lab?tab=knowledge');
-              }}
-            >
-              {k === 'lessons' ? 'Lessons' : 'Clips'}
-            </button>
-          ))}
-        </div>
-        {shelf === 'clips' ? (
-          <ClipsView />
-        ) : lessons.length === 0 ? (
-        <div className="empty-state panel">
-          <span className="empty-state__icon">
-            <Icon name="book" size={20} />
-          </span>
-          <h2 className="section-title">Your first lesson</h2>
-          <p className="muted">Write what a trade or a webinar taught you. Then tag trades with it from the Journal (+ Lesson) and Tradelens adds up what it's worth across taken, missed and backtested trades.</p>
-          <button className="btn btn--primary" onClick={() => setEditing({ lesson: null, start: {} })}>
-            + New lesson
-          </button>
-        </div>
-      ) : (
-        <div className="lab-grid">
-          <section className="panel lab-list" aria-label="Knowledge">
-            <div className="segmented segmented--block" role="radiogroup" aria-label="Stage">
-              {LESSON_STAGES.map((s) => (
-                <button key={s} role="radio" aria-checked={tab === s} className={tab === s ? 'is-active' : ''} onClick={() => setStage(s)}>
-                  {STAGE_LABEL[s]} <span className="lab-list__n">{counts[s]}</span>
-                </button>
-              ))}
-            </div>
-            {list.map((l) => {
-              const ex = lessonExamples(l.title, all);
-              return (
-                <button key={l.id} className={`lab-item ${shown?.id === l.id ? 'is-active' : ''}`} onClick={() => select(l, true)} aria-current={shown?.id === l.id}>
-                  <span className="strong">{l.title}</span>
-                  <span className="small muted">
-                    {[l.setup, ex.trades.length ? `${ex.trades.length} example${ex.trades.length === 1 ? '' : 's'}` : l.stage === 'Note' ? l.from : 'No examples yet'].filter(Boolean).join(' · ')}
-                    {ex.trades.length > 0 && <span className={`strong ${signTone(ex.r)}`}> · {fmtR(ex.r)}</span>}
-                  </span>
-                </button>
-              );
-            })}
-            {!list.length && <p className="small muted lab-list__empty">No {STAGE_LABEL[tab].toLowerCase()} yet.</p>}
-            {tab === 'Note' && <p className="small muted lab-list__empty">Notes from webinars and study. Turn one into a lesson when you want to test it.</p>}
-          </section>
-          <div ref={detailRef} className="lab-detail">
-            {shown ? (
-              <LessonDetail
-                key={shown.id}
-                lesson={shown}
-                trades={all}
-                live={services.live}
-                page={shown.pageId ? services.pages.get(shown.pageId) : undefined}
-                onPage={(id) => {
-                  goTo('pages');
-                  setOpenPage(id);
-                }}
-                onEdit={(start = {}) => setEditing({ lesson: shown, start })} onStage={(s) => save({ ...shown, stage: s }, shown)} />
-            ) : (
-              <div className="panel lesson lesson--empty">
-                <p className="muted">Pick a lesson, or make a new one.</p>
-              </div>
-            )}
-          </div>
-        </div>
-        )}
-        </>
+      )}
+      {shown && !editing && (
+        <PageWindow open title={shown.stage} onClose={() => select(null)}>
+          <LessonDetail
+            key={shown.id}
+            lesson={shown}
+            trades={all}
+            live={services.live}
+            page={shown.pageId ? services.pages.get(shown.pageId) : undefined}
+            onPage={(id) => {
+              select(null);
+              setOpenPage(null);
+              requestAnimationFrame(() => setOpenPage(id));
+            }}
+            onEdit={(start = {}) => setEditing({ lesson: shown, start })}
+            onStage={(st) => save({ ...shown, stage: st }, shown)}
+          />
+        </PageWindow>
       )}
       {editing && (
         <LessonWindow
@@ -511,7 +434,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
           pages={services.pages.list('page')}
           live={services.live}
           onClose={() => setEditing(null)}
-          onSave={(draft) => save(draft, editing.lesson)}
+          onSave={(draft) => save(draft, editing.lesson, editing.place)}
           onDelete={
             editing.lesson
               ? async () => {

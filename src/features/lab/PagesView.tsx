@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { isType, pageTypes, rowToLesson, searchPages, textDoc, type PageRow } from '../../domain/pages/pages';
+import { pageTypes, rowToLesson, textDoc, type PageRow } from '../../domain/pages/pages';
 import type { PageStore, PageSync } from '../../sources/http/pages';
 import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { PageWindow } from '../../ui/PageWindow';
 import { PageClips } from '../clips/ClipsView';
-import { fmtDate, Icon } from '../../ui/primitives';
+import { Icon } from '../../ui/primitives';
 import { cleanTitle, saveLesson } from './saveLesson';
 
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -129,7 +129,7 @@ export function popOut(id: string, remote: boolean) {
   window.open(`${location.pathname}#/popout/page/${encodeURIComponent(id)}${remote ? '' : '?local=1'}`, `tradelens-page-${id}`, 'popup,width=600,height=900');
 }
 
-function PageWindowFor({ store, start, types, remote, onClose, onLesson }: { store: PageStore; start: Omit<PageRow, 'version' | 'updated_at'>; types: string[]; remote: boolean; onClose: () => void; onLesson?: (lessonId: string) => void }) {
+export function PageWindowFor({ store, start, types, remote, onClose, onLesson }: { store: PageStore; start: Omit<PageRow, 'version' | 'updated_at'>; types: string[]; remote: boolean; onClose: () => void; onLesson?: (lessonId: string) => void }) {
   const { state } = usePages(store, 'page');
   const saved = store.get(start.id);
   const [confirm, setConfirm] = useState(false);
@@ -176,110 +176,6 @@ function PageWindowFor({ store, start, types, remote, onClose, onLesson }: { sto
   );
 }
 
-function PageList({ pages, onOpen, showType }: { pages: PageRow[]; onOpen: (p: PageRow) => void; showType?: boolean }) {
-  return (
-    <ul className="page-list">
-      {pages.map((p) => (
-        <li key={p.id}>
-          <button type="button" onClick={() => onOpen(p)}>
-            <span className="small muted page-list__day">{fmtDate(p.day)}</span>
-            <span className="page-list__text">
-              <span className="strong">{p.title || (showType && p.type) || 'Untitled'}</span>
-              <span className="small muted">{[showType && p.title ? p.type : null, p.text.split('\n')[0]].filter(Boolean).join(' · ') || 'Empty page'}</span>
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Lab › Pages: one panel per type (Webinar, Trade recap…), each listing its pages by date. */
-export function PagesView({ store, remote, newAt, openId, onLesson }: {
-  store: PageStore;
-  remote: boolean;
-  /** Changes when "+ New page" is pressed. */
-  newAt: number;
-  /** A page to open, e.g. from a lesson's "From" link. */
-  openId?: string | null;
-  onLesson?: (lessonId: string) => void;
-}) {
-  const { pages } = usePages(store, 'page');
-  const [type, setType] = useState<string | null>(() => new URLSearchParams(location.hash.split('?')[1] ?? '').get('type'));
-  const [q, setQ] = useState('');
-  const [open, setOpen] = useState<Omit<PageRow, 'version' | 'updated_at'> | null>(null);
-  const types = useMemo(() => pageTypes(pages), [pages]);
-  useEffect(() => void store.pull(), [store]);
-  useEffect(() => {
-    if (newAt) setOpen(blankPage(type));
-  }, [newAt]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const p = openId ? store.get(openId) : undefined;
-    if (p) setOpen(p);
-  }, [openId, store]);
-  const pick = (t: string | null) => {
-    setType(t);
-    history.replaceState(null, '', t ? `#/lab?tab=pages&type=${encodeURIComponent(t)}` : '#/lab?tab=pages');
-  };
-  const found = q.trim() ? searchPages(pages, q) : null;
-  const inType = type ? pages.filter((p) => isType(p, type)) : null;
-
-  return (
-    <>
-      {pages.length === 0 ? (
-        <div className="empty-state panel">
-          <span className="empty-state__icon">
-            <Icon name="book" size={20} />
-          </span>
-          <h2 className="section-title">Your first page</h2>
-          <p className="muted">Notes from a webinar, your Sunday market breakdown, a coach's trade recap. Give each page a type and they collect into their own panel, newest first. Pop a page out to keep it beside the video while you write.</p>
-          <button className="btn btn--primary" onClick={() => setOpen(blankPage(null))}>
-            + New page
-          </button>
-        </div>
-      ) : (
-        <section className="pages">
-          <div className="pages__bar">
-            {type && !found && (
-              <button type="button" className="link small" onClick={() => pick(null)}>
-                <Icon name="arrowLeft" size={12} /> All types
-              </button>
-            )}
-            <input className="input input--sm pages__search" type="search" aria-label="Search pages" placeholder="Search pages" value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          {found ? (
-            found.length ? <PageList pages={found} onOpen={setOpen} showType /> : <p className="small muted">No pages match “{q.trim()}”.</p>
-          ) : inType ? (
-            <div className="panel pages__type">
-              <h2 className="section-title">{type}</h2>
-              {inType.length ? <PageList pages={inType} onOpen={setOpen} /> : <p className="small muted">No {type} pages yet.</p>}
-            </div>
-          ) : (
-            <>
-              <div className="page-types">
-                {types.map((t) => (
-                  <button key={t.name} type="button" className="panel page-type" onClick={() => pick(t.name)}>
-                    <span className="page-type__name">{t.name}</span>
-                    <span className="small muted">
-                      {t.count} page{t.count === 1 ? '' : 's'} · latest {fmtDate(t.latest)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <div className="panel pages__type">
-                <h2 className="section-title">Recent</h2>
-                <PageList pages={pages.slice(0, 8)} onOpen={setOpen} showType />
-              </div>
-            </>
-          )}
-        </section>
-      )}
-      {open && <PageWindowFor key={open.id} store={store} start={open} types={types.map((t) => t.name).filter((n) => n !== 'Other')} remote={remote} onClose={() => setOpen(null)} onLesson={onLesson} />}
-    </>
-  );
-}
-
-/** #/popout/page/<id>: the page alone in its own window. */
 export function PagePopout({ store, id, remote }: { store: PageStore; id: string; remote: boolean }) {
   const { pages, state } = usePages(store, 'page');
   const start = useMemo(() => store.get(id) ?? { ...blankPage(null), id }, []); // eslint-disable-line react-hooks/exhaustive-deps
