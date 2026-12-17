@@ -142,7 +142,12 @@ export function QuickLogDialog({
   const keep = useRef(false);
 
   // Your Trading Centre journal; Lab projects being tested can be picked instead.
-  const home = () => (datasets.some((d) => d.id === centreTarget('trades')) ? centreTarget('trades')! : datasets[0]?.id) || '';
+  // Never a test project, though one may hold your latest trade (datasets are sorted by it).
+  const home = () => {
+    const tests = new Set(loadLabProjects().map((p) => p.datasetId));
+    const centre = centreTarget('trades');
+    return (centre && !tests.has(centre) && datasets.some((d) => d.id === centre) ? centre : (datasets.find((d) => !tests.has(d.id)) ?? datasets[0])?.id) || '';
+  };
   // Projects still being tested, plus one opened from its own page whatever its verdict.
   const projects = useMemo(() => (open ? loadLabProjects().filter((p) => (p.verdict === 'Testing' && !p.archived) || p.datasetId === datasetId) : []), [open, datasetId]);
   const project = projects.find((p) => p.datasetId === datasetId) ?? null;
