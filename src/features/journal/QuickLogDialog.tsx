@@ -55,7 +55,7 @@ const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percenta
 /** A Lab test: its conditions must be filled in to compare like with like; no account or psychology (it isn't live). */
 const TEST_REQUIRED = new Set([...REQUIRED, 'trading_session', 'timeframe', 'entry_type']);
 const NOT_IN_TESTS = new Set(['account', 'pre_psychology_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'missed_reason']);
-const KIND_LABEL = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
+const KIND_LABEL = { taken: 'Taken', missed: 'Missed', backtest: 'Test' };
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');
 export { matchPair } from '../../ui/PairPicker';
@@ -127,10 +127,8 @@ export function QuickLogDialog({
   // Why the last background save failed, shown when the window reopens with that trade.
   const failed = useRef<string | null>(null);
   const [kind, setKind] = useState<keyof typeof KIND_LABEL>('taken');
-  // Opened from Testing: tests only, no live journal. More projects can take the same test, and a tick also logs it to the journal as missed.
-  const [fromLab, setFromLab] = useState(false);
+  // Places beside the first one (datasetId): test projects, or the journal next to a project.
   const [also, setAlso] = useState<string[]>([]);
-  const [missedToo, setMissedToo] = useState(false);
   // A Lab project's own tag categories (e.g. Management → Manual close): its multi-select columns no field uses.
   const [cats, setCats] = useState<{ id: string; name: string; options: string[] }[]>([]);
   const [catValues, setCatValues] = useState<Record<string, string[]>>({});
@@ -162,9 +160,7 @@ export function QuickLogDialog({
         setNotes('');
         doc.current = [];
         setStep(0);
-        setFromLab(!!lab);
         setAlso([]);
-        setMissedToo(false);
         setCatValues({});
       }
       keep.current = false;
@@ -255,7 +251,33 @@ export function QuickLogDialog({
   const testDb = !!project || /back.?test/i.test(datasets.find((d) => d.id === datasetId)?.name ?? '');
   const testOption = statusOption(/back.?test|^test/i) ?? (props?.trade_status?.nativeType === 'select' ? 'Backtest' : null);
   const noTest = kind === 'backtest' && !testOption && !testDb;
-  const kinds: (keyof typeof KIND_LABEL)[] = ['taken', ...(canMiss ? (['missed'] as const) : []), ...(kind === 'backtest' || statusOption(/back.?test|^test/i) ? (['backtest'] as const) : [])];
+  // Whether the journal itself can hold a test: known while it's the one being read, else remembered from then.
+  const [journalTests, setJournalTests] = useState(false);
+  const [journalMisses, setJournalMisses] = useState(false);
+  useEffect(() => {
+    if (!props || datasetId !== home()) return;
+    setJournalTests(!!statusOption(/back.?test|^test/i) || testDb);
+    setJournalMisses(canMiss);
+  }, [props, datasetId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const kinds: (keyof typeof KIND_LABEL)[] = ['taken', ...(journalMisses ? (['missed'] as const) : []), ...(kind === 'backtest' || journalTests || projects.length ? (['backtest'] as const) : [])];
+  // Where it goes: Taken and Missed always to the journal, plus any projects ticked; a test to every database ticked.
+  const picked = kind === 'backtest' ? [datasetId, ...also] : also;
+  const place = (ids: string[], k: keyof typeof KIND_LABEL) => {
+    // A project is read first when there is one, so its own tag categories show; the journal goes alongside.
+    const first = k === 'backtest' ? (ids.find((id) => id !== home()) ?? ids[0] ?? home()) : home();
+    setDatasetId(first);
+    setAlso(ids.filter((id) => id !== first && (k === 'backtest' || id !== home())));
+  };
+  const toggle = (id: string) => {
+    const next = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
+    if (kind === 'backtest' && !next.length) return;
+    place(next, kind);
+  };
+  const pickKind = (k: keyof typeof KIND_LABEL) => {
+    const ids = picked.filter((id) => id !== home());
+    setKind(k);
+    place(k === 'backtest' && !ids.length ? [journalTests || !projects.length ? home() : projects[0].datasetId] : ids, k);
+  };
   // A prefilled Missed (from a settled skip) falls back to Taken in a journal with no Missed status.
   useEffect(() => {
     if (props && kind === 'missed' && !canMiss) setKind('taken');
@@ -304,19 +326,20 @@ export function QuickLogDialog({
     const log = (f: Record<string, TradeFieldValue>) =>
       sync.log(ds, f, toNotion(props), { images: toLocal(ds.id) ? [] : images, notes: inColumn ? undefined : notes, columns: Object.fromEntries(picked.map((c) => [c.id, catValues[c.id]])) });
     // Each other project, and the journal's Missed copy, gets its own page written with that database's columns.
-    const copy = async (id: string, name: string, f: Record<string, TradeFieldValue>, asMissed: boolean) => {
+    const copy = async (id: string, name: string, f: Record<string, TradeFieldValue>, asTest: boolean) => {
       const p = await propsOf(id);
       // A project's own categories stay in that project.
       f = Object.fromEntries(Object.entries(f).filter(([k]) => !k.startsWith(CUSTOM_TAG_PREFIX)));
-      const status = asMissed ? (p.trade_status?.options?.find((o) => /miss/i.test(o)) ?? 'Missed') : f.trade_status;
+      const status = asTest ? (p.trade_status?.options?.find((o) => /back.?test|^test/i.test(o)) ?? 'Backtest') : f.trade_status;
       return sync.log({ id, name }, { ...f, trade_status: status ?? null, trade_notes: f.trade_notes ?? (notes.trim() || null) }, toNotion(p), { images: toLocal(id) ? [] : images });
     };
     // No Notion page to hold them: photos go to the account's image store, and the trade keeps their addresses.
     const first = toLocal(ds.id) && images.length ? Promise.all(images.map(uploadImage)).then((urls) => log({ ...fields, screenshots: urls })) : log(fields);
-    const copies = [...also.map((id) => ({ id, missed: false })), ...(project && missedToo ? [{ id: home(), missed: true }] : [])];
+    // The journal beside a project is a test there too; projects take the trade as it is.
+    const copies = also.map((id) => ({ id, asTest: id === home() }));
     const results = Promise.allSettled([
       first,
-      ...copies.map((c) => first.then(() => copy(c.id, c.missed ? (datasets.find((d) => d.id === c.id)?.name ?? 'Journal') : (projects.find((p) => p.datasetId === c.id)?.name ?? ''), fields, c.missed))),
+      ...copies.map((c) => first.then(() => copy(c.id, c.asTest ? (datasets.find((d) => d.id === c.id)?.name ?? 'Journal') : (projects.find((p) => p.datasetId === c.id)?.name ?? ''), fields, c.asTest))),
     ]);
     const saving = results.then((r) => {
       const bad = r.find((x) => x.status === 'rejected');
@@ -335,19 +358,9 @@ export function QuickLogDialog({
       failed.current = `Not saved${local ? '' : ' to Notion'}: ${plainError(bad.reason)} Your trade is still here.`;
       if (!ok) return;
       // Saved where it could be: reopen with only the places that failed, so nothing is logged twice.
-      const left = copies.filter((_, i) => r[i + 1].status === 'rejected');
-      const projectsLeft = left.filter((c) => !c.missed).map((c) => c.id);
-      if (projectsLeft.length) {
-        setDatasetId(projectsLeft[0]);
-        setAlso(projectsLeft.slice(1));
-        setMissedToo(left.some((c) => c.missed));
-      } else {
-        setFromLab(false);
-        setDatasetId(home());
-        setAlso([]);
-        setMissedToo(false);
-        setKind('missed');
-      }
+      // As tests: the trade itself is already in its first place.
+      setKind('backtest');
+      place(copies.filter((_, i) => r[i + 1].status === 'rejected').map((c) => c.id), 'backtest');
     });
     onSaving(saving);
     keep.current = false;
@@ -456,49 +469,25 @@ export function QuickLogDialog({
       <div className="moment-page" onPaste={(e) => e.clipboardData.files.length && void addFiles(e.clipboardData.files)}>
         {(kinds.length > 1 || projects.length > 0) && (
           <div className="moment-page__tags">
+            <span className="moment-page__group" role="radiogroup" aria-label="Trade type">
+              {kinds.map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} className={`tag-toggle tag-toggle--neutral ${kind === k ? 'is-active' : ''}`} onClick={() => pickKind(k)}>
+                  {KIND_LABEL[k]}
+                </button>
+              ))}
+            </span>
+            {/* A trade can also be a test in projects; a test can go in several (e.g. a recap that is also a 3 touch). Each gets its own page. */}
             {projects.length > 0 && (
-              <span className="moment-page__group" role="group" aria-label="Log to">
-                {!fromLab && (
-                  <button
-                    type="button"
-                    aria-pressed={!project}
-                    className={`tag-toggle tag-toggle--neutral ${!project ? 'is-active' : ''}`}
-                    onClick={() => {
-                      // The journal comes first, with any picked projects as tests beside it; tapping it again leaves just the projects.
-                      if (project) return setDatasetId(home()), setAlso([datasetId, ...also]), setMissedToo(false), setKind('taken');
-                      if (also.length) setDatasetId(also[0]), setAlso(also.slice(1)), setKind('backtest');
-                    }}
-                  >
+              <span className="moment-page__group" role="group" aria-label={kind === 'backtest' ? 'Test in' : 'Also a test in'}>
+                <span className="small muted">{kind === 'backtest' ? 'Test in' : 'Also a test in'}</span>
+                {kind === 'backtest' && journalTests && (
+                  <button type="button" aria-pressed={picked.includes(home())} className={`tag-toggle tag-toggle--neutral ${picked.includes(home()) ? 'is-active' : ''}`} onClick={() => toggle(home())}>
                     Journal
                   </button>
                 )}
-                {/* A test can go in several projects (e.g. a mentor's recap that is also a 3 touch): each gets its own page. */}
-                {projects.map((p) => {
-                  const on = p.datasetId === datasetId || also.includes(p.datasetId);
-                  const pick = () => {
-                    if (!on) return setAlso((a) => [...a, p.datasetId]);
-                    if (p.datasetId !== datasetId) return setAlso((a) => a.filter((x) => x !== p.datasetId));
-                    // Unpicking the first one: the next picked project takes its place (the last one stays picked).
-                    if (also.length) return setDatasetId(also[0]), setAlso(also.slice(1));
-                  };
-                  return (
-                    <button key={p.datasetId} type="button" aria-pressed={on} className={`tag-toggle tag-toggle--neutral ${on ? 'is-active' : ''}`} onClick={pick}>
-                      {p.name}
-                    </button>
-                  );
-                })}
-              </span>
-            )}
-            {project && datasets.length > 0 && (
-              <label className="quick-log__also-missed small">
-                <input type="checkbox" checked={missedToo} onChange={(e) => setMissedToo(e.target.checked)} /> Also log in my journal as a missed trade
-              </label>
-            )}
-            {kinds.length > 1 && !project && (
-              <span className="moment-page__group" role="radiogroup" aria-label="Trade type">
-                {kinds.map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={kind === k} className={`tag-toggle tag-toggle--neutral ${kind === k ? 'is-active' : ''}`} onClick={() => setKind(k)}>
-                    {KIND_LABEL[k]}
+                {projects.map((p) => (
+                  <button key={p.datasetId} type="button" aria-pressed={picked.includes(p.datasetId)} className={`tag-toggle tag-toggle--neutral ${picked.includes(p.datasetId) ? 'is-active' : ''}`} onClick={() => toggle(p.datasetId)}>
+                    {p.name}
                   </button>
                 ))}
               </span>
