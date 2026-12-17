@@ -72,17 +72,19 @@ export default function PageEditor({ doc, remote, editable = true, onChange, pla
       setGuides({ xs: widths.map((w) => r.left - el.getBoundingClientRect().left + w), hit: widths.findIndex((w) => Math.abs(r.width - w) <= 2) });
     };
     const move = () => requestAnimationFrame(draw);
+    // Pointer events: the resize handle can swallow mouseup, which left the line stuck on the photo.
+    const events = [['pointermove', move], ['pointerup', () => up()], ['pointercancel', () => up()], ['blur', () => up()]] as const;
     const up = () => {
-      for (const [t, f] of [['mousemove', move], ['touchmove', move], ['mouseup', up], ['touchend', up]] as const) removeEventListener(t, f);
+      for (const [t, f] of events) removeEventListener(t, f);
       setGuides(null);
     };
-    for (const [t, f] of [['mousemove', move], ['touchmove', move], ['mouseup', up], ['touchend', up]] as const) addEventListener(t, f);
+    for (const [t, f] of events) addEventListener(t, f);
     draw();
   };
   const dark = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
   return (
     // A photo pasted here goes into the text; the page around it mustn't also take it as an attachment.
-    <div className="page-editor" ref={box} onPaste={(e) => e.stopPropagation()} onMouseDownCapture={resizeStart} onTouchStartCapture={resizeStart}>
+    <div className="page-editor" ref={box} onPaste={(e) => e.stopPropagation()} onPointerDownCapture={resizeStart}>
       {guides?.xs.map((x, i) => <span key={i} className={`page-editor__guide ${i === guides.hit ? 'is-hit' : ''}`} style={{ left: x }} aria-hidden="true" />)}
       {uploads.length > 0 && (
         <div className="upload-rings" role="status" aria-label={uploads.every((u) => u.done) ? 'Photos saved' : 'Saving photos'}>

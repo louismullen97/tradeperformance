@@ -212,6 +212,18 @@ export function QuickLogDialog({
       setState({ kind: 'error', message: plainError(e, "Couldn't add that category.") });
     }
   };
+  // Removing one deletes its column, which the server allows only while no trade has a tag in it.
+  const removeCategory = async (c: { id: string; name: string }) => {
+    if (!window.confirm(`Remove the "${c.name}" category? Only an unused one can go: trades with its tags keep it.`)) return;
+    try {
+      const res = await fetch('/api/notion/columns/remove', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ dataSourceId: project?.datasetId ?? datasetId, propertyId: c.id }) });
+      if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? `HTTP ${res.status}`);
+      setCats((cs) => cs.filter((x) => x.id !== c.id));
+      setCatValues(({ [c.id]: _gone, ...rest }) => rest);
+    } catch (e) {
+      setState({ kind: 'error', message: plainError(e, "Couldn't remove that category.") });
+    }
+  };
   useEffect(() => {
     if (!open || !datasetId) return;
     setProps(null);
@@ -301,7 +313,7 @@ export function QuickLogDialog({
     };
     // No Notion page to hold them: photos go to the account's image store, and the trade keeps their addresses.
     const first = toLocal(ds.id) && images.length ? Promise.all(images.map(uploadImage)).then((urls) => log({ ...fields, screenshots: urls })) : log(fields);
-    const copies = project ? [...also.map((id) => ({ id, missed: false })), ...(missedToo ? [{ id: home(), missed: true }] : [])] : [];
+    const copies = [...also.map((id) => ({ id, missed: false })), ...(project && missedToo ? [{ id: home(), missed: true }] : [])];
     const results = Promise.allSettled([
       first,
       ...copies.map((c) => first.then(() => copy(c.id, c.missed ? (datasets.find((d) => d.id === c.id)?.name ?? 'Journal') : (projects.find((p) => p.datasetId === c.id)?.name ?? ''), fields, c.missed))),
@@ -447,7 +459,16 @@ export function QuickLogDialog({
             {projects.length > 0 && (
               <span className="moment-page__group" role="group" aria-label="Log to">
                 {!fromLab && (
-                  <button type="button" aria-pressed={!project} className={`tag-toggle tag-toggle--neutral ${!project ? 'is-active' : ''}`} onClick={() => (setDatasetId(home()), setAlso([]), setMissedToo(false), setKind('taken'))}>
+                  <button
+                    type="button"
+                    aria-pressed={!project}
+                    className={`tag-toggle tag-toggle--neutral ${!project ? 'is-active' : ''}`}
+                    onClick={() => {
+                      // The journal comes first, with any picked projects as tests beside it; tapping it again leaves just the projects.
+                      if (project) return setDatasetId(home()), setAlso([datasetId, ...also]), setMissedToo(false), setKind('taken');
+                      if (also.length) setDatasetId(also[0]), setAlso(also.slice(1)), setKind('backtest');
+                    }}
+                  >
                     Journal
                   </button>
                 )}
@@ -455,7 +476,6 @@ export function QuickLogDialog({
                 {projects.map((p) => {
                   const on = p.datasetId === datasetId || also.includes(p.datasetId);
                   const pick = () => {
-                    if (!project) return setDatasetId(p.datasetId), setKind('backtest');
                     if (!on) return setAlso((a) => [...a, p.datasetId]);
                     if (p.datasetId !== datasetId) return setAlso((a) => a.filter((x) => x !== p.datasetId));
                     // Unpicking the first one: the next picked project takes its place (the last one stays picked).
@@ -515,7 +535,20 @@ export function QuickLogDialog({
                 {current.cats && (
                   <div className="quick-log__cats">
                     {cats.map((c) => (
-                      <TagPicker key={c.id} label={c.name} tone="neutral" options={c.options} value={catValues[c.id] ?? []} onChange={(x) => setCatValues((v) => ({ ...v, [c.id]: x }))} />
+                      <div key={c.id} className="quick-log__cat">
+                        <TagPicker
+                          label={c.name}
+                          tone="neutral"
+                          options={c.options}
+                          value={catValues[c.id] ?? []}
+                          onChange={(x) => setCatValues((v) => ({ ...v, [c.id]: x }))}
+                          // This database's earlier trades with the same setup: their tags come up first.
+                          suggested={setupTags(history.filter((t) => t.source.datasetId === (project?.datasetId ?? datasetId)), `${CUSTOM_TAG_PREFIX}${c.name}`, String(values.setup ?? ''))}
+                        />
+                        <button type="button" className="icon-btn quick-log__cat-remove" aria-label={`Remove the ${c.name} category`} title="Remove category" onClick={() => void removeCategory(c)}>
+                          <Icon name="x" size={12} />
+                        </button>
+                      </div>
                     ))}
                     <form className="quick-log__new-cat" onSubmit={(e) => (e.preventDefault(), void addCategory())}>
                       <input className="input" value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder={cats.length ? '+ New category' : '+ New category, e.g. Management or Structure'} aria-label="New tag category" />
