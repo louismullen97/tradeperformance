@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCollection, moveItem, placeOf, removeCollection, seedShelf, withParts } from '../lessons/collections';
+import { addCollection, moveCollection, moveItem, placeOf, removeCollection, seedShelf, withParts } from '../lessons/collections';
 
 describe('knowledge collections', () => {
   it('seeds from page types, moves, orders and removes', () => {
@@ -19,6 +19,12 @@ describe('knowledge collections', () => {
     expect(s.collections[0].items).toEqual(['page:b']);
     s = moveItem(s, 'page:a', null);
     expect(placeOf(s, 'page:a')).toBeNull();
+    // Reorder: only among siblings.
+    const psych = addCollection(s, 'Psychology');
+    s = moveCollection(psych.shelf, psych.id, web);
+    expect(s.collections.filter((c) => !c.parent).map((c) => c.name)).toEqual(['Psychology', 'Webinar']);
+    expect(moveCollection(s, psych.id, part.id)).toBe(s);
+    s = removeCollection(s, psych.id);
     s = removeCollection(s, web);
     expect(s.collections).toEqual([]);
   });

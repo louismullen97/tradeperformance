@@ -5722,3 +5722,5 @@ span.page-lessons__chip { cursor: default; }
   .knowledge-item__move { grid-column: 2; justify-self: start; }
   .knowledge-main__search { margin-left: 0; width: 100%; }
 }
+.knowledge-tree__btn[draggable=true] { cursor: grab; }
+.knowledge-tree__btn.is-dragging { opacity: 0.4; }

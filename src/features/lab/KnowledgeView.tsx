@@ -4,6 +4,7 @@ import {
   addCollection,
   loadShelf,
   markOpened,
+  moveCollection,
   moveItem,
   placeOf,
   removeCollection,
@@ -64,6 +65,8 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Omit<PageRow, 'version' | 'updated_at'> | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
+  // A collection being dragged in the sidebar, to reorder it among its siblings.
+  const [dragCol, setDragCol] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [naming, setNaming] = useState<{ kind: 'new' | 'part' | 'rename'; text: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -166,8 +169,35 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
     if (current) update(moveItem(shelf, `page:${page.id}`, current.id));
     setOpen(page);
   };
+  const sibling = (id: string) => !!dragCol && dragCol !== id && col(dragCol)?.parent === col(id)?.parent;
+  const colDrag = (id: string) => ({
+    draggable: true,
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', id);
+      setDragCol(id);
+    },
+    onDragEnd: () => (setDragCol(null), setOver(null)),
+  });
   const treeBtn = (id: string, label: string) => (
-    <button key={id} type="button" className={`knowledge-tree__btn ${at === id ? 'is-active' : ''} ${over === `t:${id}` ? 'is-over' : ''}`} onClick={() => setAt(id)} {...(id !== 'all' ? target(`t:${id}`, id === 'none' ? null : id) : {})}>
+    <button
+      key={id}
+      type="button"
+      className={`knowledge-tree__btn ${at === id ? 'is-active' : ''} ${over === `t:${id}` ? 'is-over' : ''} ${dragCol === id ? 'is-dragging' : ''}`}
+      onClick={() => setAt(id)}
+      {...(col(id) ? colDrag(id) : {})}
+      {...(dragCol
+        ? sibling(id)
+          ? {
+              onDragOver: (e: DragEvent) => (e.preventDefault(), setOver(`t:${id}`)),
+              onDragLeave: () => setOver((o) => (o === `t:${id}` ? null : o)),
+              onDrop: (e: DragEvent) => (e.preventDefault(), update(moveCollection(shelf, dragCol, id)), setDragCol(null), setOver(null)),
+            }
+          : {}
+        : id !== 'all'
+          ? target(`t:${id}`, id === 'none' ? null : id)
+          : {})}
+    >
       <span className="knowledge-tree__name">{label}</span>
       <span className="small muted">{count(id)}</span>
     </button>
@@ -212,7 +242,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
               <h2 className="section-title">{at === 'all' ? 'Everything' : at === 'none' ? 'Unsorted' : current?.name}</h2>
             )}
             <p className="section-sub">
-              {at === 'all' ? 'Pages, lessons and clips from every collection.' : at === 'none' ? 'New clips and notes wait here until you file them.' : 'Drag rows into the order you want them.'}
+              {at === 'all' ? 'Pages, lessons and clips from every collection. Drag collections in the list to reorder them.' : at === 'none' ? 'New clips and notes wait here until you file them.' : 'Drag rows into the order you want them.'}
             </p>
           </div>
           <div className="knowledge-main__actions">
@@ -232,7 +262,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
         {current && (
           <div className="knowledge-main__manage small">
             {!current.parent && naming?.kind !== 'part' && (
-              <button type="button" className="link" onClick={() => setNaming({ kind: 'part', text: '' })}>
+              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setNaming({ kind: 'part', text: '' })}>
                 + Part
               </button>
             )}
@@ -241,19 +271,19 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
                 <input className="input input--sm" autoFocus aria-label="Part name" placeholder="e.g. Part 1 · Market structure" value={naming.text} maxLength={60} onChange={(e) => setNaming({ ...naming, text: e.target.value })} onBlur={submitName} />
               </form>
             )}
-            <button type="button" className="link" onClick={() => setNaming({ kind: 'rename', text: current.name })}>
+            <button type="button" className="btn btn--sm btn--ghost" onClick={() => setNaming({ kind: 'rename', text: current.name })}>
               Rename
             </button>
             <button
               type="button"
-              className={`link ${confirm ? 'num-loss' : ''}`}
+              className={`btn btn--sm btn--ghost ${confirm ? 'num-loss' : ''}`}
               onClick={() => {
                 if (!confirm) return setConfirm(true);
                 update(removeCollection(shelf, current.id));
                 setAt(current.parent ?? 'all');
               }}
             >
-              {confirm ? `Delete${current.parent ? '' : ' it and its parts'}? Items go to Unsorted. Tap again` : 'Delete'}
+              {confirm ? `Delete ${current.parent ? 'this part' : 'it and its parts'}? Items move to Unsorted. Tap again` : current.parent ? 'Delete part' : 'Delete collection'}
             </button>
           </div>
         )}
