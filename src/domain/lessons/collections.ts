@@ -80,3 +80,13 @@ export const renameCollection = (s: Shelf, id: string, name: string): Shelf => (
 export const removeCollection = (s: Shelf, id: string): Shelf => ({ ...s, collections: s.collections.filter((c) => c.id !== id && c.parent !== id) });
 
 export const markOpened = (s: Shelf, item: string): Shelf => (s.opened.includes(item) ? s : { ...s, opened: [...s.opened, item] });
+
+/** Puts collection `id` just before `before` (a sibling: both top-level, or parts of the same collection). */
+export function moveCollection(s: Shelf, id: string, before: string): Shelf {
+  const moving = s.collections.find((c) => c.id === id);
+  const target = s.collections.find((c) => c.id === before);
+  if (!moving || !target || id === before || moving.parent !== target.parent) return s;
+  const rest = s.collections.filter((c) => c.id !== id);
+  const at = rest.indexOf(target);
+  return { ...s, collections: [...rest.slice(0, at), moving, ...rest.slice(at)] };
+}
