@@ -167,25 +167,16 @@ export function SetupClips({ setup }: { setup: string }) {
   );
 }
 
-/** A Lab page's own clips: record or add straight into the page; they show in Knowledge › Clips too. */
+/** A Lab page's own clips: one Clip button, and what you record lands here (and in Knowledge › Clips). */
 export function PageClips({ pageId, ensure }: { pageId: string; ensure: () => void }) {
   const api = useClips();
   if (!api) return null;
   const clips = api.clips.filter((c) => c.page_id === pageId);
-  const go = (f: (id: string) => void) => () => (ensure(), f(pageId));
   return (
     <section className="page-clips" aria-label="Clips on this page">
-      <div className="page-clips__head">
-        <span className="small strong">
-          <Icon name="video" size={14} /> Clips{clips.length ? ` · ${clips.length}` : ''}
-        </span>
-        <button className="btn btn--sm btn--ghost" onClick={go(api.addVideo)}>
-          Add video
-        </button>
-        <button className="btn btn--sm btn--pill" onClick={go(api.start)} disabled={api.recording} title="Record clips from the webinar into this page">
-          {api.recording ? 'Recording…' : 'Clip'}
-        </button>
-      </div>
+      <button className="btn btn--sm btn--pill page-clips__btn" onClick={() => (ensure(), api.start(pageId))} disabled={api.recording} title="Record clips from the webinar into this page">
+        <Icon name="video" size={14} /> {api.recording ? 'Recording…' : 'Clip'}
+      </button>
       {clips.length > 0 && <ClipRows clips={clips} max={50} />}
     </section>
   );
