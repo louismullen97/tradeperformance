@@ -3,6 +3,7 @@ import { isType, pageTypes, rowToLesson, searchPages, textDoc, type PageRow } fr
 import type { PageStore, PageSync } from '../../sources/http/pages';
 import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { PageWindow } from '../../ui/PageWindow';
+import { PageClips } from '../clips/ClipsView';
 import { fmtDate, Icon } from '../../ui/primitives';
 import { cleanTitle, saveLesson } from './saveLesson';
 
@@ -117,6 +118,7 @@ export function PageSheet({ store, start, types, remote, onLesson }: { store: Pa
       </div>
       <input className="moment-page__title lesson-title" aria-label="Title" placeholder="Untitled" value={page.title} onChange={(e) => save({ title: e.target.value.slice(0, 120) })} autoFocus={isNew} />
       <PageLessons store={store} page={page} onOpen={onLesson} ensure={() => !store.get(page.id) && save({})} />
+      <PageClips pageId={page.id} ensure={() => !store.get(page.id) && save({})} />
       <LazyPageEditor doc={page.doc} remote={remote} placeholder="Write, paste photos, or type / for headings and lists" onChange={(doc, text) => save({ doc, text })} />
     </article>
   );

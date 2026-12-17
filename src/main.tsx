@@ -12,6 +12,7 @@ import { PageStore } from './sources/http/pages';
 import { ClipStore } from './sources/http/clips';
 import { LessonRows } from './features/lab/saveLesson';
 import { PagePopout } from './features/lab/PagesView';
+import { ClipsProvider } from './features/clips/ClipsProvider';
 import { SharedForecast } from './features/forecast/SharedForecast';
 import { SharedDayPage } from './features/review/SharedDayPage';
 import type { StrategyTest } from './domain/tests/tests';
@@ -128,7 +129,13 @@ async function main() {
   if (popout) {
     installMotion();
     const remote = !location.hash.includes('local=1');
-    return createRoot(document.getElementById('root')!).render(<PagePopout store={new PageStore(remote)} id={decodeURIComponent(popout[1])} remote={remote} />);
+    // Clips recorded here belong to this page and show in Knowledge › Clips too; tag suggestions come from this browser's trades.
+    const listTrades = () => new LocalStorageTradeRepository().list();
+    return createRoot(document.getElementById('root')!).render(
+      <ClipsProvider store={new ClipStore(remote)} trades={listTrades}>
+        <PagePopout store={new PageStore(remote)} id={decodeURIComponent(popout[1])} remote={remote} />
+      </ClipsProvider>,
+    );
   }
   const member = !!me && !me.owner;
   const { connector, status, demo } = await resolveConnector(me);

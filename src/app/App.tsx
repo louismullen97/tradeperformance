@@ -474,7 +474,7 @@ function ClipButton() {
   const api = useClips();
   if (!api) return null;
   return (
-    <button className="btn btn--sm btn--pill" onClick={api.start} disabled={api.recording} title="Clip a video (C)" aria-keyshortcuts="C">
+    <button className="btn btn--sm btn--pill" onClick={() => api.start()} disabled={api.recording} title="Clip a video (C)" aria-keyshortcuts="C">
       <Icon name="video" size={14} /> Clip
     </button>
   );
