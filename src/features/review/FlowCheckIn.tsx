@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { centreTarget } from '../../domain/centre/settings';
 import type { FlowEntry, FlowRepository } from '../../domain/flow/flow';
 import { plainError } from '../../domain/plainError';
@@ -17,6 +17,10 @@ export function FlowCheckIn({ date, repo, publishing, onAdded }: { date: string;
   const [slot, setSlot] = useState(slotNow);
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'saved'; score: number } | { kind: 'error'; message: string }>({ kind: 'idle' });
   const datasetId = centreTarget('flow');
+  // Today's check-ins, so the number already picked for this time of day shows outlined.
+  const [logged, setLogged] = useState<FlowEntry[]>([]);
+  useEffect(() => void repo.list().then((l) => setLogged(l.filter((e) => e.date === date))), [repo, date]);
+  const picked = logged.filter((e) => e.timeOfDay === slot).at(-1)?.score;
 
   // Live without a Flow Log there's nowhere to keep it: a local-only entry would vanish on the next load.
   if (publishing.live && !datasetId) return <p className="panel__body muted small">Connect a Flow Log database in <a className="link" href="#/settings">Settings</a> to log check-ins here.</p>;
@@ -36,6 +40,7 @@ export function FlowCheckIn({ date, repo, publishing, onAdded }: { date: string;
       // Same id shape as an import, so the next sync updates this entry instead of duplicating it.
       const entry: FlowEntry = { id: `notion:${source.datasetId}:${source.recordId}`, date, score, timeOfDay: slot, positive: [], negative: [], notes: null, source };
       await repo.upsertMany([entry]);
+      setLogged((l) => [...l, entry]);
       onAdded(entry);
       setState({ kind: 'saved', score });
     } catch (e) {
@@ -55,7 +60,13 @@ export function FlowCheckIn({ date, repo, publishing, onAdded }: { date: string;
       </div>
       <div className="score-picker" role="group" aria-label="Log a flow check-in, 1 to 10">
         {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-          <button key={n} className={`score-picker__btn score-picker__btn--${n >= 8 ? 'high' : n >= 5 ? 'medium' : 'low'}`} onClick={() => void log(n)} disabled={sending}>
+          <button
+            key={n}
+            className={`score-picker__btn score-picker__btn--${n >= 8 ? 'high' : n >= 5 ? 'medium' : 'low'} ${picked === n ? 'is-logged' : ''}`}
+            aria-label={picked === n ? `${n}, logged this ${slot.toLowerCase()}` : undefined}
+            onClick={() => void log(n)}
+            disabled={sending}
+          >
             {n}
           </button>
         ))}

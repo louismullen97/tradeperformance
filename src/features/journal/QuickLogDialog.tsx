@@ -184,24 +184,28 @@ export function QuickLogDialog({
     // In a project every multi-select but Tags is one of its own categories, whatever field its name looks like.
     // Psychology columns stay out: a test isn't live.
     const psych = new Set(Object.entries(cols).flatMap(([k, c]) => (NOT_IN_TESTS.has(k) ? [c] : [])));
-    const cat = (c: string, k?: string) => isProject(id) && byId.get(c)?.type === 'multi_select' && k !== 'tags' && c !== cols.tags && !psych.has(c);
+    // In the main journal a category is any multi-select Tradelens doesn't already read as a field (analytics keeps those as custom tag groups).
+    const mapped = new Set(Object.values(cols));
+    const cat = (c: string, k?: string) =>
+      byId.get(c)?.type === 'multi_select' && (isProject(id) ? k !== 'tags' && c !== cols.tags && !psych.has(c) : !mapped.has(c));
     return {
       props: Object.fromEntries(Object.entries(cols).flatMap(([k, c]) => (byId.has(c) && !cat(c, k) ? [[k, byId.get(c)!]] : []))) as Record<string, SourceProperty>,
       cats: schema.properties.filter((p) => cat(p.id)).map((p) => ({ id: p.id, name: p.name, options: p.options ?? [] })),
     };
   };
   const propsOf = async (id: string) => (await readJournal(id)).props;
-  // A new category is a new multi-select column in this project's database only, so its tags stay in the project.
+  // A new category is a new multi-select column in this journal's (or project's) database only.
   const addCategory = async () => {
     const name = newCat.trim();
-    if (!name || !project) return;
+    const target = project?.datasetId ?? datasetId;
+    if (!name || !target || (local && !project)) return;
     if (!/^[\w %&/().-]{1,60}$/.test(name)) return setState({ kind: 'error', message: 'Use letters, numbers and spaces for the category name.' });
     if (cats.some((c) => c.name.toLowerCase() === name.toLowerCase())) return setNewCat('');
     try {
-      const id = await ensureColumn('/api/notion', project.datasetId, name, 'multi_select');
+      const id = await ensureColumn('/api/notion', target, name, 'multi_select');
       // A category named like a built-in field ("Management") would be matched to it: keep it a tag category.
-      const cols = await sync.columnsFor(project.datasetId, await connector.getSchema(project.datasetId));
-      for (const [k, c] of Object.entries(cols)) if (c === id) await sync.addColumn(project.datasetId, k, '', name);
+      const cols = await sync.columnsFor(target, await connector.getSchema(target));
+      for (const [k, c] of Object.entries(cols)) if (c === id) await sync.addColumn(target, k, '', name);
       setCats((cs) => [...cs, { id, name, options: [] }]);
       setNewCat('');
     } catch (e) {
@@ -252,7 +256,7 @@ export function QuickLogDialog({
   const has = (k: string) => !!props?.[k] && (k !== 'missed_reason' || missedTrade) && (k !== 'tags' || !!project) && !(OLD_PRE.includes(k) && props.pre_positive_tags) && !((project || kind === 'backtest') && NOT_IN_TESTS.has(k));
   // A step with none of its columns in this journal is skipped; Context always has notes and photos.
   // A project's second step is its tags: its categories, even before any column has a value.
-  const steps = STEPS.map((st, i) => ({ ...st, title: project && i === 1 ? 'Tags' : st.title, cats: !!project && i === 1, fields: st.fields.filter(has), last: i === STEPS.length - 1 })).filter((st) => st.fields.length || st.cats || st.last);
+  const steps = STEPS.map((st, i) => ({ ...st, title: project && i === 1 ? 'Tags' : st.title, cats: (!!project || !local) && i === 1, fields: st.fields.filter(has), last: i === STEPS.length - 1 })).filter((st) => st.fields.length || st.cats || st.last);
   const at = Math.min(step, steps.length - 1);
   const current = steps[at];
   const set = (k: string, v: TradeFieldValue) => setValues((prev) => ({ ...prev, [k]: v }));
@@ -377,6 +381,15 @@ export function QuickLogDialog({
           </span>
         </div>
       );
+    // Several accounts on one trade: a multi-select column holds a list; a Tradelens journal keeps them as "A, B" (analytics splits it).
+    if (k === 'account' && (prop.type === 'multi_select' || (local && !project))) {
+      const picked = Array.isArray(v) ? v : typeof v === 'string' && v ? v.split(/\s*,\s*/) : [];
+      return (
+        <div key={k} className="field">
+          <TagPicker label={label} tone="neutral" options={prop.options ?? []} value={picked} onChange={(x) => set(k, !x.length ? null : prop.type === 'multi_select' ? x : x.join(', '))} />
+        </div>
+      );
+    }
     // Pairs (and, in a Tradelens journal, every text field): a search box with the values used before as buttons; a new one can be typed.
     // Pairs you've traded lately first, then the rest of the journal's.
     const choices = k === 'currency_pair' ? [...new Set([...pairs, ...(prop.options ?? [])])] : prop.options ?? [];
@@ -400,6 +413,7 @@ export function QuickLogDialog({
             </select>
             <Icon name="chevronDown" size={12} className="select__chevron" />
           </span>
+          {k === 'account' && <span className="small muted">One trade on several accounts? Change Account to Multi-select in Notion.</span>}
         </label>
       );
     const numeric = def.valueKind === 'number';
@@ -504,9 +518,9 @@ export function QuickLogDialog({
                       <TagPicker key={c.id} label={c.name} tone="neutral" options={c.options} value={catValues[c.id] ?? []} onChange={(x) => setCatValues((v) => ({ ...v, [c.id]: x }))} />
                     ))}
                     <form className="quick-log__new-cat" onSubmit={(e) => (e.preventDefault(), void addCategory())}>
-                      <input className="input" value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder={cats.length ? '+ New category' : '+ New category, e.g. Management or Structure'} aria-label="New tag category for this project" />
+                      <input className="input" value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder={cats.length ? '+ New category' : '+ New category, e.g. Management or Structure'} aria-label="New tag category" />
                     </form>
-                    <p className="small muted">Categories and their tags belong to {project?.name} only.</p>
+                    <p className="small muted">{project ? `Categories and their tags belong to ${project.name} only.` : 'Each category is its own tag column in your journal and its own filter in Analyse.'}</p>
                   </div>
                 )}
                 {current.last && (

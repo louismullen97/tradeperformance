@@ -19,8 +19,16 @@ export interface DailyReview {
   decisions: string | null;
   lesson: string | null;
   updatedAt: string;
+  /** Each forecast pair looked back on: what happened, how it was missed, and what to carry into tomorrow. */
+  pairs?: Record<string, PairReview>;
   /** Where the entry lives outside Tradelens, if anywhere. */
   source?: { kind: SourceKind; datasetId: string; datasetName: string; recordId: string; recordUrl?: string };
+}
+
+export interface PairReview {
+  happened?: string | null;
+  missed?: string | null;
+  tomorrow?: string | null;
 }
 
 export const DAILY_TAGS = {
@@ -43,7 +51,7 @@ export const emptyDaily = (date: string): DailyReview => ({
 });
 
 export const hasContent = (d: DailyReview) =>
-  d.performanceScore !== null || d.flowScore !== null || d.wins.length + d.mistakes.length + d.emotions.length > 0 || !!(d.observations || d.decisions || d.lesson);
+  d.performanceScore !== null || d.flowScore !== null || d.wins.length + d.mistakes.length + d.emotions.length > 0 || !!(d.observations || d.decisions || d.lesson) || Object.values(d.pairs ?? {}).some((p) => p.happened || p.missed || p.tomorrow);
 
 const text = (key: string, label: string, description: string, aliases: string[]): FieldDefinition => ({
   key,
@@ -148,7 +156,8 @@ export class LocalStorageDailyRepository implements DailyRepository {
       if (!cur) inserted++;
       else if (cur.updatedAt > e.updatedAt) continue;
       else updated++;
-      this.entries.set(e.date, { ...e, source: e.source ?? cur?.source });
+      // shortcut: pair notes live in Tradelens only (Notion's Daily database has no column for them); keep them when Notion's copy comes back.
+      this.entries.set(e.date, { ...e, source: e.source ?? cur?.source, pairs: e.pairs ?? cur?.pairs });
     }
     this.persist();
     return { inserted, updated };

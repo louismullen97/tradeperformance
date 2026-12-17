@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { performance } from '../../domain/analytics/analytics';
-import { pairOutcome, type Forecast, type ForecastWeek, type PairOutcome } from '../../domain/forecast/forecast';
+import { pairOutcome, type Forecast, type ForecastPair, type ForecastWeek, type PairOutcome } from '../../domain/forecast/forecast';
 import type { Moment } from '../../domain/moments/moments';
 import type { StandardTrade } from '../../domain/trades/types';
 import { plainError } from '../../domain/plainError';
@@ -31,7 +31,14 @@ const OUTCOME_LABEL = { taken: 'Taken', missed: 'Missed', avoided: 'Avoided', no
 const outcomeText = (o: PairOutcome) => (o.kind === 'taken' || o.kind === 'missed' ? `${OUTCOME_LABEL[o.kind]} ${fmtR(o.r)}` : OUTCOME_LABEL[o.kind]);
 
 /** The day's forecast, each pair with what came of it, worked out from your trades and Moments. */
-export function DayForecast({ access, date, trades, moments }: { access: ForecastAccess; date: string; trades: StandardTrade[]; moments: Moment[] }) {
+export function DayForecast({ access, date, trades, moments, review }: {
+  access: ForecastAccess;
+  date: string;
+  trades: StandardTrade[];
+  moments: Moment[];
+  /** The daily review's notes under each pair: what you forecast, then what happened. */
+  review?: (pair: ForecastPair, outcome: PairOutcome | null) => ReactNode;
+}) {
   const { list, error } = useForecasts(access, date, date);
   if (!list) return null;
   const fc = list[0];
@@ -69,7 +76,12 @@ export function DayForecast({ access, date, trades, moments }: { access: Forecas
                     {o && <span className={`forecast__outcome forecast__outcome--${o.kind}`}>{outcomeText(o)}</span>}
                   </summary>
                   {p.plan ? <p className="forecast__plan">{p.plan}</p> : <p className="muted small">No plan written.</p>}
-                  {!!p.charts && <p className="muted small">{p.charts} chart{p.charts === 1 ? '' : 's'} in Notion</p>}
+                  {p.images?.length ? (
+                    <div className="forecast-list__shots">
+                      {p.images.map((img) => <img key={img.url} src={img.url} alt={img.name ?? `${p.pair} forecast chart`} loading="lazy" />)}
+                    </div>
+                  ) : !!p.charts && <p className="muted small">{p.charts} chart{p.charts === 1 ? '' : 's'} in Notion</p>}
+                  {review?.(p, o)}
                 </details>
               </li>
             );
