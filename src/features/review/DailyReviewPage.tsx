@@ -2,7 +2,8 @@ import { useSlide } from '../../ui/motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dailyFlow, type FlowEntry, type FlowRepository } from '../../domain/flow/flow';
 import { dayRows } from '../../domain/review/centre';
-import { ASR_STEPS, DAILY_TAGS, emptyDaily, hasContent, type DailyRepository, type DailyReview } from '../../domain/review/daily';
+import { ASR_STEPS, DAILY_TAGS, emptyDaily, hasContent, type DailyRepository, type DailyReview, type PairReview } from '../../domain/review/daily';
+import { AfterCharts, awaitingAfter } from './AfterCharts';
 import type { SourceDataset } from '../../domain/source/types';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { isBacktest, isMissed, isTaken } from '../../domain/trades/status';
@@ -329,7 +330,30 @@ export function DailyReviewPage({
         <div className="daily-step__body" data-slide>
           {step === 0 && (
             <>
-              {forecasts && <DayForecast access={forecasts} date={date} trades={trades} moments={momentList} />}
+              {forecasts && (
+                <DayForecast
+                  access={forecasts}
+                  date={date}
+                  trades={trades}
+                  moments={momentList}
+                  review={(p, o) => {
+                    if (!o) return null; // A day still ahead: nothing has happened yet.
+                    const cur = entry.pairs?.[p.pair] ?? {};
+                    const set = (k: keyof PairReview) => (v: string | null) => update({ pairs: { ...entry.pairs, [p.pair]: { ...cur, [k]: v } } });
+                    const id = (k: string) => `daily:${date}:pair:${p.pair}:${k}`;
+                    return (
+                      <div className="forecast-list__review">
+                        <TextField label="What actually happened" placeholder="How price moved, and paste the chart." value={cur.happened ?? null} onChange={set('happened')} key={`h-${loads}`} bodyId={id('happened')} />
+                        {(o.kind === 'missed' || o.kind === 'none') && (
+                          <TextField label="How did I miss it?" placeholder="What you forecast, what happened, and why you weren't in." value={cur.missed ?? null} onChange={set('missed')} key={`m-${loads}`} bodyId={id('missed')} />
+                        )}
+                        <TextField label="For tomorrow" placeholder="What to look for next session." value={cur.tomorrow ?? null} onChange={set('tomorrow')} key={`t-${loads}`} bodyId={id('tomorrow')} />
+                      </div>
+                    );
+                  }}
+                />
+              )}
+              <AfterCharts key={date} trades={awaitingAfter(trades, stepDay(stepDay(date, -1), -1), stepDay(date, -1))} live={publishing.live} onEdit={editing.onEdit} />
               {moments && <DayMoments repo={moments.services.repo} trades={trades} day={date} onOpen={(m) => moments.open(m)} onNew={() => moments.open(null, date === todayIso() ? undefined : date)} />}
               {taken.length > 0 ? (
                 <section className="panel">

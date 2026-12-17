@@ -33,6 +33,7 @@ import { DaySummaries, DisciplinePanel, GapsPanel, MonthByMonth, PatternsPanel, 
 import { FocusAreas } from './FocusAreas';
 import { MissedTradeCards, RatingGapsPanel, TradeReviewCards } from './RatingReview';
 import { useTradeEditing } from './useTradeEditing';
+import { AfterCharts, awaitingAfter } from './AfterCharts';
 import { plainError } from '../../domain/plainError';
 import { ReflectionPanel, WeekChecklist, type WeekStep } from './WeeklyFlow';
 import { DecisionsPanel } from '../moments/DecisionsPanel';
@@ -695,6 +696,9 @@ function PeriodReview({
       ) : (
         <>
           {period === 'week' && <WeekChecklist weekKey={key} steps={weekSteps} active={step} onPick={pickStep} published={published} onPublish={() => setAsrOpen(true)} />}
+          {period === 'week' && step === 0 && all && (
+            <AfterCharts key={key} weekly trades={awaitingAfter(all, range.start, [range.end, new Date(Date.now() - 864e5).toLocaleDateString('en-CA')].sort()[0], true)} live={publishing.live} onEdit={editing.onEdit} />
+          )}
           {period === 'week' && step === 1 && decisions.total === 0 && missed.length === 0 && <p className="panel muted week-empty">No skipped or missed trades this week.</p>}
           {(period === 'week' ? WEEK_STEPS[step].keys : PERIOD_ORDER).map((k) => (
             <Fragment key={k}>

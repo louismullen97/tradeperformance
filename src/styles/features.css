@@ -5679,3 +5679,8 @@ span.page-lessons__chip { cursor: default; }
 .forecast__fold > summary::before { content: ''; width: 7px; height: 7px; border-right: 1.5px solid var(--text-3); border-bottom: 1.5px solid var(--text-3); rotate: -45deg; transition: rotate 0.15s var(--ease); }
 .forecast__fold[open] > summary::before { rotate: 45deg; }
 .forecast__fold > summary h3 { margin: 0; }
+.score-picker__btn.is-logged { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--text-1); }
+.forecast-list__shots { display: flex; gap: 8px; overflow-x: auto; margin: 8px 0; }
+.forecast-list__shots img { max-height: 180px; border-radius: 8px; }
+.forecast-list__review { display: grid; gap: 12px; margin-top: 12px; }
+.after-charts .list__item { flex-wrap: wrap; gap: 8px; }
