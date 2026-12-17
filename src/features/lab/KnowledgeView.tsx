@@ -31,7 +31,8 @@ export const SHELF_EVENT = 'tradelens:shelf';
 const SYNCED = 'tradelens:notion-synced';
 
 type Filter = 'all' | 'page' | LessonStage | 'clip';
-const FILTERS: [Filter, string][] = [['all', 'All'], ['page', 'Pages'], ['Note', 'Notes'], ['Draft', 'Drafts'], ['Rule', 'Rules'], ['clip', 'Clips']];
+// One thing you write, a page; a lesson is a page's idea you're testing, a rule one that passed.
+const FILTERS: [Filter, string][] = [['all', 'All'], ['page', 'Pages'], ['Draft', 'Lessons'], ['Rule', 'Rules'], ['clip', 'Clips']];
 interface Item {
   key: string;
   kind: 'page' | 'lesson' | 'clip';
@@ -47,7 +48,7 @@ interface Item {
  * Lab › Knowledge: collections (and their parts) holding pages, lessons and clips in your order. Drag a row by its
  * handle to reorder it, or onto a collection to move it. Deleted collections leave their items in a hidden Archive.
  */
-export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson, onNewLesson }: {
+export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson }: {
   store: PageStore;
   remote: boolean;
   lessons: Lesson[];
@@ -55,8 +56,6 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   /** A page to open, e.g. from a lesson's "From" link. */
   openId?: string | null;
   onLesson: (id: string) => void;
-  /** "+ New note", to be filed in this collection (null = Unsorted). */
-  onNewLesson: (collection: string | null) => void;
 }) {
   const { pages } = usePages(store, 'page');
   const clipsApi = useClips();
@@ -115,7 +114,9 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
       ...lessons.map((l) => {
         const ex = lessonExamples(l.title, trades);
         const n = ex.trades.length;
-        return { key: `lesson:${l.id}`, kind: 'lesson' as const, stage: l.stage, title: l.title, sub: [l.setup, n ? `${n} example${n === 1 ? '' : 's'}` : l.stage === 'Note' ? l.from : 'No examples yet'].filter(Boolean).join(' · '), r: n ? ex.r : undefined, day: '', open: opened(`lesson:${l.id}`, () => onLesson(l.id)) };
+        // Older notes read as pages: they're writing, not yet something you test.
+        if (l.stage === 'Note') return { key: `lesson:${l.id}`, kind: 'page' as const, title: l.title, sub: l.from ?? 'Page', day: '', open: opened(`lesson:${l.id}`, () => onLesson(l.id)) };
+        return { key: `lesson:${l.id}`, kind: 'lesson' as const, stage: l.stage, title: l.title, sub: [l.setup, n ? `${n} example${n === 1 ? '' : 's'}` : 'No examples yet'].filter(Boolean).join(' · '), r: n ? ex.r : undefined, day: '', open: opened(`lesson:${l.id}`, () => onLesson(l.id)) };
       }),
       ...(clips ?? []).map((c) => ({ key: `clip:${c.id}`, kind: 'clip' as const, title: c.title || 'Clip', sub: [fmtLength(c.duration), c.source.label].filter(Boolean).join(' · '), day: c.day, open: opened(`clip:${c.id}`, () => clipsApi?.open(c)) })),
     ];
@@ -234,15 +235,12 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
               <h2 className="section-title">{at === 'all' ? 'Everything' : at === 'none' ? 'Unsorted' : current?.name}</h2>
             )}
             <p className="section-sub">
-              {at === 'all' ? 'Pages, lessons and clips from every collection. Drag a collection by its handle to reorder it.' : at === 'none' ? 'New clips and notes wait here until you file them.' : at === ARCHIVE ? 'Kept from deleted collections. Move anything back with Move to.' : 'Drag rows by the handle into the order you want them.'}
+              {at === 'all' ? 'Pages, lessons and clips from every collection. Drag a collection by its handle to reorder it.' : at === 'none' ? 'New pages and clips wait here until you file them.' : at === ARCHIVE ? 'Kept from deleted collections. Move anything back with Move to.' : 'Drag rows by the handle into the order you want them.'}
             </p>
           </div>
           <div className="knowledge-main__actions">
             <button type="button" className="btn btn--sm btn--primary" onClick={newPage}>
               + Page
-            </button>
-            <button type="button" className="btn btn--sm" onClick={() => onNewLesson(current?.id ?? null)}>
-              + Note
             </button>
             {clipsApi && (
               <button type="button" className="btn btn--sm" onClick={() => clipsApi.start()} disabled={clipsApi.recording}>
@@ -345,7 +343,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
           </ul>
         ) : (
           <p className="muted small knowledge-main__empty">
-            {scope.length ? 'Nothing matches.' : at === 'all' ? 'Write a page, a note or clip a video to start.' : 'Nothing here yet. Drag something onto it, or add a page here.'}
+            {scope.length ? 'Nothing matches.' : at === 'all' ? 'Write a page or clip a video to start.' : 'Nothing here yet. Drag something onto it, or add a page here.'}
           </p>
         )}
       </section>
