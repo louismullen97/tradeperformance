@@ -163,7 +163,7 @@ export function ProjectPage({ datasetId, tab, trades: repo, sync, connector, liv
                   <button
                     className="btn btn--ghost btn--sm num-loss"
                     onClick={async () => {
-                      if (!confirm(`Delete "${p.name}" and its ${n} test${n === 1 ? '' : 's'} from Tradelens for good? Its Notion database is kept, and syncs will skip it.`)) return;
+                      if (!confirm(`Delete "${p.name}" and its ${n} test${n === 1 ? '' : 's'} from Taurus for good? Its Notion database is kept, and syncs will skip it.`)) return;
                       // Skipped by syncs first, so its tests can't come back in as live trades.
                       setExcluded(p.datasetId, true);
                       await repo.removeDataset(p.datasetId);

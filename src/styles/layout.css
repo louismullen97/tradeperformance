@@ -33,6 +33,14 @@
   text-decoration: none;
   border-radius: var(--radius-sm);
 }
+.sidebar__word {
+  font-family: 'Archivo', var(--font-sans, system-ui), sans-serif;
+  font-stretch: 125%;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  margin-right: -0.16em;
+}
 .sidebar__nav {
   display: grid;
   gap: var(--space-5);

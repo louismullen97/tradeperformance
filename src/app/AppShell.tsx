@@ -89,7 +89,7 @@ export function AppShell({
       <aside className="sidebar" aria-label="Main navigation">
         <a className="sidebar__brand" href="#/overview">
           <Logo />
-          <span>Tradelens</span>
+          <span className="sidebar__word">TAURUS</span>
         </a>
         <nav className="sidebar__nav">
           <div className="sidebar__group">

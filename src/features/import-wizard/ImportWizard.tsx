@@ -20,7 +20,7 @@ export function ImportWizard({ services }: { services: ImportServices }) {
     <div className="wizard" ref={top}>
       <PageHeader
         title="Import a database"
-        description={<>For a database the Trading Centre didn't find: pick it, match its properties to Tradelens fields and review the data before importing. <a href="#/settings">Back to Settings</a></>}
+        description={<>For a database the Trading Centre didn't find: pick it, match its properties to Taurus fields and review the data before importing. <a href="#/settings">Back to Settings</a></>}
         actions={<Stepper step={wizard.step} />}
       />
 

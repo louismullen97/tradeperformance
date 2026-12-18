@@ -248,7 +248,7 @@ export function App({
     // Testers always, and you when Settings says so: the trade is saved in Tradelens, not Notion.
     const local = member || (!demo && logsToTradelens());
     setLocalTrades(local ? all : undefined);
-    if (local) return setJournals([{ id: LOCAL_JOURNAL, name: 'Tradelens journal' }]);
+    if (local) return setJournals([{ id: LOCAL_JOURNAL, name: 'Taurus journal' }]);
     if (!all.some((t) => t.source.kind === 'notion')) return void (location.hash = '#/settings');
     setJournals([...new Map([...all].sort((a, b) => b.trade_date.localeCompare(a.trade_date)).filter((t) => t.source.kind === 'notion').map((t) => [t.source.datasetId, { id: t.source.datasetId, name: t.source.datasetName }])).values()]);
   };
@@ -382,7 +382,7 @@ export function App({
       }
       connection={{
         live: !demo,
-        title: member ? `Tradelens · ${account?.email ?? 'Your account'}` : demo ? 'Notion · Demo workspace' : `Notion · ${status.workspace ?? 'Connected'}`,
+        title: member ? `Taurus · ${account?.email ?? 'Your account'}` : demo ? 'Notion · Demo workspace' : `Notion · ${status.workspace ?? 'Connected'}`,
         subtitle: member ? 'Your account' : demo ? 'Demo data' : 'Live',
         sync: onSync
           ? {

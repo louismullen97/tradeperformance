@@ -31,7 +31,7 @@ export function TradingCentreCard({ services, onOpenWizard }: { services: Import
   /** Switch a trade journal on or off. Off removes its trades from Tradelens (Notion is untouched). */
   const toggle = async (d: Detection) => {
     const off = !excluded.includes(d.dataset.id);
-    if (off && !window.confirm(`Stop using “${d.dataset.name}” in Tradelens? Its trades are removed from your journal and stats, and syncs skip it until you switch it back on. Nothing changes in Notion.`)) return;
+    if (off && !window.confirm(`Stop using “${d.dataset.name}” in Taurus? Its trades are removed from your journal and stats, and syncs skip it until you switch it back on. Nothing changes in Notion.`)) return;
     setExcluded(d.dataset.id, off);
     setExcludedIds(loadCentre().excluded ?? []);
     if (off) {
@@ -76,7 +76,7 @@ export function TradingCentreCard({ services, onOpenWizard }: { services: Import
           <div>
             <h2 className="section-title">Trading Centre</h2>
             <p className="section-sub">
-              Share your Trading Centre page with Tradelens and every database on it is recognised and synced in one go — no mapping needed.
+              Share your Trading Centre page with Taurus and every database on it is recognised and synced in one go — no mapping needed.
               {lastSync && <> Last synced {relativeTime(lastSync)}.</>}
             </p>
           </div>
@@ -116,7 +116,7 @@ export function TradingCentreCard({ services, onOpenWizard }: { services: Import
                 {excluded.includes(d.dataset.id) ? outcomeText({ status: 'off' }, d) : outcomeText(outcomes[d.dataset.id], d)}
               </span>
               {d.role === 'trades' && (
-                <label className="switch small" title={excluded.includes(d.dataset.id) ? 'Switched off — click to use this journal again' : 'Used in Tradelens — click to switch off'}>
+                <label className="switch small" title={excluded.includes(d.dataset.id) ? 'Switched off — click to use this journal again' : 'Used in Taurus — click to switch off'}>
                   <input type="checkbox" checked={!excluded.includes(d.dataset.id)} onChange={() => void toggle(d)} disabled={busy !== null} />
                   <span>{excluded.includes(d.dataset.id) ? 'Off' : 'On'}</span>
                 </label>
@@ -137,7 +137,7 @@ export function TradingCentreCard({ services, onOpenWizard }: { services: Import
               </span>
             </li>
           ))}
-          {detections.length === 0 && <li className="centre-row muted">No databases are shared with Tradelens yet. In Notion, open your Trading Centre page → ••• → Connections → add Tradelens.</li>}
+          {detections.length === 0 && <li className="centre-row muted">No databases are shared with Taurus yet. In Notion, open your Trading Centre page → ••• → Connections → add Taurus.</li>}
         </ul>
       )}
     </section>

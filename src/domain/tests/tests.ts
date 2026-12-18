@@ -27,7 +27,7 @@ const field = (key: string, label: string, aliases: string[], description: strin
 
 export const TEST_FIELDS: readonly FieldDefinition[] = [
   { key: 'title', label: 'Test', description: 'The question, in a few words.', required: true, valueKind: 'string', group: 'core', aliases: ['Name', 'Title', 'Test'], example: '3 Touch in London' },
-  field('filter', 'Filter', ['Filter', 'Query'], 'Which trades count, as a journal filter (set by Tradelens).'),
+  field('filter', 'Filter', ['Filter', 'Query'], 'Which trades count, as a journal filter (set by Taurus).'),
   field('goal', 'Goal', ['Goal', 'Trades needed', 'Sample'], 'Backtests to log before deciding.', 'number'),
   field('target', 'Target R', ['Target R', 'Target', 'Target avg R'], 'The average R that would make it worth adopting.', 'number'),
   field('verdict', 'Verdict', ['Verdict', 'Decision', 'Status'], 'Adopt, Keep testing or Drop.'),

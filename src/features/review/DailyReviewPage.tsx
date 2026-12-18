@@ -487,7 +487,7 @@ export function DailyReviewPage({
 
       <footer className="daily-form__foot daily-save">
         {publishing.live && centreDaily ? (
-          <span className="muted small">Saves as you go, to Tradelens and your Daily reviews database in Notion.</span>
+          <span className="muted small">Saves as you go, to Taurus and your Daily reviews database in Notion.</span>
         ) : publishing.live ? (
           <div className="daily-sync">
             <label className="check">
@@ -516,7 +516,7 @@ export function DailyReviewPage({
             )}
           </div>
         ) : (
-          <span className="muted small">Saves as you go in Tradelens. Connect Notion to also sync to a Daily reviews database.</span>
+          <span className="muted small">Saves as you go in Taurus. Connect Notion to also sync to a Daily reviews database.</span>
         )}
         <div className="daily-form__actions">
           {sync.kind === 'saved' && (

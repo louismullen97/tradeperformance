@@ -67,7 +67,7 @@ async function columnsOf(sql: Sql, table: Table): Promise<string[]> {
  *   POST /api/db/images, GET /api/db/images/:id
  */
 export async function handleDbApi(request: Request, path: string, sql: Sql | undefined, blobs: BlobStore | undefined, user = OWNER): Promise<Response> {
-  if (!sql) return err(503, 'no_database', 'The Tradelens database is not set up on this site yet.');
+  if (!sql) return err(503, 'no_database', 'The Taurus database is not set up on this site yet.');
   await migrate(sql);
   const method = request.method;
 

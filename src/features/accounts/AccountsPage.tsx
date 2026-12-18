@@ -45,7 +45,7 @@ export function AccountsPage({
     const page = a.profile?.source.kind === 'notion' && send ? a.profile : null;
     const msg = page
       ? `Remove ${a.name}? Its page in your Accounts database moves to Notion's trash (restorable for 30 days). Trades tagged ${a.name} keep their tag.`
-      : `Remove ${a.name} from Tradelens? Trades tagged ${a.name} keep their tag; the account just stops being listed. You can show it again at the bottom of this page.`;
+      : `Remove ${a.name} from Taurus? Trades tagged ${a.name} keep their tag; the account just stops being listed. You can show it again at the bottom of this page.`;
     if (!window.confirm(msg)) return;
     setError(null);
     try {

@@ -36,7 +36,7 @@ export function DatabaseCard() {
     <section className="panel db-card">
       <header className="panel__head">
         <div>
-          <h2 className="section-title">Tradelens database (trial)</h2>
+          <h2 className="section-title">Taurus database (trial)</h2>
           <p className="small muted">Your trades are copied here from Notion after every sync. Notion stays the source of truth for now, and edits still go to Notion.</p>
         </div>
         {status?.ok && (

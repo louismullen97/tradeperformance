@@ -87,7 +87,7 @@ export async function serveWidget(request: Request, widget: string, env: AppEnv)
   const loaded = await loadTrades(env).catch((e: unknown) => {
     throw new Error(`Couldn't read your journal from Notion: ${e instanceof Error ? e.message : 'unknown error'}`);
   });
-  if (!loaded) return json(409, { error: { code: 'not_configured', message: 'Open Tradelens once and sync your Trading Centre — then this widget will fill in.' } });
+  if (!loaded) return json(409, { error: { code: 'not_configured', message: 'Open Taurus once and sync your Trading Centre — then this widget will fill in.' } });
 
   const today = new Date().toISOString().slice(0, 10);
   let data: WidgetData;

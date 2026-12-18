@@ -140,7 +140,7 @@ export function TradeCards({ trades, ...edit }: { trades: StandardTrade[] } & Tr
     <>
       {unsaved.length > 0 && (
         <p className="notice notice--error rate-error" role="alert">
-          <Icon name="alert" size={14} /> {unsaved.length} trade{unsaved.length === 1 ? '' : 's'} saved in Tradelens but not yet in Notion.{' '}
+          <Icon name="alert" size={14} /> {unsaved.length} trade{unsaved.length === 1 ? '' : 's'} saved in Taurus but not yet in Notion.{' '}
           <button className="btn btn--ghost btn--sm" onClick={edit.onRetry}>
             Retry
           </button>

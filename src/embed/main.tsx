@@ -139,7 +139,7 @@ function Widget() {
     <div className="w">
       <div className="w__head">
         <span className="w__title">{TITLES[d.kind]?.(d) ?? ''}</span>
-        <span className="w__meta">Tradelens · {ago(d.updatedAt)}</span>
+        <span className="w__meta">Taurus · {ago(d.updatedAt)}</span>
       </div>
       {d.kind === 'month' && <Month d={d} />}
       {d.kind === 'equity' && <Equity d={d} />}

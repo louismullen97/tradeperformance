@@ -326,7 +326,7 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
   {
     key: 'review_status',
     label: 'Review status',
-    description: 'Pending review → Ready for weekly review → Reviewed. Set by Tradelens.',
+    description: 'Pending review → Ready for weekly review → Reviewed. Set by Taurus.',
     required: false,
     valueKind: 'string',
     group: 'meta',
