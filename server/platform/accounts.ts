@@ -58,8 +58,8 @@ async function sendCode(env: AppEnv, email: string, code: string): Promise<boole
     body: JSON.stringify({
       from: env.MAIL_FROM,
       to: [email],
-      subject: `${code} is your Tradelens code`,
-      text: `Your Tradelens sign-in code is ${code}.\n\nIt works for ${CODE_MINUTES} minutes. If you didn't ask for it, ignore this email.`,
+      subject: `${code} is your Taurus code`,
+      text: `Your Taurus sign-in code is ${code}.\n\nIt works for ${CODE_MINUTES} minutes. If you didn't ask for it, ignore this email.`,
     }),
   });
   return res.ok;
@@ -70,7 +70,7 @@ export async function handleAuthApi(request: Request, path: string, env: AppEnv)
   // A JSON body can't be sent by another site's form, so nobody can sign a visitor in to the wrong account.
   if (request.method === 'POST' && !(request.headers.get('Content-Type') ?? '').includes('application/json')) return err(415, 'bad_request', 'Send JSON.');
   const sql = env.db;
-  if (!sql) return err(503, 'no_database', 'Accounts need the Tradelens database, which is not set up on this site yet.');
+  if (!sql) return err(503, 'no_database', 'Accounts need the Taurus database, which is not set up on this site yet.');
   await migrate(sql);
 
   if (path === '/email/start' && request.method === 'POST') {

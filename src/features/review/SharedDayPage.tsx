@@ -76,7 +76,7 @@ export function SharedDayPage({ token }: { token: string }) {
   return (
     <main className="shared-fc">
       <header className="shared-fc__head">
-        <span className="shared-fc__brand">Tradelens</span>
+        <span className="shared-fc__brand">Taurus</span>
         <h1 className="shared-fc__title">Daily review</h1>
         <p className="shared-fc__date">{longDate(day.date)}</p>
       </header>
@@ -137,7 +137,7 @@ export function SharedDayPage({ token }: { token: string }) {
           ))}
         </section>
       )}
-      <footer className="shared-fc__foot muted small">Shared from Tradelens · read-only</footer>
+      <footer className="shared-fc__foot muted small">Shared from Taurus · read-only</footer>
     </main>
   );
 }

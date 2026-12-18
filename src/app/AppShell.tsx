@@ -39,10 +39,11 @@ function syncLine(s: SyncStatus): string {
 }
 
 function Logo() {
+  // Taurus "pause" mark: horns and head never touch.
   return (
-    <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
-      <rect x="1" y="1" width="20" height="20" rx="6" fill="currentColor" opacity="0.12" />
-      <path d="M5.5 14.5l3.5-4 3 2.5 4.5-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="30" height="30" viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">
+      <path d="M2 2C4 34 24 46 50 46C76 46 96 34 98 2C88 24 70 32 50 32C30 32 12 24 2 2Z" />
+      <path d="M20 52Q50 64 80 52C78 70 70 83 62 92Q50 100 38 92C30 83 22 70 20 52Z" />
     </svg>
   );
 }
@@ -89,7 +90,7 @@ export function AppShell({
       <aside className="sidebar" aria-label="Main navigation">
         <a className="sidebar__brand" href="#/overview">
           <Logo />
-          <span>Tradelens</span>
+          <span className="sidebar__word">TAURUS</span>
         </a>
         <nav className="sidebar__nav">
           <div className="sidebar__group">

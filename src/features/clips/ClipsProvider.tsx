@@ -277,7 +277,7 @@ function SessionControls({ phase, elapsed, saved, flash, error, onChoose, onClip
   return (
     <div className="clip-controls" role="group" aria-label="Clip">
       <div className="clip-controls__text" aria-live="polite">
-        <span className="clip-controls__brand">Tradelens</span>
+        <span className="clip-controls__brand">Taurus</span>
         <span className="clip-controls__time">
           {phase === 'recording' ? `${fmtLength(elapsed)} / 2:00` : phase === 'picking' ? 'Pick the webinar tab' : phase === 'choose' ? 'Choose a tab' : (flash ?? (saved ? `${saved} saved` : 'Ready'))}
         </span>

@@ -14,7 +14,7 @@ class EditorFailed extends Component<{ children: ReactNode }, { failed: boolean 
     if (!this.state.failed) return this.props.children;
     return (
       <p className="small muted page-editor__loading" role="alert">
-        Tradelens has been updated, so the notes editor needs a reload.{' '}
+        Taurus has been updated, so the notes editor needs a reload.{' '}
         <button type="button" className="link small" onClick={() => location.reload()}>
           Reload
         </button>

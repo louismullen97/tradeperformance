@@ -33,7 +33,7 @@ export function NotionEmbedsCard() {
             <h2 className="section-title">Notion widgets</h2>
             <p className="section-sub">
               Live widgets for your Trading Centre. In Notion, type <strong>/embed</strong>, paste a link and resize. They read your journal straight from Notion, so they stay current
-              even when Tradelens is closed. Add <code>&amp;theme=dark</code> if you use Notion in dark mode.
+              even when Taurus is closed. Add <code>&amp;theme=dark</code> if you use Notion in dark mode.
             </p>
           </div>
         </div>

@@ -117,7 +117,7 @@ function NewProject({ projects, onCancel, onAdded }: { projects: LabProject[]; o
   };
   const create = () =>
     run(async () => {
-      if (!journal) throw new Error('Sync your Trading Centre first, so Tradelens knows which journal to copy.');
+      if (!journal) throw new Error('Sync your Trading Centre first, so Taurus knows which journal to copy.');
       const { dataSourceId } = await createLabDatabase(BASE, { journalDataSourceId: journal, name: name.trim() });
       await onAdded(project(dataSourceId, name.trim()));
     });
@@ -173,7 +173,7 @@ function NewProject({ projects, onCancel, onAdded }: { projects: LabProject[]; o
       ) : (
         <div className="lesson__notes">
           <h3 className="lesson__sub">Use a database you already have</h3>
-          {existing.length === 0 && <p className="small muted">No other databases are shared with Tradelens.</p>}
+          {existing.length === 0 && <p className="small muted">No other databases are shared with Taurus.</p>}
           {existing.map((d) => (
             <button key={d.id} className="lab-item" disabled={busy} onClick={() => void run(() => onAdded(project(d.id, d.name)))}>
               <span className="strong">

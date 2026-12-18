@@ -226,7 +226,7 @@ export async function updateForecastSection(
 export async function createForecastDatabase(client: NotionClient, nearDataSourceId: string): Promise<{ dataSourceId: string }> {
   const near = await client.retrieveDataSource(nearDataSourceId);
   const db = await client.request<{ parent: { type: string; page_id?: string } }>('GET', `/databases/${near.parent?.database_id}`);
-  if (db.parent.type !== 'page_id' || !db.parent.page_id) throw new Error("Couldn't find the page your Trading Centre databases live on. Create a Daily Forecast database in Notion, share it with Tradelens, then try again.");
+  if (db.parent.type !== 'page_id' || !db.parent.page_id) throw new Error("Couldn't find the page your Trading Centre databases live on. Create a Daily Forecast database in Notion, share it with Taurus, then try again.");
   const created = await client.request<{ data_sources: { id: string }[] }>('POST', '/databases', {
     parent: { type: 'page_id', page_id: db.parent.page_id },
     title: text('Daily Forecast'),

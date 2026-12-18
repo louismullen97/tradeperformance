@@ -257,7 +257,7 @@ export const PLAN_FIELDS: readonly FieldDefinition[] = [
     vocabulary: { yes: ['yes', 'improved', 'y'], partly: ['partly', 'partially', 'somewhat', 'a bit'], no: ['no', 'n', 'not improved'] },
     example: 'Partly',
   },
-  { key: 'source', label: 'Source', description: 'Focus areas: the leak being tracked (set by Tradelens).', required: false, valueKind: 'string', group: 'meta', aliases: ['Source', 'Leak', 'Tracks'], example: 'behaviour=Revenge trading' },
+  { key: 'source', label: 'Source', description: 'Focus areas: the leak being tracked (set by Taurus).', required: false, valueKind: 'string', group: 'meta', aliases: ['Source', 'Leak', 'Tracks'], example: 'behaviour=Revenge trading' },
   {
     key: 'goal',
     label: 'Goal',

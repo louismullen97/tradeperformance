@@ -54,7 +54,7 @@ async function resolveConnector(me: Me | null): Promise<{ connector: DataSourceC
   try {
     status = await HttpConnector.status(NOTION_API);
   } catch {
-    status = { mode: 'error', error: { code: 'unreachable', message: 'The Tradelens backend is not reachable.' } };
+    status = { mode: 'error', error: { code: 'unreachable', message: 'The Taurus backend is not reachable.' } };
   }
   return status.mode === 'live'
     ? { connector: new HttpConnector('notion', 'Notion', NOTION_API), status, demo: false }

@@ -247,7 +247,7 @@ export function MapPropertiesStep({ wizard }: { wizard: ImportWizardModel }) {
             Map <span className="hl">{dataset.icon} {dataset.name}</span>
           </h2>
           <p className="step-sub">
-            We matched {schema.properties.length} properties to Tradelens fields by name and type. Every suggestion can be
+            We matched {schema.properties.length} properties to Taurus fields by name and type. Every suggestion can be
             changed.
           </p>
         </div>
@@ -305,7 +305,7 @@ export function MapPropertiesStep({ wizard }: { wizard: ImportWizardModel }) {
           <span className="panel__aside muted">Required by the analytics engine</span>
         </header>
         <div className="map-head" aria-hidden="true">
-          <span>Tradelens field</span>
+          <span>Taurus field</span>
           <span />
           <span>Notion property</span>
           <span>Status</span>

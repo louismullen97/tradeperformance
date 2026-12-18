@@ -181,7 +181,7 @@ export function PagePopout({ store, id, remote }: { store: PageStore; id: string
   const start = useMemo(() => store.get(id) ?? { ...blankPage(null), id }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const types = pageTypes(pages).map((t) => t.name).filter((n) => n !== 'Other');
   useEffect(() => {
-    const title = () => (document.title = `${store.get(id)?.title || store.get(id)?.type || 'Page'} · Tradelens`);
+    const title = () => (document.title = `${store.get(id)?.title || store.get(id)?.type || 'Page'} · Taurus`);
     title();
     return store.subscribe(title);
   }, [store, id]);

@@ -21,7 +21,7 @@ export function FirstRun({ state, onClose }: { state: FirstRunState; onClose: ()
       <header className="panel__head">
         <div>
           <h2 className="section-title">{done ? 'Your journal is ready' : 'Reading your Notion'}</h2>
-          <p className="section-sub">{done ? 'Everything below now comes from your Notion workspace.' : rows.length ? 'The first time takes about half a minute. You can keep using Tradelens meanwhile.' : 'Finding your databases…'}</p>
+          <p className="section-sub">{done ? 'Everything below now comes from your Notion workspace.' : rows.length ? 'The first time takes about half a minute. You can keep using Taurus meanwhile.' : 'Finding your databases…'}</p>
         </div>
         {done && (
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">

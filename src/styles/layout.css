@@ -23,8 +23,9 @@
 }
 .sidebar__brand {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 6px var(--space-2);
   color: var(--side-text);
   font-size: var(--text-md);
@@ -32,6 +33,14 @@
   letter-spacing: var(--tracking-tighter);
   text-decoration: none;
   border-radius: var(--radius-sm);
+}
+.sidebar__word {
+  font-family: 'Archivo', var(--font-sans, system-ui), sans-serif;
+  font-stretch: 125%;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  margin-right: -0.16em;
 }
 .sidebar__nav {
   display: grid;

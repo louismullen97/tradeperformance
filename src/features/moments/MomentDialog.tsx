@@ -371,7 +371,7 @@ export function MomentDialog({
                   </button>
                 </span>
               ) : tradeId ? (
-                <span className="small muted">Linked to a trade that isn't in Tradelens yet. Sync to see it.</span>
+                <span className="small muted">Linked to a trade that isn't in Taurus yet. Sync to see it.</span>
               ) : sameDay.length ? (
                 <span className="select">
                   <select value="" onChange={(e) => setTradeId(e.target.value || null)} disabled={sending} aria-label="Link to a trade">

@@ -43,11 +43,11 @@ export function labColumns(journal: Props) {
 export async function createLabDatabase(client: NotionClient, req: { journalDataSourceId: string; name: string }): Promise<{ dataSourceId: string; url?: string }> {
   const journal = await client.retrieveDataSource(req.journalDataSourceId);
   const db = await client.request<{ parent: { type: string; page_id?: string } }>('GET', `/databases/${journal.parent?.database_id}`);
-  if (db.parent.type !== 'page_id' || !db.parent.page_id) throw new Error("Couldn't find the page your trade journal lives on. Create the database in Notion, share it with Tradelens, then choose it under \"Use an existing database\".");
+  if (db.parent.type !== 'page_id' || !db.parent.page_id) throw new Error("Couldn't find the page your trade journal lives on. Create the database in Notion, share it with Taurus, then choose it under \"Use an existing database\".");
   const created = await client.request<{ url?: string; data_sources: { id: string }[] }>('POST', '/databases', {
     parent: { type: 'page_id', page_id: db.parent.page_id },
     title: [{ type: 'text', text: { content: req.name } }],
-    description: [{ type: 'text', text: { content: 'Tradelens Lab project' } }],
+    description: [{ type: 'text', text: { content: 'Taurus Lab project' } }],
     icon: { type: 'emoji', emoji: '🧪' },
     initial_data_source: { properties: labColumns(journal.properties as unknown as Props) },
   });

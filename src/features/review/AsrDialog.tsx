@@ -117,7 +117,7 @@ export function AsrDialog({
     // Opened before any await so pop-up blockers see the click.
     const w = window.open('', '_blank');
     if (!w) {
-      setState({ kind: 'error', message: 'Your browser blocked the new tab. Allow pop-ups for Tradelens and try again.' });
+      setState({ kind: 'error', message: 'Your browser blocked the new tab. Allow pop-ups for Taurus and try again.' });
       return;
     }
     try {
