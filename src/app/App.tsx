@@ -472,7 +472,7 @@ export function App({
         )}
         {view === 'psychology' && psych === 'overview' && <PsychologyPage key={analyseMode} trades={analysed} flow={flow} moments={moments} />}
         {view === 'psychology' && psych === 'flow' && <FlowZonePage key={analyseMode} trades={analysed} flow={flow} />}
-        {view === 'missed' && <MissedTradesPage trades={trades} />}
+        {view === 'missed' && <MissedTradesPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} />}
         {view === 'lab' && !project && <LabPage trades={trades} services={lessonServices} />}
         {view === 'lab' && project && (
           <ProjectPage datasetId={project.id} tab={project.tab} trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} onLog={canLog ? (p) => void openLog(p) : undefined} />

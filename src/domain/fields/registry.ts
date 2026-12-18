@@ -52,6 +52,17 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
     example: '1.0',
   },
   {
+    key: 'stop_loss_pips',
+    label: 'SL (pips)',
+    description: 'Stop loss size in pips.',
+    required: false,
+    valueKind: 'number',
+    group: 'core',
+    aliases: ['SL (pips)', 'Stop Loss (pips)', 'SL Size', 'SL pips', 'Stop Size', 'Stop (pips)'],
+    plausibleRange: { min: 0, max: 5000, exclusiveMin: true },
+    example: '25',
+  },
+  {
     key: 'result_r',
     label: 'Result (R)',
     description: 'Outcome expressed in R multiples.',

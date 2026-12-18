@@ -5736,3 +5736,4 @@ span.page-lessons__chip { cursor: default; }
 .trade-page { padding-block: var(--space-3) var(--space-5); }
 .trade-page .trade-detail { grid-template-columns: minmax(0, 1fr); }
 
+.preview-table tr.is-clickable { cursor: pointer; }

@@ -24,7 +24,7 @@ import { CUSTOM_TAG_PREFIX } from '../../domain/import/importService';
 /** Everything you log at the time of the trade, in one list. Post-trade fields are filled in later, in the weekly review. */
 /** Three short steps instead of one long sheet; you can log from any step once the trade's basics are in. */
 const STEPS = [
-  { title: 'The trade', fields: ['currency_pair', 'setup', 'direction', 'risk_percentage', 'trade_date', 'account', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style'] },
+  { title: 'The trade', fields: ['currency_pair', 'setup', 'direction', 'risk_percentage', 'stop_loss_pips', 'trade_date', 'account', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style'] },
   { title: 'Why you took it', fields: ['tags', 'pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'trade_grade', 'execution_rating'] },
   { title: 'Notes & photos', fields: [] },
 ];
@@ -50,7 +50,7 @@ function remember(values: Record<string, TradeFieldValue>) {
   }
 }
 /** Step 1 shows these first, then the rest of the step. */
-const MAIN = ['currency_pair', 'setup', 'direction', 'risk_percentage', 'trade_date', 'account'];
+const MAIN = ['currency_pair', 'setup', 'direction', 'risk_percentage', 'stop_loss_pips', 'trade_date', 'account'];
 const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percentage', 'profit_loss_percentage']);
 /** A Lab test: its conditions must be filled in to compare like with like; no account or psychology (it isn't live). */
 const TEST_REQUIRED = new Set([...REQUIRED, 'trading_session', 'timeframe', 'entry_type']);
@@ -179,8 +179,18 @@ export function QuickLogDialog({
   const isProject = (id: string) => loadLabProjects().some((p) => p.datasetId === id);
   const readJournal = async (id: string) => {
     if (local && !isProject(id)) return { props: localJournal(local), cats: [] };
-    const schema = await connector.getSchema(id);
-    const cols = await sync.columnsFor(id, schema);
+    let schema = await connector.getSchema(id);
+    let cols = await sync.columnsFor(id, schema);
+    // Stop loss size is asked for on every trade: a journal without the column gets one, once.
+    if (!cols.stop_loss_pips) {
+      try {
+        await sync.addColumn(id, 'stop_loss_pips', await ensureColumn('/api/notion', id, 'SL (pips)', 'number'), 'SL (pips)');
+        schema = await connector.getSchema(id);
+        cols = await sync.columnsFor(id, schema);
+      } catch {
+        // Demo, offline or no edit access: log without it.
+      }
+    }
     const byId = new Map(schema.properties.map((p) => [p.id, p]));
     // In a project every multi-select but Tags is one of its own categories, whatever field its name looks like.
     // Psychology columns stay out: a test isn't live.
