@@ -5,6 +5,7 @@ import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { PageWindow } from '../../ui/PageWindow';
 import { PageClips } from '../clips/ClipsView';
 import { Icon } from '../../ui/primitives';
+import { ShareButton } from '../forecast/ForecastPanels';
 import { cleanTitle, saveLesson } from './saveLesson';
 
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -124,6 +125,29 @@ export function PageSheet({ store, start, types, remote, onLesson }: { store: Pa
   );
 }
 
+/** Publish a page to a read-only link, like a forecast; publishing again updates what visitors see. */
+function PageShare({ store, id }: { store: PageStore; id: string }) {
+  const [shared, setShared] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/page-share?id=${encodeURIComponent(id)}`)
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((b: { path?: string }) => live && setShared(!!b.path), () => live && setShared(false));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  const share = async (on: boolean) => {
+    const p = store.get(id);
+    if (on && !p) throw new Error('Write something on the page first.');
+    const res = await fetch('/api/page-share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, on, ...(on && p && { page: { title: p.title, type: p.type, day: p.day, doc: p.doc } }) }) });
+    const body = (await res.json().catch(() => ({}))) as { path?: string; error?: { message?: string } };
+    if (!res.ok) throw new Error(body.error?.message ?? `Couldn't publish (HTTP ${res.status}).`);
+    return body;
+  };
+  return shared === null ? null : <ShareButton share={share} published={shared} what="page (publish again to update it)" />;
+}
+
 /** Opens a page in its own browser window, to keep beside a webinar or video. */
 export function popOut(id: string, remote: boolean) {
   window.open(`${location.pathname}#/popout/page/${encodeURIComponent(id)}${remote ? '' : '?local=1'}`, `tradelens-page-${id}`, 'popup,width=600,height=900');
@@ -153,6 +177,7 @@ export function PageWindowFor({ store, start, types, remote, onClose, onLesson }
           >
             <Icon name="external" size={12} /> Pop out
           </button>
+          {saved && <PageShare store={store} id={start.id} />}
           {saved && (
             <button
               type="button"
@@ -187,9 +212,12 @@ export function PagePopout({ store, id, remote }: { store: PageStore; id: string
   }, [store, id]);
   return (
     <div className="page-popout">
-      <p className="small muted page-popout__status" aria-live="polite">
-        {SYNC_LABEL[state]}
-      </p>
+      <div className="page-popout__status">
+        <span className="small muted" aria-live="polite">
+          {SYNC_LABEL[state]}
+        </span>
+        <PageShare store={store} id={id} />
+      </div>
       <div className="moment-page">
         <PageSheet store={store} start={start} types={types} remote={remote} />
       </div>

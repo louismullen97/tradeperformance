@@ -5077,7 +5077,8 @@ button.tp-more:hover {
 .page-sheet__type { flex: 1 1 12rem; }
 /* The page alone in its own window (Pop out). */
 .page-popout { height: 100dvh; display: flex; flex-direction: column; background: var(--surface); }
-.page-popout__status { margin: 0; padding: var(--space-2) var(--space-5); border-bottom: var(--border-width) solid var(--divider); }
+.page-popout__status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0; padding: var(--space-2) var(--space-5); border-bottom: var(--border-width) solid var(--divider); }
+.shared-page .page-editor { margin-top: var(--space-4); }
 .page-popout .moment-page__sheet { padding-inline: var(--space-5); }
 /* A separate window on a phone is just another tab: keep the page here instead. */
 @media (pointer: coarse) { .page-popout-btn { display: none; } }
