@@ -1,5 +1,6 @@
 import { useSlide } from '../../ui/motion';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { LessonsContext } from '../lab/saveLesson';
 import { breakdown, dailyEquity, dailyStats, performance } from '../../domain/analytics/analytics';
 import { getDimension } from '../../domain/analytics/dimensions';
 import { tagSummary, type TagTone } from '../../domain/tags/tags';
@@ -31,7 +32,8 @@ import { loadMistakeLog, mistakePatterns } from '../../domain/review/mistakes';
 import { MistakePatterns } from './MistakePatterns';
 import { DaySummaries, DisciplinePanel, GapsPanel, MonthByMonth, PatternsPanel, PlanPanel, RepeatableTagsPanel, ScoreTrend, SubPanels, type FocusCandidate } from './CentreSections';
 import { FocusAreas } from './FocusAreas';
-import { MissedTradeCards, RatingGapsPanel, TradeReviewCards } from './RatingReview';
+import { MissedTradeCards, OpenTrade, RatingGapsPanel, TradeReviewCards } from './RatingReview';
+import { detailFields, TradeDetail } from '../journal/JournalPage';
 import { useTradeEditing } from './useTradeEditing';
 import { AfterCharts, awaitingAfter } from './AfterCharts';
 import { plainError } from '../../domain/plainError';
@@ -202,6 +204,8 @@ function PeriodReview({
   const [archiveOpen, setArchiveOpen] = useState(false);
   // A day's review opens over the week, like the other pop-out pages.
   const [openDay, setOpenDay] = useState<string | null>(null);
+  // A trade opens over the review with its notes, photos and tags, as in the Journal.
+  const [openTrade, setOpenTrade] = useState<string | null>(null);
   const equityRef = useRef<HTMLDivElement>(null);
   const oldYouRef = useRef<HTMLDivElement>(null);
 
@@ -219,6 +223,8 @@ function PeriodReview({
     });
   }, [repo, period]);
 
+  // Log trade, here for adding a missed trade while reviewing.
+  const lab = useContext(LessonsContext);
   const editing = useTradeEditing(period === 'week' ? all : null, setAll, {
     sync,
     connector: publishing.connector,
@@ -532,6 +538,11 @@ function PeriodReview({
       <section className="panel">
         <header className="panel__head">
           <h2 className="section-title">Missed this {noun}</h2>
+          {lab?.log && (
+            <button type="button" className="btn btn--sm btn--ghost" onClick={() => lab.log!({ trade_status: 'missed' })}>
+              <Icon name="plus" size={14} /> Add missed trade
+            </button>
+          )}
           {missed.length > 0 && (
             <a className="link small" href="#/missed">
               Real vs missed equity <Icon name="arrowRight" size={12} />
@@ -604,7 +615,9 @@ function PeriodReview({
     document.getElementById('week-steps')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const opened = all?.find((t) => t.id === openTrade);
   return (
+    <OpenTrade.Provider value={(t) => setOpenTrade(t.id)}>
     <div className="page">
       <PageHeader title={HEADER.title} description={HEADER.description} tabs={TABS} activeTab={period} />
 
@@ -655,6 +668,13 @@ function PeriodReview({
       >
         {openDay && <DailyReviewPage key={openDay} trades={repo} flow={flowRepo} daily={dailyRepo} publishing={publishing} date={openDay} moments={moments} forecasts={forecasts} />}
       </PageWindow>
+      {opened && (
+        <PageWindow open title={`${opened.currency_pair} · ${opened.setup} · ${fmtDate(opened.trade_date)}`} onClose={() => setOpenTrade(null)}>
+          <div className="moment-page trade-page">
+            <TradeDetail t={opened} live={publishing.live} sync={sync} editing={editing} trades={all ?? []} reload={() => void repo.list().then(setAll)} fields={detailFields(all ?? [])} />
+          </div>
+        </PageWindow>
+      )}
       <AsrDialog
         open={asrOpen}
         onClose={() => setAsrOpen(false)}
@@ -744,6 +764,7 @@ function PeriodReview({
 
       {!(period === 'week' && (taken.length > 0 || missed.length > 0)) && sections.plan}
     </div>
+    </OpenTrade.Provider>
   );
 }
 

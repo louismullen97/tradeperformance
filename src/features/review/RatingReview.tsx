@@ -1,6 +1,6 @@
 import { RatingCircles } from '../../ui/RatingCircles';
 import { pulse } from '../../ui/motion';
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { plainError } from '../../domain/plainError';
 import { sendTradeEdit } from '../../sources/http/reviewPublisher';
 import { forgetImages, TradeImages } from '../journal/TradeImages';
@@ -133,6 +133,18 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
 }
 
 /** Trades as collapsible assessment cards; only the next one awaiting assessment starts open. */
+/** Opens a trade's full page in a window over the review; given by the page that can show it. */
+export const OpenTrade = createContext<((t: StandardTrade) => void) | null>(null);
+
+function OpenTradeButton({ t }: { t: StandardTrade }) {
+  const open = useContext(OpenTrade);
+  return open ? (
+    <button type="button" className="icon-btn" aria-label={`Open ${t.currency_pair} trade`} title="Open the trade: notes, photos and tags" onClick={(e) => (e.preventDefault(), e.stopPropagation(), open(t))}>
+      <Icon name="file" size={14} />
+    </button>
+  ) : null;
+}
+
 export function TradeCards({ trades, ...edit }: { trades: StandardTrade[] } & TradeEditing) {
   const firstPending = trades.findIndex((t) => reviewState(t) === 'pending');
   const unsaved = trades.filter((t) => ['failed', 'conflict'].includes(edit.syncState(t)));
@@ -163,6 +175,7 @@ export function TradeCards({ trades, ...edit }: { trades: StandardTrade[] } & Tr
                   <span className={`num ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</span>
                   <span className={`badge ${STATE_BADGE[state]}`}>{REVIEW_STATUS[state]}</span>
                   {sync !== 'synced' && <span className={`badge ${sync === 'pending' ? 'badge--info' : 'badge--negative'}`}>{SYNC_LABEL[sync]}</span>}
+                  <OpenTradeButton t={t} />
                   {t.source.recordUrl && (
                     <a className="icon-btn" href={t.source.recordUrl} target="_blank" rel="noreferrer" aria-label="Open in Notion" onClick={(e) => e.stopPropagation()}>
                       <Icon name="external" size={14} />
@@ -291,6 +304,7 @@ function MissedCard({ t, live, edit }: { t: StandardTrade; live: boolean; edit: 
           </span>
         </span>
         <span className={`num ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</span>
+        <OpenTradeButton t={t} />
         <Icon name="chevronDown" size={14} className="trade-card__chev" />
       </summary>
       <div className="trade-card__body trade-card__body--single">

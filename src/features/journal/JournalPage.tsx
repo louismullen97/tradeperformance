@@ -7,7 +7,8 @@ import { AddPhotos, TradeImages } from './TradeImages';
 import { plainError } from '../../domain/plainError';
 import { ensureColumn, trashPage } from '../../sources/http/reviewPublisher';
 import { TradeAssessment } from '../review/RatingReview';
-import { useTradeEditing } from '../review/useTradeEditing';
+import { useTradeEditing, type TradeEditing } from '../review/useTradeEditing';
+import { PageWindow } from '../../ui/PageWindow';
 import { LessonChip } from '../lab/LessonChip';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeSync } from '../../domain/trades/writeback';
@@ -166,6 +167,117 @@ function TagRows({ trade }: { trade: StandardTrade }) {
   ));
 }
 
+/** Detail fields, minus what the row, tags and assessment already show. */
+export const detailFields = (trades: StandardTrade[], scope?: ProjectScope) =>
+  TRADE_FIELDS.filter(
+    (f) =>
+      !f.required &&
+      ![
+        'trade_notes', 'trading_plan', 'lessons', 'strategy', 'entry_price', 'exit_price', 'profit_loss_amount', 'management_style', ...TAG_FIELDS, 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
+        'technical_review_tags', 'psychology_review_tags', 'review_rating', 'lesson', 'observations', 'review_status', 'trade_status', 'missed_reason', 'trade_location', 'trade_source',
+      ].includes(f.key) &&
+      // A project's tests: only the details its tests use (no account, no "—" rows for live-only fields).
+      !(scope && (f.key === 'account' || f.key === 'trade_source' || !trades.some((t) => t.optional[f.key] !== undefined && t.optional[f.key] !== null && t.optional[f.key] !== ''))),
+  );
+
+/** A trade's page: photos, notes, details, tags and assessment. Shown under its journal row, or in a window over any page. */
+export function TradeDetail({
+  t, live, sync, editing, scope, trades, moments, momentList = [], reload, fields, onPopOut,
+}: {
+  t: StandardTrade;
+  live: boolean;
+  sync: TradeSync;
+  editing: TradeEditing;
+  scope?: ProjectScope;
+  trades: StandardTrade[];
+  moments?: { repo: LocalStorageRows<Moment>; open: (m: Moment) => void };
+  momentList?: Moment[];
+  reload: () => void;
+  fields: ReturnType<typeof detailFields>;
+  /** Shown as a Pop out button; left out inside the window itself. */
+  onPopOut?: () => void;
+}) {
+  const optionalKeys = fields;
+  return (
+    <>
+      {/* Keyed by its photos so one just added shows at once. */}
+      <TradeImages key={String(t.optional.screenshots)} trade={t} live={live} />
+      {t.source.kind !== 'notion' && <AddPhotos trade={t} onEdit={editing.onEdit} />}
+      <div className="trade-detail">
+        <div>
+          <div className="eyebrow">Notes</div>
+          <TradeNotes t={t} sync={sync} onEdit={editing.onEdit} />
+          {onPopOut && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={onPopOut} title="Open this trade in a window you can move and resize">
+              <Icon name="external" size={12} /> Pop out
+            </button>
+          )}
+          {t.source.recordUrl && (
+            <a className="link" href={t.source.recordUrl} target="_blank" rel="noreferrer">
+              Open in Notion <Icon name="external" size={12} />
+            </a>
+          )}
+          {!scope && <PlanTick t={t} sync={sync} live={live} onEdit={editing.onEdit} />}
+          <LessonChip t={t} all={trades ?? []} onEdit={editing.onEdit} />
+          <DeleteTrade t={t} sync={sync} live={live} onDeleted={reload} />
+          {(() => {
+            const m = moments && tradeMoment(t.source.recordId, momentList);
+            return (
+              m && (
+                <button className="btn btn--ghost btn--sm journal__moment" onClick={() => moments!.open(m)}>
+                  Open its Moment · logged {momentTime(m) ? `at ${momentTime(m)}` : momentDay(m)}
+                </button>
+              )
+            );
+          })()}
+        </div>
+        <dl className="trade-detail__fields">
+          {optionalKeys.map((f) => {
+            const v = formatOptional(t.optional[f.key], f.key);
+            return (
+              <Fragment key={f.key}>
+                <div className={ROW_FIELDS.includes(f.key) ? 'jt-dup' : undefined}>
+                  <dt className="eyebrow">{f.label}</dt>
+                  {live && editing.fields?.has(f.key) && f.valueKind === 'string' && editing.options[f.key]?.length ? (
+                    <dd>
+                      <select
+                        className="input input--sm"
+                        aria-label={f.label}
+                        value={String(t.optional[f.key] ?? '')}
+                        onChange={(e) => editing.onEdit(t, { [f.key]: e.target.value || null })}
+                      >
+                        <option value="">—</option>
+                        {[...new Set([...editing.options[f.key], ...(t.optional[f.key] ? [String(t.optional[f.key])] : [])])].map((o) => (
+                          <option key={o}>{o}</option>
+                        ))}
+                      </select>
+                    </dd>
+                  ) : (
+                    <dd className={v ? '' : 'muted'}>{v ?? '—'}</dd>
+                  )}
+                </div>
+                {f.key === 'entry_type' && <TagRows trade={t} />}
+              </Fragment>
+            );
+          })}
+          {!scope && (
+            <div>
+              <dt className="eyebrow">Source</dt>
+              <dd>{t.source.datasetName}</dd>
+            </div>
+          )}
+        </dl>
+      </div>
+      <div className="journal-assess">
+        <h3 className="label">
+          Assessment {!scope && <span className={`badge ${STATE_BADGE[reviewState(t)]}`}>{REVIEW_STATUS[reviewState(t)]}</span>}
+        </h3>
+        <TradeAssessment t={t} {...editing} />
+      </div>
+    </>
+  );
+}
+
 export function JournalPage({
   trades: repo,
   sync,
@@ -195,6 +307,7 @@ export function JournalPage({
   };
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'trade_date', dir: -1 });
   const [expanded, setExpanded] = useState<string | null>(openId ?? null);
+  const [popped, setPopped] = useState<string | null>(null);
 
   const [openTrades, setOpenTrades] = useState<StandardTrade[]>([]);
   const [closing, setClosing] = useState<StandardTrade | null>(null);
@@ -274,17 +387,7 @@ export function JournalPage({
     );
   }
 
-  // Detail fields, minus what the row, tags and assessment already show.
-  const optionalKeys = TRADE_FIELDS.filter(
-    (f) =>
-      !f.required &&
-      ![
-        'trade_notes', 'trading_plan', 'lessons', 'strategy', 'entry_price', 'exit_price', 'profit_loss_amount', 'management_style', ...TAG_FIELDS, 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
-        'technical_review_tags', 'psychology_review_tags', 'review_rating', 'lesson', 'observations', 'review_status', 'trade_status', 'missed_reason', 'trade_location', 'trade_source',
-      ].includes(f.key) &&
-      // A project's tests: only the details its tests use (no account, no "—" rows for live-only fields).
-      !(scope && (f.key === 'account' || f.key === 'trade_source' || !trades.some((t) => t.optional[f.key] !== undefined && t.optional[f.key] !== null && t.optional[f.key] !== ''))),
-  );
+  const optionalKeys = detailFields(trades, scope);
   const hasAmount = trades.some((t) => amountOf(t) !== null);
   // Newest first: the trade you remember best is the quickest to assess.
   const backlog = trades.filter((t) => reviewState(t) === 'pending').sort((a, b) => b.trade_date.localeCompare(a.trade_date));
@@ -459,75 +562,7 @@ export function JournalPage({
                     {open && (
                       <tr className="detail-row">
                         <td colSpan={10 + Number(hasAmount) + Number(hasManagement)}>
-                          {/* Keyed by its photos so one just added shows at once. */}
-                          <TradeImages key={String(t.optional.screenshots)} trade={t} live={live} />
-                          {t.source.kind !== 'notion' && <AddPhotos trade={t} onEdit={editing.onEdit} />}
-                          <div className="trade-detail">
-                            <div>
-                              <div className="eyebrow">Notes</div>
-                              <TradeNotes t={t} sync={sync} onEdit={editing.onEdit} />
-                              {t.source.recordUrl && (
-                                <a className="link" href={t.source.recordUrl} target="_blank" rel="noreferrer">
-                                  Open in Notion <Icon name="external" size={12} />
-                                </a>
-                              )}
-                              {!scope && <PlanTick t={t} sync={sync} live={live} onEdit={editing.onEdit} />}
-                              <LessonChip t={t} all={trades ?? []} onEdit={editing.onEdit} />
-                              <DeleteTrade t={t} sync={sync} live={live} onDeleted={reload} />
-                              {(() => {
-                                const m = moments && tradeMoment(t.source.recordId, momentList);
-                                return (
-                                  m && (
-                                    <button className="btn btn--ghost btn--sm journal__moment" onClick={() => moments!.open(m)}>
-                                      Open its Moment · logged {momentTime(m) ? `at ${momentTime(m)}` : momentDay(m)}
-                                    </button>
-                                  )
-                                );
-                              })()}
-                            </div>
-                            <dl className="trade-detail__fields">
-                              {optionalKeys.map((f) => {
-                                const v = formatOptional(t.optional[f.key], f.key);
-                                return (
-                                  <Fragment key={f.key}>
-                                    <div className={ROW_FIELDS.includes(f.key) ? 'jt-dup' : undefined}>
-                                      <dt className="eyebrow">{f.label}</dt>
-                                      {live && editing.fields?.has(f.key) && f.valueKind === 'string' && editing.options[f.key]?.length ? (
-                                        <dd>
-                                          <select
-                                            className="input input--sm"
-                                            aria-label={f.label}
-                                            value={String(t.optional[f.key] ?? '')}
-                                            onChange={(e) => editing.onEdit(t, { [f.key]: e.target.value || null })}
-                                          >
-                                            <option value="">—</option>
-                                            {[...new Set([...editing.options[f.key], ...(t.optional[f.key] ? [String(t.optional[f.key])] : [])])].map((o) => (
-                                              <option key={o}>{o}</option>
-                                            ))}
-                                          </select>
-                                        </dd>
-                                      ) : (
-                                        <dd className={v ? '' : 'muted'}>{v ?? '—'}</dd>
-                                      )}
-                                    </div>
-                                    {f.key === 'entry_type' && <TagRows trade={t} />}
-                                  </Fragment>
-                                );
-                              })}
-                              {!scope && (
-                                <div>
-                                  <dt className="eyebrow">Source</dt>
-                                  <dd>{t.source.datasetName}</dd>
-                                </div>
-                              )}
-                            </dl>
-                          </div>
-                          <div className="journal-assess">
-                            <h3 className="label">
-                              Assessment {!scope && <span className={`badge ${STATE_BADGE[reviewState(t)]}`}>{REVIEW_STATUS[reviewState(t)]}</span>}
-                            </h3>
-                            <TradeAssessment t={t} {...editing} />
-                          </div>
+                          <TradeDetail t={t} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} onPopOut={() => setPopped(t.id)} />
                         </td>
                       </tr>
                     )}
@@ -548,6 +583,18 @@ export function JournalPage({
         )}
       </section>
 
+      {(() => {
+        const p = popped && trades.find((x) => x.id === popped);
+        return (
+          p && (
+            <PageWindow open title={`${p.currency_pair} · ${p.setup} · ${fmtDate(p.trade_date)}`} onClose={() => setPopped(null)}>
+              <div className="moment-page trade-page">
+                <TradeDetail t={p} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} />
+              </div>
+            </PageWindow>
+          )
+        );
+      })()}
     </div>
   );
 }
