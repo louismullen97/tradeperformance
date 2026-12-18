@@ -5729,3 +5729,8 @@ span.page-lessons__chip { cursor: default; }
 .quick-log__cat { position: relative; }
 .quick-log__cat-remove { position: absolute; top: -2px; right: 0; width: 24px; height: 24px; color: var(--text-3); }
 .quick-log__cat-remove:hover, .quick-log__cat-remove:focus-visible { color: var(--loss, #d33); }
+
+/* A trade popped out of the Journal: one column, notes first, the page scrolls as one. */
+.trade-page { padding-block: var(--space-3) var(--space-5); }
+.trade-page .trade-detail { grid-template-columns: minmax(0, 1fr); }
+

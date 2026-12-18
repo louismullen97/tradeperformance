@@ -87,9 +87,15 @@ export async function pushTrades(trades: StandardTrade[]): Promise<number | null
   return rows.length + removed.length;
 }
 
-/** Brings the local copy up to date from the "what changed" feed. Returns the number of trades changed. */
-export async function pullTrades(repo: TradeRepository): Promise<number> {
-  let since = read(SEQ, 0);
+/** Where the feed was read up to for trades logged in Tradelens (separate from the full copy's place). */
+export const LOGGED_SEQ = 'tradelens.db.loggedSeq.v1';
+
+/**
+ * Brings the local copy up to date from the "what changed" feed. Returns the number of trades changed.
+ * `only` limits it to some trades (by id), read from its own place in the feed (`seqKey`).
+ */
+export async function pullTrades(repo: TradeRepository, { seqKey = SEQ, only = (_id: string) => true }: { seqKey?: string; only?: (id: string) => boolean } = {}): Promise<number> {
+  let since = read(seqKey, 0);
   let changed = 0;
   for (let page = 0; page < 50; page++) {
     const res = await fetch(`${API}/changes?since=${since}`);
@@ -100,12 +106,13 @@ export async function pullTrades(repo: TradeRepository): Promise<number> {
       since = 0;
       continue;
     }
-    const live = body.changes.trades.filter((r) => !r.deleted_at);
+    const rows = body.changes.trades.filter((r) => only(r.id));
+    const live = rows.filter((r) => !r.deleted_at);
     if (live.length) await repo.upsertMany(live.map(fromTradeRow));
-    for (const r of body.changes.trades) if (r.deleted_at) await repo.remove(r.id);
-    changed += body.changes.trades.length;
+    for (const r of rows) if (r.deleted_at) await repo.remove(r.id);
+    changed += rows.length;
     since = body.seq;
-    write(SEQ, since);
+    write(seqKey, since);
     if (!body.more) break;
   }
   return changed;

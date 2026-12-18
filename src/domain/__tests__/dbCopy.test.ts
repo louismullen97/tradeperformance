@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { tradeChanges } from '../../sources/http/db';
+import { describe, expect, it, vi } from 'vitest';
+import { pullTrades, tradeChanges } from '../../sources/http/db';
+import { InMemoryTradeRepository } from '../trades/repository';
 import { toTradeRow } from '../db/tradeRow';
 import type { StandardTrade } from '../trades/types';
 
@@ -20,5 +21,17 @@ describe('copying trades to the database', () => {
     const all = [t(1), t(2), t(3), t(4)];
     expect(tradeChanges([], sentFor(all)).removed).toEqual([]);
     expect(tradeChanges([t(1)], sentFor(all)).removed).toEqual([]);
+  });
+});
+
+describe('trades logged in another browser', () => {
+  it('come in from the database, and only those', async () => {
+    const logged = { ...t(9), id: 'csv:tradelens:x9' };
+    const rows = [toTradeRow(t(1)), toTradeRow(logged)];
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ seq: 2, more: false, changes: { trades: rows } })));
+    const repo = new InMemoryTradeRepository();
+    expect(await pullTrades(repo, { seqKey: 'test.seq', only: (id) => id.includes(':tradelens:') })).toBe(1);
+    expect((await repo.list()).map((x) => x.id)).toEqual(['csv:tradelens:x9']);
+    vi.unstubAllGlobals();
   });
 });

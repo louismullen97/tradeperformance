@@ -23,7 +23,7 @@ import { autoSync } from './domain/centre/sync';
 import { loadCentre } from './domain/centre/settings';
 import { LocalStorageDailyRepository, LocalStoragePlanRepository } from './domain/review/daily';
 import { LocalStorageTradeRepository, type TradeRepository } from './domain/trades/repository';
-import { DB_TRADES_KEY, pullTrades, pushTrades, readsFromDb } from './sources/http/db';
+import { DB_TRADES_KEY, LOGGED_SEQ, pullTrades, pushTrades, readsFromDb } from './sources/http/db';
 import { LocalStorageMappingRepository } from './domain/mapping/repository';
 import type { DataSourceConnector } from './domain/source/types';
 import type { ImportServices } from './features/import-wizard/useImportWizard';
@@ -194,9 +194,11 @@ async function main() {
     }
   };
 
-  const hasTrades = (await shown.count()) > 0;
   // A trade logged in Tradelens has no Notion copy: back it up to the database as soon as it changes.
   const isLogged = (id: string) => id.includes(`:${LOCAL_JOURNAL}:`);
+  // Trades logged in another browser (or the dock app, which keeps its own storage) live only in the database: bring them here.
+  if (!demo && shown === trades) await pullTrades(trades, { seqKey: LOGGED_SEQ, only: isLogged }).catch(() => undefined);
+  const hasTrades = (await shown.count()) > 0;
   const backedUp: TradeRepository = demo
     ? shown
     : {
