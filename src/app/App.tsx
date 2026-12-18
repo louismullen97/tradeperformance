@@ -48,6 +48,7 @@ import { AppShell, type SyncStatus, type View } from './AppShell';
 import { ModeBanner } from './ModeBanner';
 import { TestSiteBanner } from './TestSiteBanner';
 import { backtestOnly, missedOnly, takenOnly } from '../domain/trades/status';
+import { dedupeTrades } from '../domain/trades/dedupe';
 
 interface Route {
   view: View;
@@ -344,7 +345,7 @@ export function App({
   const analyseSel = useAnalyseMode();
   const analyseMode = selectionKey(analyseSel);
   const analysed = useMemo(() => analysedView(trades, analyseSel, tests), [analyseMode, trades, tests]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => void trades.list().then((l) => setAnalyseCounts({ taken: takenOnly(l).length, missed: missedOnly(l).length, backtest: backtestOnly(l).length })), [trades, route.view]);
+  useEffect(() => void trades.list().then(dedupeTrades).then((l) => setAnalyseCounts({ taken: takenOnly(l).length, missed: missedOnly(l).length, backtest: backtestOnly(l).length })), [trades, route.view]);
 
   const { view, sub, period, psych, date, setup, project } = route;
   const crumb =

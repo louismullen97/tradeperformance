@@ -8,6 +8,7 @@ import { journalLink } from '../../domain/journal/journalQuery';
 import { FILTER_SEP } from '../../domain/analytics/analytics';
 import { PerformanceTabs, setAnalyseMode, useAnalyseMode } from '../performance/PerformanceTabs';
 import { fmtR, fmtWinRate, Icon, signTone, Stat } from '../../ui/primitives';
+import { dedupeTrades } from '../../domain/trades/dedupe';
 
 // The Analyse switch picks taken, missed or backtests; missed and backtests arrive here dressed as taken.
 const TAKEN: TradeStatus[] = ['taken'];
@@ -58,7 +59,7 @@ export function StrategyPage({ trades: repo, setup: routeSetup }: { trades: Trad
   const [year, setYear] = useState<string | null>(null);
   const [chosen, setChosen] = useState<TagRef[]>([]);
   const sel = useAnalyseMode();
-  useEffect(() => void repo.list().then(setAll), [repo]);
+  useEffect(() => void repo.list().then((l) => setAll(dedupeTrades(l))), [repo]);
 
   const setups = useMemo(
     () =>

@@ -19,6 +19,7 @@ import { TradeWindow } from '../journal/TradeWindow';
 import { toShot, type Shot } from '../moments/MomentDialog';
 import { PageHeader } from '../../ui/PageHeader';
 import { savePlan } from './savePlan';
+import { dedupeTrades } from '../../domain/trades/dedupe';
 
 const MIN_TAGS = 3;
 const MAX_TAGS = 5;
@@ -430,7 +431,7 @@ export function TradingPlanPage({ trades: repo, playbook, sync, live, setup }: {
   const [editing, setEditing] = useState<{ key: string; tags?: string[] } | null>(setup && query.get('tags') ? { key: setup, tags: query.get('tags')!.split('|').filter(Boolean) } : null);
   const [loaded, setLoaded] = useState(false);
   const [opened, setOpened] = useState<{ title: string; trades: StandardTrade[] } | null>(null);
-  useEffect(() => void repo.list().then(setAll), [repo]);
+  useEffect(() => void repo.list().then((l) => setAll(dedupeTrades(l))), [repo]);
   useEffect(() => void playbook.list().then((b) => (setBook(b), setLoaded(true))), [playbook]);
   // A setup with no plan yet goes straight to making one.
   useEffect(() => {
