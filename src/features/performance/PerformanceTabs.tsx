@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { backtestOnly, tradeStatus, type TradeStatus } from '../../domain/trades/status';
+import { dedupeTrades } from '../../domain/trades/dedupe';
 import { HQ_RATING, isHQ } from '../../domain/trades/hq';
 import type { StandardTrade } from '../../domain/trades/types';
 import { testQuery, type StrategyTest } from '../../domain/tests/tests';
@@ -93,7 +94,7 @@ export function analysedTrades(all: StandardTrade[], sel: AnalyseSelection, test
   const chosen = tests.filter((t) => sel.tests.includes(t.id));
   const inTests = new Set(chosen.flatMap((t) => filterTrades(backtestOnly(all), testQuery(t.filter)).map((x) => x.id)));
   const picked = (t: StandardTrade) => !sel.tests.length || inTests.has(t.id) || sel.tests.includes(t.source.datasetId);
-  return all
+  return dedupeTrades(all)
     .filter((t) => {
       const s = tradeStatus(t);
       return s !== 'open' && sel.modes.includes(s) && (s !== 'backtest' || picked(t)) && (!sel.hq || isHQ(t));

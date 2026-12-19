@@ -20,7 +20,7 @@ import { EquityCurve } from '../../ui/charts/EquityCurve';
 import { takenOnly } from '../../domain/trades/status';
 import { hasTags, type TagRef } from '../../domain/analytics/strategy';
 import { tagGroups } from '../../domain/tags/tags';
-import { BreakdownTable, DivergingBar, MIN_SAMPLE } from './BreakdownTable';
+import { BreakdownTable, MIN_SAMPLE } from './BreakdownTable';
 import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
 import type { ProjectScope } from '../../domain/lab/projects';
 import { PerformanceTabs } from './PerformanceTabs';
@@ -229,7 +229,6 @@ export function TagAnalysis({
   const [showLow, setShowLow] = useState(false);
   const lowCount = rows.filter((r) => r.lowSample).length;
   const shownRows = showLow ? rows : rows.filter((r) => !r.lowSample);
-  const maxDiff = Math.max(0.1, ...shownRows.map((r) => Math.abs(r.difference)));
   return (
     <section className="panel">
       <header className="panel__head panel__head--wrap">
@@ -269,14 +268,12 @@ export function TagAnalysis({
                   <th>Tag</th>
                   <th className="num tag-wide">Trades</th>
                   <th className="tag-wide">Win rate with tag</th>
-                  <th className="bar-col">Wins vs losses</th>
                   <th className="num">Avg R</th>
                 </tr>
               </thead>
               <tbody>
                 {shownRows.map((r) => {
                   const on = picked.some((p) => p.groupKey === r.sourceKey && p.tag === r.tag);
-                  const pts = `${r.difference > 0 ? '+' : ''}${(r.difference * 100).toFixed(0)} pts`;
                   return (
                     <tr
                       key={`${r.source}:${r.tag}`}
@@ -303,9 +300,6 @@ export function TagAnalysis({
                           <span className="muted small">vs {fmtWinRate(r.winRateWithout)}</span>
                         </div>
                       </td>
-                      <td className="bar-col" title={`On ${(r.inWins * 100).toFixed(0)}% of wins and ${(r.inLosses * 100).toFixed(0)}% of losses`}>
-                        <DivergingBar value={r.difference} max={maxDiff} label={pts} />
-                      </td>
                       <td className={`num ${signTone(r.avgRWith)}`}>{fmtR(r.avgRWith)}</td>
                     </tr>
                   );
@@ -319,8 +313,7 @@ export function TagAnalysis({
             </button>
           )}
           <p className="panel__note muted">
-            <Icon name="info" size={12} /> Wins vs losses: green means the tag shows up more on winners, red more on losers. +40 pts means, say, on 50% of
-            wins but only 10% of losses. “vs” is the win rate without the tag. Tags on fewer than {MIN_TAG_SAMPLE} trades are hidden or greyed — they may be noise.
+            <Icon name="info" size={12} /> “vs” is the win rate of trades without the tag. Tags on fewer than {MIN_TAG_SAMPLE} trades are hidden or greyed — they may be noise.
           </p>
         </>
       )}

@@ -1,4 +1,5 @@
 import type { StandardTrade } from './types';
+import { withPair } from './pair';
 
 /**
  * Store for standardised trades. Trades are keyed by their deterministic id
@@ -24,7 +25,7 @@ export class InMemoryTradeRepository implements TradeRepository {
     for (const t of trades) {
       if (this.trades.has(t.id)) updated++;
       else inserted++;
-      this.trades.set(t.id, t);
+      this.trades.set(t.id, withPair(t));
     }
     this.persist();
     return { inserted, updated };
@@ -69,7 +70,7 @@ export class LocalStorageTradeRepository extends InMemoryTradeRepository {
     try {
       const raw = this.storage?.getItem(this.key);
       const parsed = raw ? (JSON.parse(raw) as StandardTrade[]) : [];
-      for (const t of parsed) this.trades.set(t.id, t);
+      for (const t of parsed) this.trades.set(t.id, withPair(t));
     } catch {
       /* unreadable or unavailable storage — start empty */
     }

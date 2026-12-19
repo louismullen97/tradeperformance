@@ -9,7 +9,7 @@ describe('pair picker', () => {
     expect(pairOptions('', pairs, 2)).toEqual(['EURUSD', 'GBPUSD']);
   });
   it('snaps a typed pair to the journal spelling', () => {
-    expect(matchPair('gbp jpy', pairs)).toBe('GBP/JPY');
+    expect(matchPair('gbp/jpy', pairs)).toBe('GBP JPY');
     expect(matchPair('xauusd', pairs)).toBe('xauusd');
   });
 });

@@ -1,8 +1,9 @@
 import { useState, type FocusEvent } from 'react';
+import { formatPair, uniquePairs } from '../domain/trades/pair';
 
 const squash = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
-/** "gbpjpy" or "GBP JPY" becomes the journal's own spelling ("GBP/JPY") once it matches one; anything else is kept as typed. */
-export const matchPair = (typed: string, options: string[]) => options.find((o) => squash(o) === squash(typed) && squash(typed)) ?? typed;
+/** "gbpjpy" or "GBP/JPY" becomes "GBP JPY" once it matches a known pair; anything else is kept as typed. */
+export const matchPair = (typed: string, options: string[]) => (options.some((o) => squash(o) === squash(typed) && squash(typed)) ? formatPair(typed) : typed);
 /** Pairs to offer for what's typed: containing it, the ones starting with it first. */
 export const pairOptions = (typed: string, options: string[], max = 12) => {
   const q = squash(typed);
@@ -18,6 +19,7 @@ export const pairOptions = (typed: string, options: string[], max = 12) => {
  */
 export function PairPicker({ value, options, onChange, label = 'Pair', placeholder = 'Search pairs…', disabled }: { value: string; options: string[]; onChange: (pair: string) => void; label?: string; placeholder?: string; disabled?: boolean }) {
   const [choosing, setChoosing] = useState(false);
+  options = uniquePairs(options);
   const shown = pairOptions(value, options);
   const leave = (e: FocusEvent<HTMLDivElement>) => !e.currentTarget.contains(e.relatedTarget) && setChoosing(false);
   return (

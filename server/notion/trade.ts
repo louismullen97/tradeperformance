@@ -40,6 +40,11 @@ export function toNotionValue(type: string, v: TradeFieldValue): unknown {
   }
 }
 
+const squash = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** "EUR USD" is written as the column's existing "EUR/USD" option, so Notion doesn't gain a second one. */
+const sameOption = (prop: NotionPropertySchema, v: string) =>
+  (prop.type === 'select' && prop.select.options.find((o) => squash(o.name) === squash(v) && squash(v))?.name) || v;
+
 /** Updates columns on a trade's journal page, or logs a new trade when there's no `pageId`. `values` is keyed by Notion property id, so renamed columns still work. */
 export async function updateTradePage(client: NotionClient, req: UpdateTradeRequest): Promise<{ id: string; url: string; lastEditedTime: string }> {
   const ds = await client.retrieveDataSource(req.dataSourceId);
@@ -48,7 +53,7 @@ export async function updateTradePage(client: NotionClient, req: UpdateTradeRequ
   for (const [id, value] of Object.entries(req.values)) {
     const prop = byId.get(id);
     if (!prop) throw new Error('A column this edit uses no longer exists in your journal. Sync, then try again.');
-    properties[prop.name] = toNotionValue(prop.type, value);
+    properties[prop.name] = toNotionValue(prop.type, prop.type === 'select' && typeof value === 'string' ? sameOption(prop, value) : value);
   }
   if (!req.pageId) {
     const page = await client.request<{ id: string; url: string; last_edited_time: string }>('POST', '/pages', { parent: { type: 'data_source_id', data_source_id: ds.id }, properties });
