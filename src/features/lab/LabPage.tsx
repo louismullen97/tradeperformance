@@ -14,6 +14,7 @@ import { fmtDate, fmtR, Icon, signTone, Spinner } from '../../ui/primitives';
 import { TradeImages } from '../journal/TradeImages';
 import { pageLabel, type PageRow } from '../../domain/pages/pages';
 import { KnowledgeView } from './KnowledgeView';
+import { WeekendView } from './WeekendView';
 import { ProjectsView } from './ProjectsView';
 import { labProjectFor, projectFindings, projectScope } from '../../domain/lab/projects';
 import { cleanTitle, deleteLesson, renameOnTrades, saveLesson, type LessonDraft, type LessonServices } from './saveLesson';
@@ -291,10 +292,10 @@ function LessonDetail({ lesson, trades, live, page, onPage, onEdit, onStage }: {
   );
 }
 
-type Area = 'knowledge' | 'tests';
-const AREA_LABEL: Record<Area, string> = { knowledge: 'Knowledge', tests: 'Testing' };
+type Area = 'knowledge' | 'weekend' | 'tests';
+const AREA_LABEL: Record<Area, string> = { knowledge: 'Knowledge', weekend: 'Weekend', tests: 'Testing' };
 // Pages now live in Knowledge's collections: old links to the Pages tab open Knowledge.
-const areaOf = (q: URLSearchParams): Area => (q.has('lesson') || q.has('rule') || q.has('page') || q.get('tab') === 'knowledge' || q.get('tab') === 'pages' ? 'knowledge' : 'tests');
+const areaOf = (q: URLSearchParams): Area => q.get('tab') === 'weekend' ? 'weekend' : (q.has('lesson') || q.has('rule') || q.has('page') || q.get('tab') === 'knowledge' || q.get('tab') === 'pages' ? 'knowledge' : 'tests');
 
 /** Lab: Knowledge (notes become drafts, drafts with enough examples become rules), Pages and Testing. */
 export function LabPage({ trades: repo, services }: { trades: TradeRepository; services: LessonServices }) {
@@ -379,7 +380,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
         }
       />
       <div className="segmented lab-area" role="tablist" aria-label="Lab">
-        {(['tests', 'knowledge'] as const).map((a) => (
+        {(['tests', 'knowledge', 'weekend'] as const).map((a) => (
           <button key={a} role="tab" aria-selected={area === a} className={area === a ? 'is-active' : ''} onClick={() => goTo(a)}>
             {AREA_LABEL[a]}
           </button>
@@ -390,6 +391,8 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
         <>
         <ProjectsView trades={all} repo={repo} live={services.live} newAt={newProject} onTrades={() => void repo.list().then(setAll)} />
         </>
+      ) : area === 'weekend' ? (
+        <WeekendView store={services.pages} trades={all} />
       ) : (
         <KnowledgeView
           store={services.pages}
