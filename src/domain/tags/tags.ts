@@ -204,6 +204,13 @@ export function tagGroups(trades: StandardTrade[], opts: { rating?: boolean } = 
   return all.filter((g) => trades.some((t) => g.values(t).length > 0));
 }
 
+/** A Lab column of results ("Outcome", "Playout"): shown on the trade, never analysed as a reason to enter. */
+export const isOutcome = (g: { kind?: string; label: string }) => g.kind === 'custom' && /^(outcome|playout|results?)\b/i.test(g.label);
+/** Management, read during the trade: its own tab, kept apart from entry reasons. */
+export const isManagement = (g: { kind?: string; label: string }) => g.kind === 'custom' && /^management/i.test(g.label);
+/** Tag groups that can explain a result: every group but outcomes. */
+export const analysedTagGroups = (trades: StandardTrade[], opts: { rating?: boolean } = {}) => tagGroups(trades, opts).filter((g) => !isOutcome(g));
+
 /** Look up any tag group by key, even if absent from the current trades. */
 export function tagGroup(key: string): TagGroup {
   if (key === RATING.key) return RATING;

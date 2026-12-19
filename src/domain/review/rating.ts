@@ -1,5 +1,5 @@
 import { MIN_TAG_SAMPLE } from '../analytics/analytics';
-import { tagGroups } from '../tags/tags';
+import { analysedTagGroups } from '../tags/tags';
 import type { StandardTrade } from '../trades/types';
 
 /**
@@ -37,7 +37,7 @@ export function ratingGaps(trades: StandardTrade[]): RatingGaps {
   const gap = (t: StandardTrade) => originalRating(t)! - reviewRating(t)!;
   const overrated = both.filter((t) => gap(t) >= 2);
   const counts = new Map<string, { group: string; tag: string; count: number }>();
-  for (const g of tagGroups(overrated)) {
+  for (const g of analysedTagGroups(overrated)) {
     for (const t of overrated) {
       for (const tag of new Set(g.values(t))) {
         const k = `${g.label}|${tag}`;

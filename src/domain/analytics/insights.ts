@@ -1,5 +1,5 @@
 import { dailyFlow, flowBand, type FlowEntry } from '../flow/flow';
-import { tagGroups } from '../tags/tags';
+import { analysedTagGroups } from '../tags/tags';
 import { outcomeOf, summarise, type TradeSummary } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
 import { MIN_TAG_SAMPLE } from './analytics';
@@ -54,7 +54,7 @@ function factorsFor(trades: StandardTrade[], flow: FlowEntry[]): Factor[] {
       },
       phrase: (v) => FLOW_PHRASE[v] ?? `on ${v.toLowerCase()} flow days`,
     },
-    ...tagGroups(trades).map((g) => ({ label: g.label, values: g.values, phrase: (v: string) => `tagged “${v}”` })),
+    ...analysedTagGroups(trades).map((g) => ({ label: g.label, values: g.values, phrase: (v: string) => `tagged “${v}”` })),
     from(dim('setup'), (v) => `on ${v} setups`),
     from(dim('trading_session'), (v) => `in the ${v} session`),
     from(dim('weekday'), (v) => `on ${v}s`),

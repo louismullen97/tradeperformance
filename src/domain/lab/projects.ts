@@ -1,6 +1,6 @@
 import { breakdown } from '../analytics/analytics';
 import { mirrored } from '../sync/mirror';
-import { tagGroups } from '../tags/tags';
+import { analysedTagGroups } from '../tags/tags';
 import { summarise, type TradeSummary } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
 
@@ -101,7 +101,7 @@ export function projectFindings(trades: StandardTrade[], p: LabProject): { setup
   const r = (n: number | null) => (n === null ? '—' : `${n >= 0 ? '+' : ''}${n.toFixed(2)}R`);
   const setups = breakdown(mine, { key: 'setup', label: 'Setup', values: (t) => (t.setup ? [t.setup] : []) });
   const lines = [`${s.count} tests · ${s.winRate === null ? '—' : Math.round(s.winRate * 100) + '%'} win rate · ${r(s.avgR)} avg · ${r(s.netR)} net`];
-  for (const g of tagGroups(mine).filter((x) => x.kind === 'custom')) {
+  for (const g of analysedTagGroups(mine).filter((x) => x.kind === 'custom')) {
     const best = breakdown(mine, g)
       .filter((row) => row.stats.count >= FINDING_AT && row.stats.avgR !== null)
       .sort((a, b) => b.stats.avgR! - a.stats.avgR!)[0];
