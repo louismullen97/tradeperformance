@@ -1,7 +1,7 @@
 import { performance, type PerformanceStats } from '../analytics/analytics';
 import { edgeAnalysis, type Segment } from '../analytics/edge';
 import { periodRange, shiftPeriod, type PeriodRange } from '../analytics/review';
-import { badTagsOf, goodTagsOf, tagGroups, toneOf } from '../tags/tags';
+import { analysedTagGroups, badTagsOf, goodTagsOf, toneOf } from '../tags/tags';
 import { dailyFlow, type FlowEntry } from '../flow/flow';
 import { summarise, type TradeSummary } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
@@ -224,7 +224,7 @@ export function repeatableTags(trades: StandardTrade[], rows: DayRow[], minCount
     return m;
   };
   const TONE = { good: 'positive', bad: 'negative', neutral: 'neutral' } as const;
-  for (const g of tagGroups(trades)) add(g.label, (tag) => TONE[toneOf(g.kind, tag)], byTrade(g.values), g.key);
+  for (const g of analysedTagGroups(trades)) add(g.label, (tag) => TONE[toneOf(g.kind, tag)], byTrade(g.values), g.key);
   add('Day · win', 'positive', byDay((r) => r.wins));
   add('Day · mistake', 'negative', byDay((r) => r.mistakes));
   add('Day · emotion', 'neutral', byDay((r) => r.emotions));

@@ -2,7 +2,7 @@ import { cumulativeR, outcomeOf, summarise, type TradeSummary } from '../trades/
 import type { StandardTrade } from '../trades/types';
 import { amountOf } from '../trades/summary';
 import { distinctValues, type Dimension } from './dimensions';
-import { tagGroups } from '../tags/tags';
+import { analysedTagGroups } from '../tags/tags';
 
 const round = (n: number, dp = 4) => Math.round(n * 10 ** dp) / 10 ** dp;
 const byDate = (a: StandardTrade, b: StandardTrade) => a.trade_date.localeCompare(b.trade_date) || a.id.localeCompare(b.id);
@@ -221,7 +221,7 @@ export function tagDifference(trades: StandardTrade[], sources: TagSource[]): Ta
 
 /** Tag groups present in the data, in a stable order. */
 export function availableTagSources(trades: StandardTrade[]): TagSource[] {
-  return tagGroups(trades);
+  return analysedTagGroups(trades);
 }
 
 // ── Date presets ─────────────────────────────────────────────────────

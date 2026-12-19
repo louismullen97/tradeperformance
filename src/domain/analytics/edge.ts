@@ -2,13 +2,13 @@ import { summarise, type TradeSummary } from '../trades/summary';
 import type { StandardTrade } from '../trades/types';
 import { MIN_TAG_SAMPLE } from './analytics';
 import { DIMENSIONS, type Dimension } from './dimensions';
-import { toneOf, tagGroups, tagGroup } from '../tags/tags';
+import { toneOf, analysedTagGroups, tagGroup, tagGroups } from '../tags/tags';
 
 // ── Tag groups (things recorded per trade in the journal) ────────────────
 
 /** Tag groups with data — behaviour, technical, psychology, custom columns and rating. */
 export function availableTagGroups(trades: StandardTrade[]): Dimension[] {
-  return tagGroups(trades, { rating: true });
+  return analysedTagGroups(trades, { rating: true });
 }
 
 function values(trades: StandardTrade[], dim: Dimension, limit?: number): string[] {

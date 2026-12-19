@@ -19,7 +19,7 @@ import type { StandardTrade } from '../../domain/trades/types';
 import { EquityCurve } from '../../ui/charts/EquityCurve';
 import { takenOnly } from '../../domain/trades/status';
 import { hasTags, type TagRef } from '../../domain/analytics/strategy';
-import { tagGroups } from '../../domain/tags/tags';
+import { isManagement, tagGroups } from '../../domain/tags/tags';
 import { BreakdownTable, MIN_SAMPLE } from './BreakdownTable';
 import { journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
 import type { ProjectScope } from '../../domain/lab/projects';
@@ -77,7 +77,7 @@ export function PerformanceOverview({ trades: repo, scope }: { trades: TradeRepo
 
   const tagSources = useMemo(() => availableTagSources(all ?? []), [all]);
   const tagRows = useMemo(
-    () => tagDifference(trades, tagSource === 'all' ? tagSources : tagSources.filter((s) => s.key === tagSource)),
+    () => tagDifference(trades, tagSource === 'all' ? tagSources.filter((s) => !isManagement(s)) : tagSources.filter((s) => s.key === tagSource)),
     [trades, tagSources, tagSource],
   );
 
