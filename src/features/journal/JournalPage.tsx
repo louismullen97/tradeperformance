@@ -167,6 +167,43 @@ function TagRows({ trade }: { trade: StandardTrade }) {
   ));
 }
 
+const NEW_SETUP = '\u0000new';
+/** The trade's setup, changeable in place. "+ New setup…" adds the name to the journal's Setup column in Notion. */
+function SetupField({ t, trades, editing, live }: { t: StandardTrade; trades: StandardTrade[]; editing: TradeEditing; live: boolean }) {
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const can = live && !!editing.fields?.has('setup');
+  const options = [...new Set([...(editing.options.setup ?? []), ...trades.map((x) => x.setup), t.setup].filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const save = () => {
+    const v = name.trim();
+    // Reuse an existing setup typed in another case, so Notion doesn't gain a near-duplicate.
+    if (v) editing.onEdit(t, { setup: options.find((o) => o.toLowerCase() === v.toLowerCase()) ?? v });
+    setAdding(false);
+    setName('');
+  };
+  return (
+    <div>
+      <dt className="eyebrow">Setup</dt>
+      <dd>
+        {!can ? (
+          t.setup || <span className="muted">—</span>
+        ) : adding ? (
+          <form onSubmit={(e) => (e.preventDefault(), save())}>
+            <input className="input input--sm" autoFocus aria-label="New setup name" placeholder="New setup name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Escape' && (setName(''), setAdding(false))} />
+          </form>
+        ) : (
+          <select className="input input--sm" aria-label="Setup" value={t.setup} onChange={(e) => (e.target.value === NEW_SETUP ? setAdding(true) : editing.onEdit(t, { setup: e.target.value }))}>
+            {options.map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+            <option value={NEW_SETUP}>+ New setup…</option>
+          </select>
+        )}
+      </dd>
+    </div>
+  );
+}
+
 /** Detail fields, minus what the row, tags and assessment already show. */
 export const detailFields = (trades: StandardTrade[], scope?: ProjectScope) =>
   TRADE_FIELDS.filter(
@@ -232,6 +269,7 @@ export function TradeDetail({
           })()}
         </div>
         <dl className="trade-detail__fields">
+          <SetupField t={t} trades={trades} editing={editing} live={live} />
           {optionalKeys.map((f) => {
             const v = formatOptional(t.optional[f.key], f.key);
             return (

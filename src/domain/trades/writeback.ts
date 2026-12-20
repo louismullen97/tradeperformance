@@ -141,7 +141,7 @@ export class TradeSync {
     changes: Record<string, TradeFieldValue>,
     toNotion: (key: string, v: TradeFieldValue) => TradeFieldValue | undefined = (_k, v) => v,
   ): Promise<StandardTrade> {
-    const { profit_loss_percentage, result_r, ...optional } = changes;
+    const { profit_loss_percentage, result_r, setup, ...optional } = changes;
     // The caller's copy can predate our own last save; the stored one has Notion's latest edit time,
     // so a second edit to the same trade isn't mistaken for a change made in Notion.
     const stored = (await this.trades.list()).find((t) => t.id === trade.id);
@@ -152,6 +152,8 @@ export class TradeSync {
       ...trade,
       ...(typeof profit_loss_percentage === 'number' ? { profit_loss_percentage } : {}),
       ...(typeof result_r === 'number' ? { result_r } : {}),
+      // Setup is a main field, not an extra one: a changed setup counts in every setup breakdown at once.
+      ...(typeof setup === 'string' && setup.trim() ? { setup: setup.trim() } : {}),
       optional: { ...trade.optional, ...optional },
     };
     await this.trades.upsertMany([updated]);

@@ -23,7 +23,7 @@ async function setup(send: SendEdit) {
   const mappings = new InMemoryMappingRepository();
   await mappings.save({
     id: 'm', schemaVersion: 1, source: { kind: 'notion', datasetId: 'ds', datasetName: 'Journal' }, schemaFingerprint: '', createdAt: '', updatedAt: '',
-    entries: { review_rating: { propertyId: 'p1' }, lesson: { propertyId: 'p2' }, trade_date: { propertyId: 'd' }, risk_percentage: { propertyId: 'r' }, profit_loss_percentage: { propertyId: 'pl' } },
+    entries: { setup: { propertyId: 'st' }, review_rating: { propertyId: 'p1' }, lesson: { propertyId: 'p2' }, trade_date: { propertyId: 'd' }, risk_percentage: { propertyId: 'r' }, profit_loss_percentage: { propertyId: 'pl' } },
   } as unknown as MappingConfig);
   await trades.upsertMany([trade('t1')]);
   const storage = memStorage();
@@ -41,6 +41,17 @@ describe('saving trade edits to Notion', () => {
     const saved = (await trades.list())[0];
     expect(saved.optional).toMatchObject({ review_rating: 4, unmapped: 'x' });
     expect(saved.source.recordLastEditedTime).toBe('2026-03-02T00:00:00.000Z');
+  });
+
+  it('a new setup is the trade\'s setup and goes to the Setup column', async () => {
+    const sent: UpdateTradeRequest[] = [];
+    const { trades, sync } = await setup(async (req) => (sent.push(req), { id: 'pg', url: 'u', lastEditedTime: '2026-03-02T00:00:00.000Z' }));
+    await sync.edit(trade('t1'), { setup: ' 3 Touch ' });
+    await sync.flush();
+    expect(sent[0].values).toEqual({ st: ' 3 Touch ' });
+    const saved = (await trades.list())[0];
+    expect(saved.setup).toBe('3 Touch');
+    expect(saved.optional.setup).toBeUndefined();
   });
 
   it('a second edit from a stale copy of the trade uses the edit time of our own last save', async () => {
@@ -94,7 +105,7 @@ describe('quick log', () => {
     const { trades, sync } = await setup(async (req) => (sent.push(req), { id: 'new', url: 'https://notion.so/new', lastEditedTime: 't' }));
     const pct = (k: string, v: unknown) => (k === 'profit_loss_percentage' ? (v as number) / 100 : (v as never));
     const t = await sync.log({ id: 'ds', name: 'Journal' }, { trade_date: '2026-12-08', currency_pair: 'GBPUSD', setup: '3 Touch', risk_percentage: 0.25, profit_loss_percentage: 0.5, lesson: '' }, pct);
-    expect(sent).toEqual([{ dataSourceId: 'ds', values: { d: '2026-12-08', r: 0.25, pl: 0.005 } }]);
+    expect(sent).toEqual([{ dataSourceId: 'ds', values: { d: '2026-12-08', st: '3 Touch', r: 0.25, pl: 0.005 } }]);
     expect(t).toMatchObject({ id: 'notion:ds:new', result_r: 2, profit_loss_percentage: 0.5, source: { recordUrl: 'https://notion.so/new' } });
     expect((await trades.list()).some((x) => x.id === 'notion:ds:new')).toBe(true);
   });
