@@ -41,7 +41,7 @@ export function TagSearch({ label, options, recent, value, onChange }: { label: 
           if (typed) add(exact ?? matches[0] ?? typed);
         }}
       >
-        <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tags…" aria-label={`Search ${label.toLowerCase()}`} />
+        <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search or add…" aria-label={`Search ${label.toLowerCase()}`} />
       </form>
       {typed && (
         <div className="tag-picker" role="listbox" aria-label="Matching tags">

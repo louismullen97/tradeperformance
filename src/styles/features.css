@@ -5779,3 +5779,7 @@ span.page-lessons__chip { cursor: default; }
 .weekend-entry .page-editor .bn-editor { min-height: 2.5em; padding-inline: 0; }
 .weekend-entry .page-editor__loading { min-height: 2.5em; }
 @media (max-width: 600px) { .weekend-sheet { padding-inline: var(--space-4); } .weekend-week__days { flex-wrap: wrap; } }
+.knowledge-topics { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-2); }
+.knowledge-lesson { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-5) var(--space-5); }
+.knowledge-lesson__title { margin: 0; font-size: 1.3rem; }
+.page-sheet .tag-search { margin: var(--space-1) 0 var(--space-2); }

@@ -323,7 +323,7 @@ function ClipFields({ clip, store, options }: { clip: Clip; store: ClipStore; op
           <input type="range" min={0} max={Math.max(0, Math.floor((clip.props.full ?? MAX_CLIP_SECONDS) - MAX_CLIP_SECONDS))} step={1} value={clip.props.trim[0]} onChange={(e) => edit({ props: { ...clip.props, trim: [Number(e.target.value), Number(e.target.value) + MAX_CLIP_SECONDS] } })} />
         </label>
       )}
-      <TagSearch label="Tags" options={options} recent={recentClipTags(store.list())} value={clip.tags} onChange={(tags) => edit({ tags })} />
+      <TagSearch label="Topics" options={options} recent={recentClipTags(store.list())} value={clip.tags} onChange={(tags) => edit({ tags })} />
       <input className="input clip-sheet__note" aria-label="Note" placeholder="Why is this worth remembering?" value={clip.note} onChange={(e) => edit({ note: e.target.value })} />
     </div>
   );

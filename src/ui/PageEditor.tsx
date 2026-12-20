@@ -1,11 +1,13 @@
 import '@blocknote/core/fonts/inter.css';
 import '@blocknote/mantine/style.css';
 import { useMemo, useRef, useState } from 'react';
-import type { PartialBlock } from '@blocknote/core';
-import { useCreateBlockNote } from '@blocknote/react';
+import { filterSuggestionItems, type PartialBlock } from '@blocknote/core';
+import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote, type DefaultReactSuggestionItem } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import { docText } from '../domain/pages/pages';
 import { uploadImageBlob } from '../sources/http/db';
+import { mediaUrl } from '../sources/http/clips';
+import { useClips } from '../features/clips/ClipsProvider';
 
 /** Photos are shrunk to 1600px JPEG first, so phone photos upload quickly. */
 async function shrink(file: File): Promise<Blob> {
@@ -81,6 +83,37 @@ export default function PageEditor({ doc, remote, editable = true, onChange, pla
     for (const [t, f] of events) addEventListener(t, f);
     draw();
   };
+  const clips = useClips()?.clips ?? [];
+  // "/" also offers Lesson (a "Lesson:" line with its contents nested under it, listed in Knowledge) and your clips.
+  const slashItems = (query: string): DefaultReactSuggestionItem[] => {
+    const lesson: DefaultReactSuggestionItem = {
+      title: 'Lesson',
+      subtext: 'A lesson box: its title, then text, photos or clips nested under it. Shows in Knowledge.',
+      aliases: ['lesson', 'learn', 'takeaway'],
+      group: 'Taurus',
+      onItemClick: () => {
+        const at = editor.getTextCursorPosition().block;
+        const empty = !docText([at]).trim();
+        const block = { type: 'paragraph', content: [{ type: 'text', text: 'Lesson: ', styles: { bold: true } }], children: [{ type: 'paragraph', content: '' }] } as PartialBlock;
+        const [made] = empty ? [editor.updateBlock(at, block)] : editor.insertBlocks([block], at, 'after');
+        editor.setTextCursorPosition(made, 'end');
+      },
+    };
+    const clipItems = clips
+      .filter((c) => c.media_id)
+      .slice(0, query.trim() ? 200 : 8)
+      .map<DefaultReactSuggestionItem>((c) => ({
+        title: `Clip: ${c.title || 'Clip'}`,
+        subtext: [c.source.label, c.day].filter(Boolean).join(' · '),
+        aliases: ['clip', 'video', ...c.tags],
+        group: 'Clips',
+        onItemClick: () => {
+          const at = editor.getTextCursorPosition().block;
+          editor.insertBlocks([{ type: 'video', props: { url: mediaUrl(c.media_id!), name: c.title, caption: c.title } } as PartialBlock], at, 'after');
+        },
+      }));
+    return filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), lesson, ...clipItems], query);
+  };
   const dark = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
   return (
     // A photo pasted here goes into the text; the page around it mustn't also take it as an attachment.
@@ -97,7 +130,9 @@ export default function PageEditor({ doc, remote, editable = true, onChange, pla
           ))}
         </div>
       )}
-      <BlockNoteView editor={editor} editable={editable} theme={dark ? 'dark' : 'light'} emojiPicker={false} onChange={() => onChange?.(editor.document, docText(editor.document))} />
+      <BlockNoteView editor={editor} editable={editable} theme={dark ? 'dark' : 'light'} emojiPicker={false} slashMenu={false} onChange={() => onChange?.(editor.document, docText(editor.document))}>
+        <SuggestionMenuController triggerCharacter="/" getItems={async (q) => slashItems(q)} />
+      </BlockNoteView>
     </div>
   );
 }

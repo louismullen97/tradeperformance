@@ -17,7 +17,10 @@ import {
   type Shelf,
 } from '../../domain/lessons/collections';
 import { lessonExamples, type Lesson, type LessonStage } from '../../domain/lessons/lessons';
-import { pageTypes, type PageRow } from '../../domain/pages/pages';
+import { docLessons, pageTopics, pageTypes, type PageRow } from '../../domain/pages/pages';
+import { DAYS, fromStored, weekNumber } from '../../domain/weekend/weekend';
+import { LazyPageEditor } from '../../ui/LazyPageEditor';
+import { PageWindow } from '../../ui/PageWindow';
 import type { StandardTrade } from '../../domain/trades/types';
 import type { PageStore } from '../../sources/http/pages';
 import { fmtDate, fmtR, Icon, signTone } from '../../ui/primitives';
@@ -30,9 +33,10 @@ export const SHELF_EVENT = 'tradelens:shelf';
 // Same name as App's NOTION_SYNCED (importing it from the app would be circular): collections from another device arrived.
 const SYNCED = 'tradelens:notion-synced';
 
-type Filter = 'all' | 'page' | LessonStage | 'clip';
-// One thing you write, a page; a lesson is a page's idea you're testing, a rule one that passed.
-const FILTERS: [Filter, string][] = [['all', 'All'], ['page', 'Pages'], ['Draft', 'Lessons'], ['Rule', 'Rules'], ['clip', 'Clips']];
+type Filter = 'all' | 'page' | 'lesson' | 'clip';
+// Pages you write, lessons inside them (/lesson), and clips.
+const FILTERS: [Filter, string][] = [['all', 'All'], ['page', 'Pages'], ['lesson', 'Lessons'], ['clip', 'Clips']];
+const TOPIC_CHIPS = 8;
 interface Item {
   key: string;
   kind: 'page' | 'lesson' | 'clip';
@@ -41,7 +45,15 @@ interface Item {
   sub: string;
   r?: number;
   day: string;
+  topics: string[];
   open: () => void;
+}
+
+interface OpenBlock {
+  title: string;
+  body: unknown[];
+  from: string;
+  page?: Omit<PageRow, 'version' | 'updated_at'>;
 }
 
 /**
@@ -67,6 +79,8 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   const [open, setOpen] = useState<Omit<PageRow, 'version' | 'updated_at'> | null>(null);
   const [naming, setNaming] = useState<{ kind: 'new' | 'part' | 'rename'; text: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [topic, setTopic] = useState<string | null>(null);
+  const [block, setBlock] = useState<OpenBlock | null>(null);
   const types = useMemo(() => pageTypes(pages).map((t) => t.name).filter((n) => n !== 'Other'), [pages]);
 
   useEffect(() => {
@@ -110,15 +124,36 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
       fn();
     };
     const list: Item[] = [
-      ...pages.map((p) => ({ key: `page:${p.id}`, kind: 'page' as const, title: p.title || p.type || 'Untitled', sub: [p.type, fmtDate(p.day)].filter(Boolean).join(' · '), day: p.day, open: opened(`page:${p.id}`, () => setOpen(p)) })),
+      ...pages.map((p) => ({ key: `page:${p.id}`, kind: 'page' as const, title: p.title || p.type || 'Untitled', sub: [p.type, fmtDate(p.day)].filter(Boolean).join(' · '), day: p.day, topics: pageTopics(p), open: opened(`page:${p.id}`, () => setOpen(p)) })),
+      // Lessons written inside pages with /lesson, and inside the weekend forecasts.
+      ...pages.flatMap((p) =>
+        docLessons(p.doc).map((l) => {
+          const from = p.title || p.type || 'Untitled page';
+          return { key: `block:${p.id}:${l.id}`, kind: 'lesson' as const, title: l.title, sub: `From ${from}`, day: p.day, topics: pageTopics(p), open: opened(`block:${p.id}:${l.id}`, () => setBlock({ title: l.title, body: l.body, from, page: p })) };
+        }),
+      ),
+      ...store
+        .all()
+        .filter((r) => r.type === 'weekend' && r.id.startsWith('weekend:'))
+        .flatMap((r) => {
+          const w = fromStored(r.props.weekend, r.day);
+          return DAYS.flatMap((d) =>
+            w.sheets[d.key].flatMap((e) =>
+              docLessons(e.doc).map((l) => {
+                const from = `Week ${weekNumber(w.weekOf)} · ${d.label}${e.pair ? ` · ${e.pair}` : ''}`;
+                return { key: `block:${r.id}:${l.id}`, kind: 'lesson' as const, title: l.title, sub: `From ${from}`, day: w.weekOf, topics: [e.pair, e.setup].filter(Boolean), open: opened(`block:${r.id}:${l.id}`, () => setBlock({ title: l.title, body: l.body, from })) };
+              }),
+            ),
+          );
+        }),
       ...lessons.map((l) => {
         const ex = lessonExamples(l.title, trades);
         const n = ex.trades.length;
         // Older notes read as pages: they're writing, not yet something you test.
-        if (l.stage === 'Note') return { key: `lesson:${l.id}`, kind: 'page' as const, title: l.title, sub: l.from ?? 'Page', day: '', open: opened(`lesson:${l.id}`, () => onLesson(l.id)) };
-        return { key: `lesson:${l.id}`, kind: 'lesson' as const, stage: l.stage, title: l.title, sub: [l.setup, n ? `${n} example${n === 1 ? '' : 's'}` : 'No examples yet'].filter(Boolean).join(' · '), r: n ? ex.r : undefined, day: '', open: opened(`lesson:${l.id}`, () => onLesson(l.id)) };
+        if (l.stage === 'Note') return { key: `lesson:${l.id}`, kind: 'page' as const, title: l.title, sub: l.from ?? 'Page', day: '', topics: l.setup ? [l.setup] : [], open: opened(`lesson:${l.id}`, () => onLesson(l.id)) };
+        return { key: `lesson:${l.id}`, kind: 'lesson' as const, stage: l.stage, title: l.title, sub: [l.setup, n ? `${n} example${n === 1 ? '' : 's'}` : 'No examples yet'].filter(Boolean).join(' · '), r: n ? ex.r : undefined, day: '', topics: l.setup ? [l.setup] : [], open: opened(`lesson:${l.id}`, () => onLesson(l.id)) };
       }),
-      ...(clips ?? []).map((c) => ({ key: `clip:${c.id}`, kind: 'clip' as const, title: c.title || 'Clip', sub: [fmtLength(c.duration), c.source.label].filter(Boolean).join(' · '), day: c.day, open: opened(`clip:${c.id}`, () => clipsApi?.open(c)) })),
+      ...(clips ?? []).map((c) => ({ key: `clip:${c.id}`, kind: 'clip' as const, title: c.title || 'Clip', sub: [fmtLength(c.duration), c.source.label].filter(Boolean).join(' · '), day: c.day, topics: c.tags, open: opened(`clip:${c.id}`, () => clipsApi?.open(c)) })),
     ];
     return list;
   }, [pages, lessons, clips, trades, shelf]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -129,7 +164,17 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   const unsorted = items.filter((i) => !placed.has(i.key)).sort((a, b) => b.day.localeCompare(a.day) || a.title.localeCompare(b.title));
   const scope = at === 'all' ? [...tops.flatMap((c) => inCol(c.id)), ...unsorted] : at === 'none' ? unsorted : inCol(at);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = scope.filter((i) => (filter === 'all' || i.kind === filter || i.stage === filter) && words.every((w) => `${i.title} ${i.sub}`.toLowerCase().includes(w)));
+  const sameTopic = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9]+/g, '') === b.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const shown = scope.filter((i) => (filter === 'all' || i.kind === filter) && (!topic || i.topics.some((t) => sameTopic(t, topic))) && words.every((w) => `${i.title} ${i.sub} ${i.topics.join(' ')}`.toLowerCase().includes(w)));
+  // The most used topics here, as one-tap chips; any other topic is a search away.
+  const topicChips = (() => {
+    const n = new Map<string, number>();
+    for (const i of scope) for (const t of i.topics) {
+      const k = [...n.keys()].find((x) => sameTopic(x, t)) ?? t;
+      n.set(k, (n.get(k) ?? 0) + 1);
+    }
+    return [...n].sort((a, b) => b[1] - a[1]).slice(0, TOPIC_CHIPS).map(([t]) => t);
+  })();
   const current = col(at);
   const archived = inCol(ARCHIVE).length;
   const count = (id: string) => (id === 'all' ? items.length - archived : id === 'none' ? unsorted.length : inCol(id).length);
@@ -304,6 +349,16 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
           ))}
           <input className="input input--sm knowledge-main__search" type="search" aria-label="Search knowledge" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
+        {(topicChips.length > 0 || topic) && (
+          <div className="knowledge-topics" role="group" aria-label="Topics">
+            {[...new Set([...(topic ? [topic] : []), ...topicChips])].map((t) => (
+              <button key={t} type="button" className={`tag-toggle tag-toggle--neutral ${topic === t ? 'is-active' : ''}`} aria-pressed={topic === t} onClick={() => setTopic(topic === t ? null : t)}>
+                {topic === t && <Icon name="check" size={11} />}
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
         {shown.length ? (
           <ul className="knowledge-items" ref={(el) => void (itemSort.box.current = el)}>
             {shown.map((i) => {
@@ -347,6 +402,24 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
           </p>
         )}
       </section>
+      {block && (
+        <PageWindow open title="Lesson" onClose={() => setBlock(null)}>
+          <article className="knowledge-lesson">
+            <h2 className="knowledge-lesson__title">{block.title}</h2>
+            <p className="small muted">
+              From{' '}
+              {block.page ? (
+                <button type="button" className="link small" onClick={() => (setBlock(null), setOpen(block.page!))}>
+                  {block.from}
+                </button>
+              ) : (
+                block.from
+              )}
+            </p>
+            {block.body.length ? <LazyPageEditor key={block.title} doc={block.body} remote={remote} editable={false} /> : <p className="small muted">Nothing nested under this lesson yet.</p>}
+          </article>
+        </PageWindow>
+      )}
       {open && <PageWindowFor key={open.id} store={store} start={open} types={types} remote={remote} onClose={() => setOpen(null)} onLesson={onLesson} />}
     </div>
   );
