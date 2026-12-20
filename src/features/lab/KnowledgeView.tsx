@@ -110,6 +110,9 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   }, [openId, store]);
   useEffect(() => setConfirm(false), [at]);
 
+  // Topics show under their collection; the arrow folds them away (open while you're inside the collection).
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const isOpen = (id: string) => (folded[id] === undefined ? expanded === id : !folded[id]);
   const update = (next: Shelf) => {
     setShelf(next);
     saveShelf(next);
@@ -235,7 +238,12 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
           {tops.map((c) => (
             <div key={c.id} data-sort={c.id} style={topSort.style(c.id)} className="knowledge-tree__group">
               {treeRow(c.id, c.name, topSort, false)}
-              {expanded === c.id && partsOf(c.id).length > 0 && (
+              {partsOf(c.id).length > 0 && (
+                <button type="button" className="icon-btn knowledge-tree__fold" aria-expanded={isOpen(c.id)} aria-label={`${isOpen(c.id) ? 'Hide' : 'Show'} ${c.name} topics`} onClick={() => setFolded((f) => ({ ...f, [c.id]: isOpen(c.id) }))}>
+                  <Icon name="chevronDown" size={12} />
+                </button>
+              )}
+              {isOpen(c.id) && partsOf(c.id).length > 0 && (
                 <div className="knowledge-tree__parts" ref={(el) => void (partSort.box.current = el)}>
                   {partsOf(c.id).map((p) => treeRow(p.id, p.name, partSort))}
                 </div>

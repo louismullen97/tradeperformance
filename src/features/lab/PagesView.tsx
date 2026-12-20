@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ARCHIVE, loadShelf, moveItem, placeOf, saveShelf, SHELF_EVENT } from '../../domain/lessons/collections';
 import { pageTypes, rowToLesson, type PageRow } from '../../domain/pages/pages';
 import type { PageStore, PageSync } from '../../sources/http/pages';
 import { LazyPageEditor } from '../../ui/LazyPageEditor';
@@ -76,12 +77,48 @@ export function PageSheet({ store, start, types, remote, onLesson }: { store: Pa
           <span className="small muted">Date</span>
           <input className="input input--sm" type="date" value={page.day} onChange={(e) => e.target.value && save({ day: e.target.value })} />
         </label>
+        <PageHome id={page.id} />
       </div>
       <input className="moment-page__title lesson-title" aria-label="Title" placeholder="Untitled" value={page.title} onChange={(e) => save({ title: e.target.value.slice(0, 120) })} autoFocus={isNew} />
       <PageLessons store={store} page={page} onOpen={onLesson} />
       <PageClips pageId={page.id} ensure={() => !store.get(page.id) && save({})} />
       <LazyPageEditor doc={page.doc} remote={remote} placeholder="Write, paste photos, or type / for headings, a lesson or a clip" onChange={(doc, text) => save({ doc, text })} />
     </article>
+  );
+}
+
+/** Where the page lives in Knowledge: a collection, or one of its topics (e.g. Psychology › FOMO). */
+function PageHome({ id }: { id: string }) {
+  const [shelf, setShelf] = useState(loadShelf);
+  if (!shelf) return null;
+  const key = `page:${id}`;
+  const tops = shelf.collections.filter((c) => !c.parent && c.id !== ARCHIVE);
+  if (!tops.length) return null;
+  const move = (to: string) => {
+    const next = moveItem(shelf, key, to || null);
+    saveShelf(next);
+    setShelf(next);
+    window.dispatchEvent(new Event(SHELF_EVENT));
+  };
+  return (
+    <label>
+      <span className="small muted">Collection · topic</span>
+      <select className="input input--sm" value={placeOf(shelf, key) ?? ''} onChange={(e) => move(e.target.value)}>
+        <option value="">Unsorted</option>
+        {tops.map((c) => (
+          <optgroup key={c.id} label={c.name}>
+            <option value={c.id}>{c.name}</option>
+            {shelf.collections
+              .filter((x) => x.parent === c.id)
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {c.name} › {x.name}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
   );
 }
 
