@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankEntry, blankWeekend, carryOver, compareWeek, dayFor, fromStored, nextWeek, weekNumber, weekOf } from './weekend';
+import { blankEntry, blankWeekend, carryOver, compareWeek, dayFor, fromStored, nextWeek, quarterGaps, weekNumber, weekOf } from './weekend';
 
 const e = (pair: string, bias: 'Long' | 'Short' | null = null) => ({ ...blankEntry(pair), bias });
 
@@ -37,5 +37,26 @@ describe('weekend forecast', () => {
     const old = fromStored({ weekOf: 'x', rows: [{ pair: 'EUR USD', bias: 'Short', why: 'HVA', mark: { bias: 'Long', note: 'push first' } }, { pair: 'AUD USD', bias: null, fromMark: true, mark: { bias: 'Short', note: '' } }] }, '2026-12-21');
     expect(old.sheets.fri.map((x) => [x.pair, x.bias, x.text])).toEqual([['EUR USD', 'Short', 'HVA']]);
     expect(old.sheets.sun.map((x) => x.pair)).toEqual(['EUR USD', 'AUD USD']);
+  });
+});
+
+describe('quarterly gaps', () => {
+  it('counts gap parts and alignment across the quarter only', () => {
+    const week = (weekOf: string, mine: [string, 'Long' | 'Short'][], mark: [string, 'Long' | 'Short'][]) => {
+      const w = blankWeekend(weekOf);
+      w.sheets.sat = mine.map(([p, b]) => e(p, b));
+      w.sheets.sun = mark.map(([p, b]) => e(p, b));
+      return w;
+    };
+    const a = week('2027-01-04', [['EUR USD', 'Long']], [['EUR USD', 'Short'], ['AUD USD', 'Long']]);
+    a.gaps = { 'EUR USD': { parts: ['Structure'], note: '3rd leg' }, 'AUD USD': { parts: ['Structure', 'Location'], note: '' } };
+    const b = week('2027-01-11', [['GBP JPY', 'Long']], [['GBP JPY', 'Long']]);
+    const outside = week('2027-04-05', [], [['EUR USD', 'Long']]);
+    outside.gaps = { 'EUR USD': { parts: ['Timing'], note: '' } };
+    const q = quarterGaps([b, outside, a], '2027-01-01', '2027-03-31');
+    expect(q.weeks).toBe(2);
+    expect(q.parts).toEqual([{ part: 'Structure', n: 2 }, { part: 'Location', n: 1 }]);
+    expect(q.alignment).toEqual([{ weekOf: '2027-01-04', aligned: 0, total: 2 }, { weekOf: '2027-01-11', aligned: 1, total: 1 }]);
+    expect(q.notes.map((x) => x.pair)).toEqual(['EUR USD', 'AUD USD']);
   });
 });

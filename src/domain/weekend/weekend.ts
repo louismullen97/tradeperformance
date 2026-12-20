@@ -113,3 +113,41 @@ export function compareWeek(w: Weekend): { pair: string; mine: Entry | null; mar
   for (const me of mine) if (!mark.some((m) => samePair(m.pair, me.pair))) rows.push({ pair: me.pair, mine: me, mark: null, result: 'mine' });
   return rows;
 }
+
+/** An idea for changing the plan, parked until the quarterly review decides it. */
+export interface Parked {
+  id: string;
+  text: string;
+  /** Where it came from, e.g. "Week 52 · Sunday". */
+  from: string;
+  day: string;
+  status: 'parked' | 'accepted' | 'dropped';
+}
+
+export interface QuarterGaps {
+  weeks: number;
+  /** How often each part was the gap, most first. */
+  parts: { part: GapPart; n: number }[];
+  /** Each week with Mark's pairs: how many you were aligned on. */
+  alignment: { weekOf: string; aligned: number; total: number }[];
+  notes: { weekOf: string; pair: string; parts: GapPart[]; note: string }[];
+}
+
+/** The quarter's weekends added up: which part of the read keeps being the gap, and alignment with Mark over time. */
+export function quarterGaps(weeks: Weekend[], start: string, end: string): QuarterGaps {
+  const inQ = weeks.filter((w) => w.weekOf >= start && w.weekOf <= end).sort((a, b) => a.weekOf.localeCompare(b.weekOf));
+  const n = new Map<GapPart, number>();
+  const notes: QuarterGaps['notes'] = [];
+  const alignment: QuarterGaps['alignment'] = [];
+  for (const w of inQ) {
+    const rows = compareWeek(w).filter((r) => r.mark);
+    if (rows.length) alignment.push({ weekOf: w.weekOf, aligned: rows.filter((r) => r.result === 'agree').length, total: rows.length });
+    for (const r of rows) {
+      const g = r.result === 'different' || r.result === 'missed' ? w.gaps[r.pair] : undefined;
+      if (!g || (!g.parts.length && !g.note.trim())) continue;
+      for (const p of g.parts) n.set(p, (n.get(p) ?? 0) + 1);
+      notes.push({ weekOf: w.weekOf, pair: r.pair, parts: g.parts, note: g.note.trim() });
+    }
+  }
+  return { weeks: inQ.length, parts: [...n].map(([part, c]) => ({ part, n: c })).sort((a, b) => b.n - a.n), alignment, notes };
+}

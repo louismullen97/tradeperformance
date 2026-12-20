@@ -5783,3 +5783,20 @@ span.page-lessons__chip { cursor: default; }
 .knowledge-lesson { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-5) var(--space-5); }
 .knowledge-lesson__title { margin: 0; font-size: 1.3rem; }
 .page-sheet .tag-search { margin: var(--space-1) 0 var(--space-2); }
+.park-idea { display: grid; gap: var(--space-1); }
+.park-idea__row { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.park-idea__row .input { flex: 1 1 240px; min-width: 0; }
+.plan-park { padding: var(--space-3) var(--space-4); }
+.quarter-gaps__body { display: grid; gap: var(--space-4); padding: 0 var(--space-4) var(--space-4); }
+.quarter-gaps__bars { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: 6px; }
+.quarter-gaps__bars li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) 2em; align-items: center; gap: var(--space-2); }
+.quarter-gaps__bar { height: 10px; border-radius: 999px; background: var(--surface-2, rgba(127,127,127,.12)); overflow: hidden; }
+.quarter-gaps__bar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.quarter-gaps__weeks { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; gap: 6px; align-items: end; overflow-x: auto; }
+.quarter-gaps__weeks li { display: grid; justify-items: center; gap: 4px; }
+.quarter-gaps__col { width: 18px; height: 56px; border-radius: 4px; background: var(--surface-2, rgba(127,127,127,.12)); display: flex; align-items: end; overflow: hidden; }
+.quarter-gaps__col i { display: block; width: 100%; background: var(--gain); }
+.quarter-gaps__notes { margin: var(--space-2) 0 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.quarter-gaps__parked { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.quarter-gaps__parked li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
+.quarter-gaps__acts { display: flex; gap: var(--space-1); }

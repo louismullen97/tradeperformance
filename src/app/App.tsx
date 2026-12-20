@@ -467,9 +467,9 @@ export function App({
         {view === 'performance' && sub === 'overview' && <PerformanceOverview key={analyseMode} trades={analysed} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance key={analyseMode} trades={analysed} />}
         {view === 'strategy' && <StrategyPage key={analyseMode} trades={analysed} setup={setup} />}
-        {view === 'plan' && playbook && <TradingPlanPage trades={trades} playbook={playbook} sync={tradeSync} live={!demo} setup={setup} />}
+        {view === 'plan' && playbook && <TradingPlanPage trades={trades} playbook={playbook} sync={tradeSync} live={!demo} setup={setup} pages={pages} />}
         {view === 'review' && (
-          <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: momentServices, open: openMoment }} forecasts={forecasts} />
+          <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: momentServices, open: openMoment }} forecasts={forecasts} pages={pages} />
         )}
         {view === 'psychology' && psych === 'overview' && <PsychologyPage key={analyseMode} trades={analysed} flow={flow} moments={moments} />}
         {view === 'psychology' && psych === 'flow' && <FlowZonePage key={analyseMode} trades={analysed} flow={flow} />}

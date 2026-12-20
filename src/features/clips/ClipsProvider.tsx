@@ -5,6 +5,7 @@ import type { StandardTrade } from '../../domain/trades/types';
 import { ClipStore, keepLocally, mediaUrl, uploadPending } from '../../sources/http/clips';
 import { PageWindow } from '../../ui/PageWindow';
 import { TagSearch } from '../../ui/TagSearch';
+import { ShareButton } from '../forecast/ForecastPanels';
 import { fmtDate, Icon } from '../../ui/primitives';
 import { ClipVideo } from './ClipVideo';
 
@@ -402,6 +403,28 @@ function ClipSheet({ ids, store, trades, onClose }: { ids: string[]; store: Clip
   );
 }
 
+/** Share the clip on its own: a link that plays in Discord. Publishing again updates its title and note. */
+function ClipShare({ clip }: { clip: Clip }) {
+  const [shared, setShared] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/clip-share?id=${encodeURIComponent(clip.id)}`)
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((b: { path?: string }) => live && setShared(!!b.path), () => live && setShared(false));
+    return () => {
+      live = false;
+    };
+  }, [clip.id]);
+  const share = async (on: boolean) => {
+    if (on && !clip.media_id) throw new Error('The video is still uploading. Try again in a moment.');
+    const res = await fetch('/api/clip-share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: clip.id, on, ...(on && { clip: { title: clip.title, note: clip.note, media_id: clip.media_id, poster_id: clip.poster_id, ext: clip.props.ext } }) }) });
+    const body = (await res.json().catch(() => ({}))) as { path?: string; error?: { message?: string } };
+    if (!res.ok) throw new Error(body.error?.message ?? `Couldn't share (HTTP ${res.status}).`);
+    return body;
+  };
+  return shared === null ? null : <ShareButton share={share} published={shared} what="clip (paste the link in Discord and it plays there)" />;
+}
+
 /** One clip: watch it, change its title, tags and note, download it for Discord, or delete it. */
 function ClipPlayer({ clip, store, trades, onClose }: { clip: Clip; store: ClipStore; trades: () => Promise<StandardTrade[]>; onClose: () => void }) {
   const [sure, setSure] = useState(false);
@@ -414,6 +437,7 @@ function ClipPlayer({ clip, store, trades, onClose }: { clip: Clip; store: ClipS
         <ClipFields clip={clip} store={store} options={options} />
         <div className="clip-player__acts">
           <SaveClips clips={[clip]} store={store} />
+          <ClipShare clip={clip} />
           {clip.media_id && (
             <a className="btn btn--sm" href={mediaUrl(clip.media_id)} download={`${clip.title || 'clip'}${clip.props.ext ?? ''}`}>
               <Icon name="download" size={14} /> Download

@@ -1,5 +1,6 @@
 import { handleApi } from '../app';
 import { isAuthenticated, isPublicPath, loginPage } from './auth';
+import { sharedClipPage } from '../lab/clipShare';
 import { MemoryStore, type AppEnv, type KeyValueStore } from './env';
 import { d1Sql, type D1Like, type Sql } from '../db/sql';
 import type { BlobStore } from '../db/handler';
@@ -80,6 +81,9 @@ export async function handleEdge(request: Request, cf: CloudflareEnv, serveStati
   };
   const { pathname } = new URL(request.url);
   if (pathname.startsWith('/api/')) return handleApi(request, env);
+  // A shared clip is a small page of its own (not the app), so Discord can read its video preview.
+  const clip = /^\/c\/([0-9a-f]{32})$/.exec(pathname);
+  if (clip) return sharedClipPage(request, clip[1], env);
   const authed = await isAuthenticated(request, env);
   if (pathname === '/login') return authed ? Response.redirect(new URL('/', request.url).toString(), 302) : loginPage(env);
   if (!authed && !isPublicPath(pathname)) return loginPage(env);

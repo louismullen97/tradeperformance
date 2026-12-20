@@ -37,6 +37,8 @@ import { detailFields, TradeDetail } from '../journal/JournalPage';
 import { useTradeEditing } from './useTradeEditing';
 import { AfterCharts, awaitingAfter } from './AfterCharts';
 import { plainError } from '../../domain/plainError';
+import { QuarterGapsPanel } from './QuarterGaps';
+import type { PageStore } from '../../sources/http/pages';
 import { ReflectionPanel, WeekChecklist, type WeekStep } from './WeeklyFlow';
 import { DecisionsPanel } from '../moments/DecisionsPanel';
 import { PeriodForecast, useForecasts } from '../forecast/ForecastPanels';
@@ -157,7 +159,7 @@ const PLAN_HINT: Record<ReviewPeriod, string> = {
 
 export type MomentsAccess = { services: MomentServices; open: (m: Moment | null, day?: string) => void };
 
-export function ReviewPage(props: { trades: TradeRepository; period: ReviewTab; flow?: FlowRepository; daily: DailyRepository; plans: PlanRepository; publishing: ReviewPublishing; date?: string; moments?: MomentsAccess; forecasts?: ForecastAccess }) {
+export function ReviewPage(props: { trades: TradeRepository; period: ReviewTab; flow?: FlowRepository; daily: DailyRepository; plans: PlanRepository; publishing: ReviewPublishing; date?: string; moments?: MomentsAccess; forecasts?: ForecastAccess; pages?: PageStore }) {
   if (props.period === 'day') {
     return (
       <div className="page">
@@ -178,6 +180,7 @@ function PeriodReview({
   publishing,
   moments,
   forecasts,
+  pages,
 }: {
   trades: TradeRepository;
   period: ReviewPeriod;
@@ -187,6 +190,7 @@ function PeriodReview({
   publishing: ReviewPublishing;
   moments?: MomentsAccess;
   forecasts?: ForecastAccess;
+  pages?: PageStore;
 }) {
   const [momentList, setMomentList] = useState<Moment[]>([]);
   useEffect(() => void moments?.services.repo.list().then(setMomentList), [moments?.services.repo]);
@@ -705,6 +709,7 @@ function PeriodReview({
         }
       />
 
+      {period === 'quarter' && pages && <QuarterGapsPanel store={pages} start={range.start} end={range.end} />}
       {taken.length === 0 && missed.length === 0 ? (
         <>
           {focusPanel}

@@ -25,6 +25,7 @@ import type { PageStore } from '../../sources/http/pages';
 import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { PageWindow } from '../../ui/PageWindow';
 import { PairPicker } from '../../ui/PairPicker';
+import { ParkIdea } from '../review/QuarterGaps';
 import { Icon } from '../../ui/primitives';
 
 const BIASES: Bias[] = ['Long', 'Short', 'Neutral'];
@@ -161,6 +162,7 @@ function WeekWindow({ store, week, day, trades, live, onDay, onClose }: { store:
         </button>
 
         {isSun && <Compare w={w} onGap={(pair, gap) => change((x) => ({ ...x, gaps: { ...x.gaps, [pair]: gap } }))} />}
+        {isSun && <ParkIdea store={store} from={`Week ${weekNumber(week)} · Sunday`} />}
 
         <footer className="weekend-sheet__foot">
           {w.done[day] ? (
