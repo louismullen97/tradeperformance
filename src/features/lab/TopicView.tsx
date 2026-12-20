@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { RULE_MIN, ruleSample, topicTrades, tradeTagNames, type Source, type Stat } from '../../domain/lessons/topicTrades';
 import type { StandardTrade } from '../../domain/trades/types';
 import { tradeStatus } from '../../domain/trades/status';
-import { ARCHIVE, loadShelf, SHELF_EVENT } from '../../domain/lessons/collections';
+import { addCollection, ARCHIVE, loadShelf, saveShelf, SHELF_EVENT } from '../../domain/lessons/collections';
 import type { PageStore } from '../../sources/http/pages';
 import { PageWindow } from '../../ui/PageWindow';
 import { fmtDate, fmtR, fmtWinRate, Icon, signTone } from '../../ui/primitives';
@@ -164,6 +164,7 @@ export function TradeTopics({ store, tradeId }: { store: PageStore; tradeId: str
     window.addEventListener(SHELF_EVENT, on);
     return () => window.removeEventListener(SHELF_EVENT, on);
   }, []);
+  const [draft, setDraft] = useState<{ in: string | null; name: string }>({ in: null, name: '' });
   const shelf = loadShelf();
   const cats = (shelf?.collections ?? []).filter((c) => !c.parent && c.id !== ARCHIVE);
   const topics = (shelf?.collections ?? []).filter((c) => c.parent);
@@ -174,10 +175,27 @@ export function TradeTopics({ store, tradeId }: { store: PageStore; tradeId: str
     const pinned = on ? [...new Set([...(l.pinned ?? []), tradeId])] : (l.pinned ?? []).filter((x) => x !== tradeId);
     store.save({ id: LINKS_ID, kind: 'body', title: '', type: 'topic-links', day: new Date().toISOString().slice(0, 10), doc: [], text: '', props: { links: { ...links, [id]: { ...l, pinned } } } });
   };
-  if (!topics.length) return null;
   const catName = (id?: string) => cats.find((c) => c.id === id)?.name ?? '';
+  // A topic made from here goes into Knowledge as a sub-folder of the chosen collection.
+  const create = () => {
+    const name = draft.name.trim().slice(0, 60);
+    if (shelf && name && draft.in) {
+      const same = topics.find((c) => c.parent === draft.in && c.name.toLowerCase() === name.toLowerCase());
+      let id = same?.id;
+      if (!id) {
+        const made = addCollection(shelf, name, draft.in);
+        saveShelf(made.shelf);
+        window.dispatchEvent(new Event(SHELF_EVENT));
+        id = made.id;
+      }
+      pin(id, true);
+    }
+    setDraft({ in: null, name: '' });
+  };
+  if (!cats.length) return <p className="small muted trade-topics">Make a collection in Lab › Knowledge to add trades to topics.</p>;
   return (
     <div className="trade-topics" role="group" aria-label="Knowledge topics">
+      <span className="eyebrow">Topics</span>
       {inTopic.map((c) => (
         <span key={c.id} className="tag-toggle tag-toggle--neutral is-active">
           {catName(c.parent)} › {c.name}
@@ -186,21 +204,27 @@ export function TradeTopics({ store, tradeId }: { store: PageStore; tradeId: str
           </button>
         </span>
       ))}
-      <select className="input input--sm" aria-label="Add to a Knowledge topic" value="" onChange={(e) => e.target.value && pin(e.target.value, true)}>
-        <option value="">+ Add to topic</option>
-        {cats.map((cat) => {
-          const list = topics.filter((c) => c.parent === cat.id && !inTopic.includes(c));
-          return list.length ? (
+      {draft.in ? (
+        <form onSubmit={(e) => (e.preventDefault(), create())}>
+          <input className="input input--sm" autoFocus aria-label={`New topic in ${catName(draft.in)}`} placeholder={`New topic in ${catName(draft.in)}`} value={draft.name} maxLength={60} onChange={(e) => setDraft({ ...draft, name: e.target.value })} onBlur={create} onKeyDown={(e) => e.key === 'Escape' && setDraft({ in: null, name: '' })} />
+        </form>
+      ) : (
+        <select className="input input--sm" aria-label="Add to a Knowledge topic" value="" onChange={(e) => (e.target.value.startsWith('new:') ? setDraft({ in: e.target.value.slice(4), name: '' }) : e.target.value && pin(e.target.value, true))}>
+          <option value="">+ Add to topic</option>
+          {cats.map((cat) => (
             <optgroup key={cat.id} label={cat.name}>
-              {list.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+              {topics
+                .filter((c) => c.parent === cat.id && !inTopic.includes(c))
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              <option value={`new:${cat.id}`}>+ New topic in {cat.name}…</option>
             </optgroup>
-          ) : null;
-        })}
-      </select>
+          ))}
+        </select>
+      )}
     </div>
   );
 }
