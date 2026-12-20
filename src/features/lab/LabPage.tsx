@@ -392,7 +392,7 @@ export function LabPage({ trades: repo, services }: { trades: TradeRepository; s
         <ProjectsView trades={all} repo={repo} live={services.live} newAt={newProject} onTrades={() => void repo.list().then(setAll)} />
         </>
       ) : area === 'weekend' ? (
-        <WeekendView store={services.pages} trades={all} />
+        <WeekendView store={services.pages} trades={all} live={services.live} />
       ) : (
         <KnowledgeView
           store={services.pages}

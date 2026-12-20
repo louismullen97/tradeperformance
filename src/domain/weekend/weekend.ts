@@ -1,104 +1,115 @@
 import { formatPair, samePair } from '../trades/pair';
-import { tradeStatus } from '../trades/status';
-import type { StandardTrade } from '../trades/types';
 
 /**
- * The weekend forecast: one watchlist built over three days.
- * Friday flags pairs, Saturday plans them and is locked, Sunday adds Mark's view (SMB) beside yours,
- * and during the week each pair is scored against what the market and your trades did.
+ * The weekend forecast: three pages a week, each its own forecast. Friday's scan and Saturday's forecast are yours
+ * (Saturday may change your mind), Sunday is Mark's breakdown (SMB). Sunday compares Mark's pairs with your latest
+ * page and records where each gap was, so the quarterly review can count them.
  */
 export type Bias = 'Long' | 'Short' | 'Neutral';
-export type Rank = 'A' | 'B' | 'C';
+export type Day = 'fri' | 'sat' | 'sun';
+export const DAYS: { key: Day; label: string }[] = [
+  { key: 'fri', label: 'Friday' },
+  { key: 'sat', label: 'Saturday' },
+  { key: 'sun', label: 'Sunday · Mark' },
+];
 
-export interface WatchRow {
+export interface Entry {
   id: string;
   pair: string;
-  /** Friday: worth a look, with a one-line why. */
   bias: Bias | null;
-  why: string;
-  /** Saturday: the plan, in the journal's own categories. */
-  htf: string[];
-  structure: string[];
-  trigger: string[];
   setup: string;
-  ifThen: string;
-  invalid: string;
-  rank: Rank | null;
-  /** Sunday: Mark's read of the pair; null when he didn't cover it. */
-  mark: { bias: Bias | null; note: string } | null;
-  /** Added on Sunday from Mark's list: a pair you didn't have. */
-  fromMark?: boolean;
-  /** During the week: did the pair give the setup? */
-  setupCame?: boolean | null;
+  /** Notes and pasted photos (BlockNote). */
+  doc: unknown[];
+  text: string;
+}
+
+export const GAP_PARTS = ['Context', 'Structure', 'Location', 'Trigger', 'Timing'] as const;
+export type GapPart = (typeof GAP_PARTS)[number];
+export interface Gap {
+  parts: GapPart[];
+  note: string;
 }
 
 export interface Weekend {
-  /** The Monday of the week being forecast, YYYY-MM-DD. */
+  /** Monday of the week being forecast, YYYY-MM-DD. */
   weekOf: string;
-  rows: WatchRow[];
-  /** Saturday's list locked before watching Mark, ISO time. */
-  lockedAt: string | null;
-  gaps: string;
+  sheets: Record<Day, Entry[]>;
+  /** When each page was marked complete, ISO time. */
+  done: Partial<Record<Day, string>>;
+  /** Where each gap with Mark was, keyed by pair (formatted). */
+  gaps: Record<string, Gap>;
 }
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const addDays = (day: string, n: number) => {
+const local = (day: string) => {
   const [y, m, d] = day.split('-').map(Number);
-  return ymd(new Date(y, m - 1, d + n));
+  return new Date(y, m - 1, d);
+};
+export const addDays = (day: string, n: number) => {
+  const d = local(day);
+  return ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
 };
 
-/** Friday to Sunday forecast the coming week; Monday to Thursday score the current one. */
+/** Friday to Sunday forecast the coming week; Monday to Thursday belong to the current one. */
 export function weekOf(now = new Date()): string {
   const dow = now.getDay();
   const toMonday = dow === 0 ? 1 : dow >= 5 ? 8 - dow : 1 - dow;
   return ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + toMonday));
 }
 
-/** Which step the day opens on: 0 Friday, 1 Saturday, 2 Sunday, 3 the week. */
-export function stepFor(now = new Date()): number {
-  return ({ 5: 0, 6: 1, 0: 2 } as Record<number, number>)[now.getDay()] ?? 3;
+/** ISO week number of a Monday. */
+export function weekNumber(monday: string): number {
+  const year = local(addDays(monday, 3)).getFullYear(); // the week's Thursday decides its year
+  const jan4 = new Date(year, 0, 4);
+  const week1 = new Date(year, 0, 4 - ((jan4.getDay() + 6) % 7));
+  return 1 + Math.round((local(monday).getTime() - week1.getTime()) / (7 * 86_400_000));
 }
 
-export const blankWeekend = (week: string): Weekend => ({ weekOf: week, rows: [], lockedAt: null, gaps: '' });
+/** The page the day opens on. */
+export const dayFor = (now = new Date()): Day => (now.getDay() === 6 ? 'sat' : now.getDay() === 0 ? 'sun' : 'fri');
 
-export function blankRow(pair: string, fromMark = false): WatchRow {
-  return { id: crypto.randomUUID(), pair: formatPair(pair), bias: null, why: '', htf: [], structure: [], trigger: [], setup: '', ifThen: '', invalid: '', rank: null, mark: fromMark ? { bias: null, note: '' } : null, fromMark };
+/** A new week: this weekend's if there's none yet, otherwise the week after the latest. */
+export function nextWeek(weeks: string[], now = new Date()): string {
+  const latest = [...weeks].sort().at(-1);
+  const current = weekOf(now);
+  return !latest || latest < current ? current : addDays(latest, 7);
+}
+
+export const blankWeekend = (week: string): Weekend => ({ weekOf: week, sheets: { fri: [], sat: [], sun: [] }, done: {}, gaps: {} });
+export const blankEntry = (pair = ''): Entry => ({ id: crypto.randomUUID(), pair: formatPair(pair), bias: null, setup: '', doc: [], text: '' });
+
+/** Saturday starts from Friday's pairs: same pair, direction and setup, notes left for the new look. */
+export const carryOver = (from: Entry[]): Entry[] => from.filter((e) => e.pair).map((e) => ({ ...blankEntry(e.pair), bias: e.bias, setup: e.setup }));
+
+/** Reads what's stored, including the first version's single watchlist (rows with a bias and Mark's read). */
+export function fromStored(v: unknown, week: string): Weekend {
+  const w = v as Partial<Weekend> & { rows?: { pair: string; bias: Bias | null; why?: string; setup?: string; fromMark?: boolean; mark?: { bias: Bias | null; note: string } | null }[] };
+  if (!w) return blankWeekend(week);
+  if (w.sheets) return { ...blankWeekend(week), ...w, sheets: { ...blankWeekend(week).sheets, ...w.sheets } };
+  const out = blankWeekend(week);
+  const text = (s = '') => ({ doc: s ? [{ type: 'paragraph', content: s }] : [], text: s });
+  for (const r of w.rows ?? []) {
+    if (!r.fromMark) out.sheets.fri.push({ ...blankEntry(r.pair), bias: r.bias, setup: r.setup ?? '', ...text(r.why) });
+    if (r.mark) out.sheets.sun.push({ ...blankEntry(r.pair), bias: r.mark.bias, ...text(r.mark.note) });
+  }
+  return out;
 }
 
 export type Compare = 'agree' | 'different' | 'missed' | 'mine';
-export const COMPARE_LABEL: Record<Compare, string> = { agree: 'Agree', different: 'Different', missed: 'Missed', mine: 'Only mine' };
+export const COMPARE_LABEL: Record<Compare, string> = { agree: 'Aligned', different: 'Different read', missed: 'Missed pair', mine: 'Only mine' };
 
-export function compare(r: WatchRow): Compare {
-  if (r.fromMark) return 'missed';
-  if (!r.mark) return 'mine';
-  return r.mark.bias && r.bias && r.mark.bias !== r.bias ? 'different' : 'agree';
-}
+/** Your latest page: Saturday once it has pairs, otherwise Friday. */
+export const myLatest = (w: Weekend): Entry[] => (w.sheets.sat.some((e) => e.pair) ? w.sheets.sat : w.sheets.fri).filter((e) => e.pair);
 
-/** Taken and missed trades on a pair in the forecast week (Monday to Sunday). */
-export function weekTrades(trades: StandardTrade[], week: string, pair: string): StandardTrade[] {
-  const end = addDays(week, 6);
-  return trades.filter((t) => {
-    const d = t.trade_date.slice(0, 10);
-    const s = tradeStatus(t);
-    return d >= week && d <= end && (s === 'taken' || s === 'missed' || s === 'open') && samePair(t.currency_pair, pair);
+/** Mark's pairs against your latest page: aligned, a different read, a pair you missed, or one only you had. */
+export function compareWeek(w: Weekend): { pair: string; mine: Entry | null; mark: Entry | null; result: Compare }[] {
+  const mine = myLatest(w);
+  const mark = w.sheets.sun.filter((e) => e.pair);
+  const rows: { pair: string; mine: Entry | null; mark: Entry | null; result: Compare }[] = mark.map((m) => {
+    const me = mine.find((e) => samePair(e.pair, m.pair)) ?? null;
+    const result: Compare = !me ? 'missed' : me.bias && m.bias && me.bias !== m.bias ? 'different' : 'agree';
+    return { pair: m.pair, mine: me, mark: m, result };
   });
-}
-
-export interface WeekScore {
-  /** Pairs that gave a setup this week. */
-  came: number;
-  mine: number;
-  mark: number;
-  taken: number;
-}
-
-/** Of the pairs that gave a setup: how many you had on Saturday, how many Mark had, how many you took. */
-export function score(w: Weekend, trades: StandardTrade[]): WeekScore {
-  const came = w.rows.filter((r) => r.setupCame);
-  return {
-    came: came.length,
-    mine: came.filter((r) => !r.fromMark).length,
-    mark: came.filter((r) => r.mark).length,
-    taken: came.filter((r) => weekTrades(trades, w.weekOf, r.pair).some((t) => tradeStatus(t) !== 'missed')).length,
-  };
+  for (const me of mine) if (!mark.some((m) => samePair(m.pair, me.pair))) rows.push({ pair: me.pair, mine: me, mark: null, result: 'mine' });
+  return rows;
 }

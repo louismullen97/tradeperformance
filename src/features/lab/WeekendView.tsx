@@ -1,51 +1,42 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { strategySetups } from '../../domain/analytics/strategy';
-import { textDoc } from '../../domain/pages/pages';
-import { tagGroups } from '../../domain/tags/tags';
 import { uniquePairs } from '../../domain/trades/pair';
-import { tradeStatus } from '../../domain/trades/status';
 import type { StandardTrade } from '../../domain/trades/types';
 import {
-  blankRow,
-  blankWeekend,
-  compare,
+  addDays,
+  blankEntry,
+  carryOver,
+  compareWeek,
   COMPARE_LABEL,
-  score,
-  stepFor,
+  dayFor,
+  DAYS,
+  fromStored,
+  GAP_PARTS,
+  nextWeek,
+  weekNumber,
   weekOf,
-  weekTrades,
   type Bias,
-  type Rank,
-  type WatchRow,
+  type Day,
+  type Entry,
+  type Gap,
   type Weekend,
 } from '../../domain/weekend/weekend';
 import type { PageStore } from '../../sources/http/pages';
-import { Icon } from '../../ui/primitives';
+import { LazyPageEditor } from '../../ui/LazyPageEditor';
+import { PageWindow } from '../../ui/PageWindow';
 import { PairPicker } from '../../ui/PairPicker';
-import { TagPicker } from '../../ui/TagPicker';
-import { useClips } from '../clips/ClipsProvider';
-import { StepBar, type WeekStep } from '../review/WeeklyFlow';
+import { Icon } from '../../ui/primitives';
 
 const BIASES: Bias[] = ['Long', 'Short', 'Neutral'];
-const RANKS: Rank[] = ['A', 'B', 'C'];
 const rowId = (week: string) => `weekend:${week}`;
-const smbId = (week: string) => `smb-${week}`;
-const fmtWeek = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-// The Wednesday n days on scores its own week, so weekOf gives that week's Monday.
-const shift = (monday: string, n: number) => weekOf(new Date(new Date(`${monday}T12:00:00`).getTime() + (n + 2) * 86_400_000));
+const fmtDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const range = (monday: string) => `${fmtDay(monday)} – ${fmtDay(addDays(monday, 6))}`;
 
-/** Options for a plan category: the tags your trades already use in columns with that name. */
-function categoryTags(trades: StandardTrade[], match: RegExp): string[] {
-  const out = new Set<string>();
-  for (const g of tagGroups(trades)) if (match.test(g.label)) for (const t of trades) for (const v of g.values(t)) out.add(v);
-  return [...out].sort((a, b) => a.localeCompare(b));
-}
-
-function Pills<T extends string>({ label, options, value, onChange, disabled }: { label: string; options: T[]; value: T | null; onChange: (v: T | null) => void; disabled?: boolean }) {
+function Pills<T extends string>({ label, options, value, onChange }: { label: string; options: T[]; value: T | null; onChange: (v: T | null) => void }) {
   return (
     <div className="weekend-pills" role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o} type="button" className={`tag-toggle tag-toggle--neutral ${value === o ? 'is-active' : ''}`} aria-pressed={value === o} disabled={disabled} onClick={() => onChange(value === o ? null : o)}>
+        <button key={o} type="button" className={`tag-toggle tag-toggle--neutral ${value === o ? 'is-active' : ''}`} aria-pressed={value === o} onClick={() => onChange(value === o ? null : o)}>
           {o}
         </button>
       ))}
@@ -53,257 +44,223 @@ function Pills<T extends string>({ label, options, value, onChange, disabled }: 
   );
 }
 
-/** Lab › Weekend: Friday scan, Saturday forecast (locked), Sunday SMB with Mark, then the week's score. */
-export function WeekendView({ store, trades }: { store: PageStore; trades: StandardTrade[] }) {
-  const [week, setWeek] = useState(() => weekOf());
-  const [step, setStep] = useState(stepFor);
+/** Lab › Weekend: your weeks, each with three pages (Friday, Saturday, Sunday with Mark) ticked as you complete them. */
+export function WeekendView({ store, trades, live }: { store: PageStore; trades: StandardTrade[]; live: boolean }) {
   const [, bump] = useState(0);
   useEffect(() => store.subscribe(() => bump((n) => n + 1)), [store]);
-  const clipsApi = useClips();
+  const [open, setOpen] = useState<{ week: string; day: Day } | null>(null);
 
-  const w: Weekend = (store.get(rowId(week))?.props.weekend as Weekend | undefined) ?? blankWeekend(week);
-  const save = (next: Weekend) => store.save({ id: rowId(week), kind: 'body', title: '', type: 'weekend', day: week, doc: [], text: '', props: { weekend: next } });
-  const setRow = (id: string, patch: Partial<WatchRow>) => save({ ...w, rows: w.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
-  const drop = (id: string) => save({ ...w, rows: w.rows.filter((r) => r.id !== id) });
-
-  const pairs = useMemo(() => uniquePairs(trades.map((t) => t.currency_pair)), [trades]);
-  const setups = useMemo(() => strategySetups(trades).map((s) => s.label), [trades]);
-  const tags = useMemo(() => ({ htf: categoryTags(trades, /htf|context/i), structure: categoryTags(trades, /structure/i), trigger: categoryTags(trades, /entry|trigger/i) }), [trades]);
-
-  const [adding, setAdding] = useState('');
-  const add = (pair: string, fromMark = false) => {
-    if (!pair || w.rows.some((r) => r.pair === pair && !!r.fromMark === fromMark)) return;
-    save({ ...w, rows: [...w.rows, blankRow(pair, fromMark)] });
-    setAdding('');
+  const weeks = store
+    .all()
+    .filter((r) => r.type === 'weekend' && r.id.startsWith('weekend:'))
+    .map((r) => fromStored(r.props.weekend, r.day))
+    .sort((a, b) => b.weekOf.localeCompare(a.weekOf));
+  const create = () => {
+    const week = nextWeek(weeks.map((w) => w.weekOf));
+    saveWeek(store, fromStored(null, week));
+    setOpen({ week, day: dayFor() });
   };
-
-  const locked = !!w.lockedAt;
-  const mine = w.rows.filter((r) => !r.fromMark);
-  const watch = mine.filter((r) => r.bias);
-  const planned = watch.filter((r) => r.rank);
-  const sunday = w.rows.filter((r) => r.mark || r.fromMark);
-  const s = score(w, trades);
-  const steps: WeekStep[] = [
-    { label: 'Friday · scan', done: watch.length > 0, detail: `${watch.length} flagged` },
-    { label: 'Saturday · forecast', done: locked, detail: locked ? 'Locked' : `${planned.length} of ${watch.length} planned` },
-    { label: 'Sunday · SMB', done: sunday.length > 0 && !!w.gaps.trim(), detail: `${sunday.length} compared` },
-    { label: 'Week · score', done: w.rows.every((r) => r.setupCame != null) && w.rows.length > 0, detail: `${s.came} gave a setup` },
-  ];
-
-  const saveGaps = () => {
-    const id = smbId(week);
-    const was = store.get(id);
-    store.save({ id, kind: 'page', title: `SMB · week of ${fmtWeek(week)}`, type: 'SMB', day: was?.day ?? week, doc: textDoc(w.gaps), text: w.gaps, props: was?.props ?? {} });
-  };
-  const weekClips = (clipsApi?.clips ?? []).filter((c) => c.page_id === smbId(week));
 
   return (
     <div className="weekend">
       <header className="weekend__head">
-        <div>
-          <h2 className="weekend__title">Week of {fmtWeek(week)}</h2>
-          <p className="small muted">One watchlist, built Friday to Sunday. Lock Saturday's list before you watch Mark.</p>
-        </div>
-        <div className="weekend__nav">
-          <button className="btn btn--sm btn--ghost" aria-label="Previous week" onClick={() => setWeek(shift(week, -7))}>
-            ‹
-          </button>
-          <button className="btn btn--sm btn--ghost" onClick={() => setWeek(weekOf())} disabled={week === weekOf()}>
-            This weekend
-          </button>
-          <button className="btn btn--sm btn--ghost" aria-label="Next week" onClick={() => setWeek(shift(week, 7))}>
-            ›
-          </button>
-        </div>
+        <p className="small muted">Friday's scan, Saturday's forecast, then Mark's on Sunday. Each page is its own; Sunday shows where you and Mark differ.</p>
+        <button className="btn btn--primary btn--sm" onClick={create}>
+          + New week
+        </button>
       </header>
-
-      <StepBar label="Weekend steps" steps={steps} active={step} onPick={setStep} />
-
-      {step === 0 && (
-        <section className="panel weekend__step">
-          <p className="small muted">Markets are still open: just flag what looks good, with a direction and one line on why. No levels yet.</p>
-          <div className="weekend__add">
-            <PairPicker value={adding} options={pairs} onChange={(p) => add(p)} label="Add a pair" placeholder="Add a pair…" disabled={locked} />
-          </div>
-          {mine.length === 0 && <p className="muted">No pairs yet. Add the ones worth a look this weekend.</p>}
-          <ul className="weekend__rows">
-            {mine.map((r) => (
-              <li key={r.id} className="weekend-row">
-                <strong className="weekend-row__pair">{r.pair}</strong>
-                <Pills label={`${r.pair} direction`} options={BIASES} value={r.bias} onChange={(bias) => setRow(r.id, { bias })} disabled={locked} />
-                <input className="input" placeholder="Why it's worth a look" value={r.why} onChange={(e) => setRow(r.id, { why: e.target.value })} disabled={locked} aria-label={`${r.pair}: why`} />
-                {!locked && (
-                  <button className="btn btn--sm btn--ghost" aria-label={`Remove ${r.pair}`} onClick={() => drop(r.id)}>
-                    <Icon name="x" size={14} />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
+      {weeks.length === 0 && (
+        <div className="panel weekend-empty">
+          <p>No weeks yet. Start this weekend's forecast.</p>
+          <button className="btn btn--primary" onClick={create}>
+            Start week {weekNumber(weekOf())}
+          </button>
+        </div>
       )}
-
-      {step === 1 && (
-        <section className="panel weekend__step">
-          <p className="small muted">For each flagged pair: the context, the setup and its trigger, written as “if this, then that”, and what would cancel it. Rank A to C.</p>
-          {watch.length === 0 && <p className="muted">Flag pairs with a direction on Friday first.</p>}
-          {watch.map((r) => (
-            <details key={r.id} className="weekend-plan" open={!r.rank && !locked}>
-              <summary>
-                <strong>{r.pair}</strong> <span className="muted">{r.bias}</span> {r.rank && <span className="pill">{r.rank}</span>} <span className="small muted">{r.setup}</span>
-              </summary>
-              <fieldset disabled={locked} className="weekend-plan__body">
-                <TagPicker label="HTF context" tone="neutral" options={tags.htf} value={r.htf} onChange={(htf) => setRow(r.id, { htf })} />
-                <TagPicker label="Structure" tone="neutral" options={tags.structure} value={r.structure} onChange={(structure) => setRow(r.id, { structure })} />
-                <div className="daily-field">
-                  <span className="label">Setup</span>
-                  {setups.length ? (
-                    <Pills label={`${r.pair} setup`} options={setups} value={r.setup || null} onChange={(v) => setRow(r.id, { setup: v ?? '' })} />
-                  ) : (
-                    <input className="input" aria-label={`${r.pair} setup`} value={r.setup} onChange={(e) => setRow(r.id, { setup: e.target.value })} />
-                  )}
-                </div>
-                <TagPicker label="Entry trigger" tone="neutral" options={tags.trigger} value={r.trigger} onChange={(trigger) => setRow(r.id, { trigger })} />
-                <label className="daily-field">
-                  <span className="label">If… then…</span>
-                  <textarea className="textarea" rows={2} placeholder="If price taps the hook point and gives a high test, I short" value={r.ifThen} onChange={(e) => setRow(r.id, { ifThen: e.target.value })} />
-                </label>
-                <label className="daily-field">
-                  <span className="label">Invalid if</span>
-                  <input className="input" value={r.invalid} onChange={(e) => setRow(r.id, { invalid: e.target.value })} />
-                </label>
-                <div className="daily-field">
-                  <span className="label">Rank</span>
-                  <Pills label={`${r.pair} rank`} options={RANKS} value={r.rank} onChange={(rank) => setRow(r.id, { rank })} />
-                </div>
-              </fieldset>
-            </details>
-          ))}
-          <footer className="weekend__foot">
-            {locked ? (
-              <p className="small muted">
-                <Icon name="check" size={12} /> Locked {new Date(w.lockedAt!).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Your read stays as it was before Sunday.
-              </p>
-            ) : (
-              <button className="btn btn--primary" disabled={!watch.length} onClick={() => (save({ ...w, lockedAt: new Date().toISOString() }), setStep(2))}>
-                Lock my list
-              </button>
-            )}
-          </footer>
-        </section>
-      )}
-
-      {step === 2 && (
-        <section className="panel weekend__step">
-          {!locked ? (
-            <div className="weekend__gate">
-              <p>Lock Saturday's list first, so Mark's breakdown doesn't shape your own read.</p>
-              <button className="btn btn--primary" onClick={() => setStep(1)}>
-                Go to Saturday
-              </button>
+      <ul className="weekend-weeks">
+        {weeks.map((w) => (
+          <li key={w.weekOf} className="panel weekend-week">
+            <button className="weekend-week__name" onClick={() => setOpen({ week: w.weekOf, day: w.weekOf === weekOf() ? dayFor() : 'fri' })}>
+              <strong>Week {weekNumber(w.weekOf)}</strong>
+              <span className="small muted">{range(w.weekOf)}</span>
+            </button>
+            <div className="weekend-week__days">
+              {DAYS.map((d) => (
+                <button key={d.key} className={`weekend-tick ${w.done[d.key] ? 'is-done' : ''}`} onClick={() => setOpen({ week: w.weekOf, day: d.key })} aria-label={`${d.label}${w.done[d.key] ? ' (complete)' : ''}`}>
+                  <span className="weekend-tick__box" aria-hidden="true">
+                    {w.done[d.key] && <Icon name="check" size={12} />}
+                  </span>
+                  <span className="small">{d.label.split(' ')[0]}</span>
+                  <span className="small muted">{w.sheets[d.key].filter((e) => e.pair).length || ''}</span>
+                </button>
+              ))}
             </div>
-          ) : (
-            <>
-              <p className="small muted">As Mark goes through his list, add his read beside yours. Pairs he covers that you didn't go in as Missed.</p>
-              <div className="table-wrap">
-                <table className="weekend-compare">
-                  <thead>
-                    <tr>
-                      <th>Pair</th>
-                      <th>You</th>
-                      <th>Mark</th>
-                      <th>His note</th>
-                      <th>Result</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {w.rows.filter((r) => r.fromMark || r.bias).map((r) => {
-                      const c = compare(r);
-                      return (
-                        <tr key={r.id}>
-                          <td>
-                            <strong>{r.pair}</strong>
-                          </td>
-                          <td>{r.fromMark ? '—' : `${r.bias}${r.rank ? ` · ${r.rank}` : ''}`}</td>
-                          <td>
-                            {r.mark ? (
-                              <Pills label={`Mark on ${r.pair}`} options={BIASES} value={r.mark.bias} onChange={(bias) => setRow(r.id, { mark: { ...r.mark!, bias } })} />
-                            ) : (
-                              <button className="btn btn--sm" onClick={() => setRow(r.id, { mark: { bias: null, note: '' } })}>
-                                He covered it
-                              </button>
-                            )}
-                          </td>
-                          <td>{r.mark && <input className="input" value={r.mark.note} aria-label={`Mark's note on ${r.pair}`} onChange={(e) => setRow(r.id, { mark: { ...r.mark!, note: e.target.value } })} />}</td>
-                          <td>
-                            <span className={`weekend-tag weekend-tag--${c}`}>{COMPARE_LABEL[c]}</span>
-                            {r.fromMark && (
-                              <button className="btn btn--sm btn--ghost" aria-label={`Remove ${r.pair}`} onClick={() => drop(r.id)}>
-                                <Icon name="x" size={12} />
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <div className="weekend__add">
-                <PairPicker value={adding} options={pairs} onChange={(p) => add(p, true)} label="Add a pair Mark covered that you didn't have" placeholder="Mark had a pair you didn't…" />
-              </div>
-              <label className="daily-field">
-                <span className="label">Gaps: what did he see that you didn't, and what will you watch for this week?</span>
-                <textarea className="textarea" rows={4} value={w.gaps} onChange={(e) => save({ ...w, gaps: e.target.value })} onBlur={() => w.gaps.trim() && saveGaps()} />
-              </label>
-              <div className="weekend__foot">
-                {clipsApi && (
-                  <button className="btn btn--sm" disabled={clipsApi.recording} onClick={() => (saveGaps(), clipsApi.start(smbId(week)))}>
-                    <Icon name="video" size={14} /> Clip
-                  </button>
-                )}
-                <span className="small muted">Gaps and clips are saved to Knowledge as “SMB · week of {fmtWeek(week)}”.</span>
-              </div>
-              {weekClips.length > 0 && (
-                <ul className="weekend__clips">
-                  {weekClips.map((c) => (
-                    <li key={c.id}>
-                      <button className="link" onClick={() => clipsApi?.open(c)}>
-                        <Icon name="video" size={12} /> {c.title || 'Clip'}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-        </section>
-      )}
-
-      {step === 3 && (
-        <section className="panel weekend__step">
-          <div className="weekend-score">
-            <div><strong>{s.came}</strong><span className="small muted">gave a setup</span></div>
-            <div><strong>{s.mine}</strong><span className="small muted">you had</span></div>
-            <div><strong>{s.mark}</strong><span className="small muted">Mark had</span></div>
-            <div><strong>{s.taken}</strong><span className="small muted">you took</span></div>
-          </div>
-          <p className="small muted">For each pair: did it give the setup this week? Trades on the pair this week show beside it.</p>
-          <ul className="weekend__rows">
-            {w.rows.filter((r) => r.fromMark || r.bias).map((r) => {
-              const ts = weekTrades(trades, week, r.pair);
-              return (
-                <li key={r.id} className="weekend-row">
-                  <strong className="weekend-row__pair">{r.pair}</strong>
-                  <span className={`weekend-tag weekend-tag--${compare(r)}`}>{COMPARE_LABEL[compare(r)]}</span>
-                  <Pills label={`${r.pair}: gave a setup?`} options={['Setup came', 'No setup']} value={r.setupCame == null ? null : r.setupCame ? 'Setup came' : 'No setup'} onChange={(v) => setRow(r.id, { setupCame: v == null ? null : v === 'Setup came' })} />
-                  <span className="small muted">{ts.map((t) => `${tradeStatus(t) === 'missed' ? 'Missed' : 'Taken'} ${t.trade_date.slice(5, 10)} ${t.result_r ? `${t.result_r > 0 ? '+' : ''}${t.result_r}R` : ''}`).join(' · ') || 'No trades'}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+          </li>
+        ))}
+      </ul>
+      {open && <WeekWindow key={open.week} store={store} week={open.week} day={open.day} trades={trades} live={live} onDay={(day) => setOpen({ ...open, day })} onClose={() => setOpen(null)} />}
     </div>
+  );
+}
+
+const saveWeek = (store: PageStore, w: Weekend) => store.save({ id: rowId(w.weekOf), kind: 'body', title: '', type: 'weekend', day: w.weekOf, doc: [], text: '', props: { weekend: w } });
+
+/** One week in a pop-out window: the day's page, with Friday · Saturday · Sunday along the top. */
+function WeekWindow({ store, week, day, trades, live, onDay, onClose }: { store: PageStore; week: string; day: Day; trades: StandardTrade[]; live: boolean; onDay: (d: Day) => void; onClose: () => void }) {
+  // Always read the stored week fresh: editors call back long after this render.
+  const cur = () => fromStored(store.get(rowId(week))?.props.weekend, week);
+  const w = cur();
+  const change = (fn: (w: Weekend) => Weekend) => saveWeek(store, fn(cur()));
+  const setEntries = (d: Day, fn: (l: Entry[]) => Entry[]) => change((x) => ({ ...x, sheets: { ...x.sheets, [d]: fn(x.sheets[d]) } }));
+  const pairs = useMemo(() => uniquePairs(trades.map((t) => t.currency_pair)), [trades]);
+  const setups = useMemo(() => strategySetups(trades).map((s) => s.label), [trades]);
+  const entries = w.sheets[day];
+  const last = useRef<string | null>(null);
+  const add = () => {
+    const e = blankEntry();
+    last.current = e.id;
+    setEntries(day, (l) => [...l, e]);
+  };
+  const isSun = day === 'sun';
+  const label = DAYS.find((d) => d.key === day)!.label;
+
+  return (
+    <PageWindow open title={`Week ${weekNumber(week)} · ${range(week)}`} onClose={onClose}>
+      <div className="weekend-sheet">
+        <div className="segmented weekend-sheet__days" role="tablist" aria-label="Day">
+          {DAYS.map((d) => (
+            <button key={d.key} role="tab" aria-selected={d.key === day} className={d.key === day ? 'is-active' : ''} onClick={() => onDay(d.key)}>
+              {w.done[d.key] && <Icon name="check" size={12} />} {d.label}
+            </button>
+          ))}
+        </div>
+        <p className="small muted">
+          {day === 'fri' ? 'Markets are still open: a quick run through what looks good.' : day === 'sat' ? 'Your forecast with a fresh look. Change your mind freely; Friday stays as it was.' : "Mark's breakdown. Log his pairs as he goes; the comparison with your forecast is at the bottom."}
+        </p>
+
+        {day === 'sat' && !entries.length && w.sheets.fri.some((e) => e.pair) && (
+          <button className="btn" onClick={() => setEntries('sat', () => carryOver(w.sheets.fri))}>
+            Start from Friday's {w.sheets.fri.filter((e) => e.pair).length} pairs
+          </button>
+        )}
+
+        {entries.map((e) => (
+          <EntryBlock
+            key={e.id}
+            entry={e}
+            pairs={pairs}
+            setups={setups}
+            live={live}
+            autoFocus={last.current === e.id}
+            onChange={(patch) => setEntries(day, (l) => l.map((x) => (x.id === e.id ? { ...x, ...patch } : x)))}
+            onRemove={() => setEntries(day, (l) => l.filter((x) => x.id !== e.id))}
+          />
+        ))}
+        <button className="btn weekend-sheet__add" onClick={add}>
+          + Pair
+        </button>
+
+        {isSun && <Compare w={w} onGap={(pair, gap) => change((x) => ({ ...x, gaps: { ...x.gaps, [pair]: gap } }))} />}
+
+        <footer className="weekend-sheet__foot">
+          {w.done[day] ? (
+            <>
+              <span className="small">
+                <Icon name="check" size={12} /> {label.split(' ')[0]} complete
+              </span>
+              <button className="btn btn--sm btn--ghost" onClick={() => change((x) => ({ ...x, done: { ...x.done, [day]: undefined } }))}>
+                Undo
+              </button>
+            </>
+          ) : (
+            <button
+              className="btn btn--primary"
+              onClick={() => {
+                change((x) => ({ ...x, done: { ...x.done, [day]: new Date().toISOString() } }));
+                const next = DAYS[DAYS.findIndex((d) => d.key === day) + 1];
+                if (next) onDay(next.key);
+              }}
+            >
+              Complete {label.split(' ')[0]}
+            </button>
+          )}
+        </footer>
+      </div>
+    </PageWindow>
+  );
+}
+
+/** One pair on a page: pair, direction and setup in one line, then notes with pasted photos. */
+function EntryBlock({ entry: e, pairs, setups, live, autoFocus, onChange, onRemove }: { entry: Entry; pairs: string[]; setups: string[]; live: boolean; autoFocus: boolean; onChange: (p: Partial<Entry>) => void; onRemove: () => void }) {
+  const [picking, setPicking] = useState(!e.pair);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (autoFocus) ref.current?.querySelector<HTMLInputElement>('input')?.focus();
+  }, [autoFocus]);
+  return (
+    <section className="weekend-entry" ref={ref} aria-label={e.pair || 'New pair'}>
+      <div className="weekend-entry__head">
+        {picking ? (
+          <div className="weekend-entry__pair">
+            <PairPicker value={e.pair} options={pairs} label="Pair" placeholder="Pair…" onChange={(pair) => (onChange({ pair }), setPicking(false))} />
+          </div>
+        ) : (
+          <button className="weekend-entry__name" onClick={() => setPicking(true)} title="Change pair">
+            {e.pair}
+          </button>
+        )}
+        <Pills label={`${e.pair || 'Pair'} direction`} options={BIASES} value={e.bias} onChange={(bias) => onChange({ bias })} />
+        {setups.length > 0 && <Pills label={`${e.pair || 'Pair'} setup`} options={setups} value={e.setup || null} onChange={(v) => onChange({ setup: v ?? '' })} />}
+        <button className="btn btn--sm btn--ghost weekend-entry__remove" aria-label={`Remove ${e.pair || 'pair'}`} onClick={onRemove}>
+          <Icon name="x" size={14} />
+        </button>
+      </div>
+      <LazyPageEditor doc={e.doc} remote={live} placeholder="Notes, or paste a chart…" onChange={(doc, text) => onChange({ doc, text })} />
+    </section>
+  );
+}
+
+/** Sunday: Mark's pairs against your latest forecast, and where each gap was. */
+function Compare({ w, onGap }: { w: Weekend; onGap: (pair: string, g: Gap) => void }) {
+  const rows = compareWeek(w);
+  if (!rows.length) return null;
+  const counts = rows.reduce<Record<string, number>>((c, r) => ({ ...c, [r.result]: (c[r.result] ?? 0) + 1 }), {});
+  return (
+    <section className="weekend-compare" aria-label="You and Mark">
+      <h3 className="weekend-compare__title">You and Mark</h3>
+      <p className="small muted">
+        Against your {w.sheets.sat.some((e) => e.pair) ? 'Saturday' : 'Friday'} forecast ·{' '}
+        {(['agree', 'different', 'missed', 'mine'] as const).filter((k) => counts[k]).map((k) => `${counts[k]} ${COMPARE_LABEL[k].toLowerCase()}`).join(' · ')}
+      </p>
+      <ul className="weekend-compare__rows">
+        {rows.map((r) => {
+          const gap = w.gaps[r.pair] ?? { parts: [], note: '' };
+          const open = r.result === 'different' || r.result === 'missed';
+          return (
+            <li key={r.pair} className="weekend-compare__row">
+              <div className="weekend-compare__line">
+                <strong>{r.pair}</strong>
+                <span className="small">You: {r.mine ? r.mine.bias ?? '—' : '—'}</span>
+                <span className="small">Mark: {r.mark ? r.mark.bias ?? '—' : '—'}</span>
+                <span className={`weekend-tag weekend-tag--${r.result}`}>{COMPARE_LABEL[r.result]}</span>
+              </div>
+              {open && (
+                <div className="weekend-compare__gap">
+                  <span className="small muted">Where was the gap?</span>
+                  <div className="weekend-pills" role="group" aria-label={`${r.pair}: where was the gap`}>
+                    {GAP_PARTS.map((p) => (
+                      <button key={p} type="button" className={`tag-toggle tag-toggle--neutral ${gap.parts.includes(p) ? 'is-active' : ''}`} aria-pressed={gap.parts.includes(p)} onClick={() => onGap(r.pair, { ...gap, parts: gap.parts.includes(p) ? gap.parts.filter((x) => x !== p) : [...gap.parts, p] })}>
+                        {p}
+                      </button>
+                    ))}
+                  </div>
+                  <input className="input" placeholder="What detail was missing?" value={gap.note} aria-label={`${r.pair}: missing detail`} onChange={(ev) => onGap(r.pair, { ...gap, note: ev.target.value })} />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

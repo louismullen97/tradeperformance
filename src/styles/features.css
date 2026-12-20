@@ -5738,31 +5738,44 @@ span.page-lessons__chip { cursor: default; }
 
 .preview-table tr.is-clickable { cursor: pointer; }
 
-/* Lab › Weekend: Friday scan, Saturday forecast, Sunday SMB, the week's score */
+/* Lab › Weekend: weeks with three ticks; each week's pages in a pop-out */
 .weekend { display: grid; gap: var(--space-4); min-width: 0; }
-.weekend__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: var(--space-3); }
-.weekend__title { margin: 0; font-size: 1.35rem; }
-.weekend__nav { display: flex; gap: var(--space-1); }
-.weekend__step { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4) var(--space-5); }
-.weekend__add { max-width: 420px; }
-.weekend__rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.weekend-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
-.weekend-row__pair { min-width: 6.5em; }
-.weekend-row > .input { flex: 1 1 220px; min-width: 0; }
+.weekend__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.weekend__head p { margin: 0; max-width: 60ch; }
+.weekend-empty { padding: var(--space-5); display: grid; gap: var(--space-3); justify-items: start; }
+.weekend-weeks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.weekend-week { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.weekend-week__name { all: unset; cursor: pointer; display: grid; gap: 2px; min-width: 9em; }
+.weekend-week__name strong { font-size: 1.05rem; }
+.weekend-week__days { display: flex; gap: var(--space-2); }
+.weekend-tick { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border); }
+.weekend-tick:focus-visible, .weekend-week__name:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.weekend-tick__box { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--border-strong, rgba(127,127,127,.5)); display: grid; place-items: center; }
+.weekend-tick.is-done .weekend-tick__box { background: var(--gain); border-color: var(--gain); color: #fff; }
+.weekend-sheet { display: grid; gap: var(--space-3); min-width: 0; }
+.weekend-sheet__days { justify-self: start; }
+.weekend-sheet__add { justify-self: start; }
+.weekend-sheet__foot { display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border); }
+.weekend-entry { display: grid; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.weekend-entry__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.weekend-entry__pair { width: min(240px, 100%); }
+.weekend-entry__name { all: unset; cursor: pointer; font-weight: 650; font-size: 1.1rem; min-width: 5.5em; }
+.weekend-entry__remove { margin-left: auto; }
 .weekend-pills { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.weekend-plan { border: 1px solid var(--border); border-radius: var(--radius-md, 8px); padding: var(--space-2) var(--space-3); }
-.weekend-plan summary { cursor: pointer; display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
-.weekend-plan__body { border: 0; padding: var(--space-3) 0 0; margin: 0; display: grid; gap: var(--space-3); min-width: 0; }
-.weekend__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.weekend__gate { display: grid; gap: var(--space-2); justify-items: start; }
-.weekend-compare { width: 100%; border-collapse: collapse; }
-.weekend-compare th, .weekend-compare td { text-align: left; padding: var(--space-2); border-bottom: 1px solid var(--border); vertical-align: middle; }
-.weekend-compare td .input { min-width: 10em; }
+.weekend-compare { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 2px solid var(--border); }
+.weekend-compare__title { margin: 0; font-size: 1.05rem; }
+.weekend-compare__rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.weekend-compare__row { display: grid; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+.weekend-compare__line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.weekend-compare__line strong { min-width: 5.5em; }
+.weekend-compare__gap { display: grid; gap: var(--space-2); padding-left: var(--space-3); border-left: 2px solid var(--border); }
 .weekend-tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2, rgba(127,127,127,.12)); white-space: nowrap; }
 .weekend-tag--agree { color: var(--gain-text); }
 .weekend-tag--different { color: var(--warning); }
 .weekend-tag--missed { color: var(--loss-text); }
-.weekend-score { display: grid; grid-template-columns: repeat(auto-fit, minmax(7em, 1fr)); gap: var(--space-3); }
-.weekend-score > div { display: grid; }
-.weekend-score strong { font-size: 1.8rem; line-height: 1.1; }
-.weekend__clips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.tag-search { display: grid; gap: var(--space-2); }
+.tag-search__form .input { max-width: 320px; }
+.weekend-sheet { padding: var(--space-3) var(--space-5) var(--space-5); }
+.weekend-entry .page-editor .bn-editor { min-height: 2.5em; padding-inline: 0; }
+.weekend-entry .page-editor__loading { min-height: 2.5em; }
+@media (max-width: 600px) { .weekend-sheet { padding-inline: var(--space-4); } .weekend-week__days { flex-wrap: wrap; } }

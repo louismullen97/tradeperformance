@@ -116,3 +116,42 @@ export function pickMime(supported: (type: string) => boolean): string {
 }
 
 export const fmtLength = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+/** Edit distance, stopping early past `max`: catches "Weak entry candel" against "Weak Entry Candle". */
+function near(a: string, b: string, max: number): boolean {
+  if (Math.abs(a.length - b.length) > max) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (Math.min(...cur) > max) return false;
+    prev = cur;
+  }
+  return prev[b.length] <= max;
+}
+
+/** Tags like what's being typed, best first: same letters, starts with, a word starts with, contains, then near misspellings. */
+export function findTags(query: string, options: string[], limit = 8): string[] {
+  const q = key(query);
+  if (!q) return [];
+  const rank = (t: string) => {
+    const k = key(t);
+    if (k === q) return 0;
+    if (k.startsWith(q)) return 1;
+    if (t.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.startsWith(query.trim().toLowerCase().split(/\s+/)[0] ?? q))) return 2;
+    if (k.includes(q)) return 3;
+    return q.length >= 4 && near(k, q, q.length >= 8 ? 2 : 1) ? 4 : 9;
+  };
+  return options.map((t, i) => [t, rank(t), i] as const).filter(([, r]) => r < 9).sort((a, b) => a[1] - b[1] || a[2] - b[2]).slice(0, limit).map(([t]) => t);
+}
+
+/** The existing tag a typed name means (any case, spacing or punctuation), if there is one. */
+export const existingTag = (typed: string, options: string[]) => options.find((t) => key(t) === key(typed));
+
+/** Tags used on the clips you touched most recently, for one-tap reuse. */
+export function recentClipTags(clips: Clip[], limit = 6): string[] {
+  const out: string[] = [];
+  for (const c of [...clips].sort((a, b) => b.updated_at.localeCompare(a.updated_at))) for (const t of c.tags) if (!out.some((x) => same(x, t))) out.push(t);
+  return out.slice(0, limit);
+}
