@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankEntry, blankWeekend, carryOver, compareWeek, dayFor, fromStored, nextWeek, quarterGaps, weekNumber, weekOf } from './weekend';
+import { blankEntry, pageToEntries, pairAtStart, blankWeekend, carryOver, compareWeek, dayFor, fromStored, nextWeek, quarterGaps, weekNumber, weekOf } from './weekend';
 
 const e = (pair: string, bias: 'Long' | 'Short' | null = null) => ({ ...blankEntry(pair), bias });
 
@@ -58,5 +58,31 @@ describe('quarterly gaps', () => {
     expect(q.parts).toEqual([{ part: 'Structure', n: 2 }, { part: 'Location', n: 1 }]);
     expect(q.alignment).toEqual([{ weekOf: '2027-01-04', aligned: 0, total: 2 }, { weekOf: '2027-01-11', aligned: 1, total: 1 }]);
     expect(q.notes.map((x) => x.pair)).toEqual(['EUR USD', 'AUD USD']);
+  });
+});
+
+describe('a Knowledge forecast page as weekend entries', () => {
+  const p = (text: string, children: unknown[] = [], type = 'paragraph') => ({ type, content: [{ type: 'text', text }], children });
+  it('finds pairs at the start of short lines only', () => {
+    expect(pairAtStart('EUR/USD – long')).toBe('EUR USD');
+    expect(pairAtStart('## gbpjpy')).toBe('GBP JPY');
+    expect(pairAtStart('1. NAS100 bearish')).toBe('NAS100');
+    expect(pairAtStart('The market looks heavy')).toBe('');
+    expect(pairAtStart('USDOLLAR')).toBe('');
+  });
+  it('splits by pair, keeps notes, guesses direction and loses nothing', () => {
+    const doc = [
+      p('Overall: risk off this week'),
+      p('EUR/USD', [p('Bearish into the weekly level')], 'heading'),
+      p('Wait for the 4H close'),
+      { type: 'image', props: { url: '/x.png' }, children: [] },
+      p('GBPJPY'),
+      p('Long above the range'),
+    ];
+    const out = pageToEntries(doc);
+    expect(out.map((e) => [e.pair, e.bias])).toEqual([['', null], ['EUR USD', 'Short'], ['GBP JPY', 'Long']]);
+    expect(out[1].doc).toHaveLength(3);
+    expect(out[1].text).toContain('Wait for the 4H close');
+    expect(out[2].text).toBe('Long above the range');
   });
 });

@@ -13,6 +13,7 @@ import {
   fromStored,
   GAP_PARTS,
   nextWeek,
+  pageToEntries,
   weekNumber,
   weekOf,
   type Bias,
@@ -124,6 +125,13 @@ function WeekWindow({ store, week, day, trades, live, onDay, onClose }: { store:
     setEntries(day, (l) => [...l, e]);
   };
   const isSun = day === 'sun';
+  // Forecast pages already written in Knowledge this weekend, the one dated this day first.
+  const date = addDays(week, day === 'fri' ? -3 : day === 'sat' ? -2 : -1);
+  const pagesNear = store
+    .list('page')
+    .filter((p) => p.day >= addDays(week, -3) && p.day <= addDays(week, -1) && (p.doc as unknown[] | null)?.length)
+    .sort((a, b) => Number(b.day === date) - Number(a.day === date))
+    .slice(0, 3);
   const label = DAYS.find((d) => d.key === day)!.label;
 
   return (
@@ -137,8 +145,15 @@ function WeekWindow({ store, week, day, trades, live, onDay, onClose }: { store:
           ))}
         </div>
         <p className="small muted">
-          {day === 'fri' ? 'Markets are still open: a quick run through what looks good.' : day === 'sat' ? 'Your forecast with a fresh look. Change your mind freely; Friday stays as it was.' : "Mark's breakdown. Log his pairs as he goes; the comparison with your forecast is at the bottom."}
+          {day !== 'sun' ? 'Your watchlist for the week ahead: each pair with its direction, setup and notes.' : "Mark's breakdown. Log his pairs as he goes; the comparison with your forecast is at the bottom."}
         </p>
+
+        {!entries.length &&
+          pagesNear.map((p) => (
+            <button key={p.id} className="btn" onClick={() => setEntries(day, () => pageToEntries((p.doc as unknown[]) ?? []))} title="Copies the page in, split by pair; the page stays in Knowledge">
+              Bring in “{p.title || 'Untitled'}” · {fmtDay(p.day)}
+            </button>
+          ))}
 
         {day === 'sat' && !entries.length && w.sheets.fri.some((e) => e.pair) && (
           <button className="btn" onClick={() => setEntries('sat', () => carryOver(w.sheets.fri))}>

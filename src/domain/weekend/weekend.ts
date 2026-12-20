@@ -1,4 +1,5 @@
 import { formatPair, samePair } from '../trades/pair';
+import { docText } from '../pages/pages';
 
 /**
  * The weekend forecast: three pages a week, each its own forecast. Friday's scan and Saturday's forecast are yours
@@ -152,4 +153,44 @@ export function quarterGaps(weeks: Weekend[], start: string, end: string): Quart
     }
   }
   return { weeks: inQ.length, parts: [...n].map(([part, c]) => ({ part, n: c })).sort((a, b) => b.n - a.n), alignment, notes };
+}
+
+const CCY = new Set(['EUR', 'USD', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF', 'XAU', 'XAG', 'SGD', 'HKD', 'NOK', 'SEK', 'ZAR', 'MXN', 'TRY', 'CNH', 'BTC', 'ETH']);
+const INDEX = /^(NAS100|US30|US100|US500|SPX500|GER40|DE40|UK100|JP225|USOIL|UKOIL)\b/;
+/** A pair at the start of a short line ("EUR/USD – long", "GBPJPY"), in Taurus's spelling; '' when there isn't one. */
+export function pairAtStart(line: string): string {
+  const s = line.trim().replace(/^[#*•\-–\d.)\s]+/, '').toUpperCase();
+  const fx = s.match(/^([A-Z]{3})\s?[/\-]?\s?([A-Z]{3})(?![A-Z])/);
+  if (fx && CCY.has(fx[1]) && CCY.has(fx[2])) return formatPair(fx[1] + fx[2]);
+  return s.match(INDEX)?.[1] ?? '';
+}
+const biasIn = (s: string): Bias | null => {
+  const long = s.search(/\b(long|bull(ish)?|buys?)\b/i);
+  const short = s.search(/\b(short|bear(ish)?|sells?)\b/i);
+  if (long < 0 && short < 0) return null;
+  return short < 0 || (long >= 0 && long < short) ? 'Long' : 'Short';
+};
+
+/**
+ * A forecast page written in Knowledge, as weekend entries: a short line starting with a pair begins that pair's
+ * entry (its nested blocks and the blocks after it are its notes). Anything before the first pair stays as a
+ * pair-less entry, so nothing written is lost.
+ */
+export function pageToEntries(doc: unknown[]): Entry[] {
+  const out: Entry[] = [];
+  let cur: Entry | null = null;
+  for (const b of doc) {
+    const own = docText([{ ...(b as object), children: [] }]);
+    const pair = own.length <= 60 ? pairAtStart(own) : '';
+    if (pair) {
+      const children = ((b as { children?: unknown[] }).children ?? []) as unknown[];
+      cur = { ...blankEntry(pair), bias: biasIn(own), doc: [...children] };
+      out.push(cur);
+      continue;
+    }
+    if (!cur) out.push((cur = blankEntry()));
+    cur.doc.push(b);
+  }
+  // No direction on the pair's own line: take it from the first lines of its notes.
+  return out.map((e) => ({ ...e, bias: e.bias ?? (e.pair ? biasIn(docText(e.doc).slice(0, 200)) : null), text: docText(e.doc) })).filter((e) => e.pair || e.text || e.doc.length);
 }
