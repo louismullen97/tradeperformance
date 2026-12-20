@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { knowledgeTopics, pageTopics, pageTypes, rowToLesson, type PageRow } from '../../domain/pages/pages';
-import { TagSearch } from '../../ui/TagSearch';
-import { loadShelf, topicHomes, topicsFor } from '../../domain/lessons/collections';
-import { useClips } from '../clips/ClipsProvider';
+import { pageTypes, rowToLesson, type PageRow } from '../../domain/pages/pages';
 import type { PageStore, PageSync } from '../../sources/http/pages';
 import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { PageWindow } from '../../ui/PageWindow';
@@ -54,17 +51,6 @@ function PageLessons({ store, page, onOpen }: { store: PageStore; page: { id: st
 
 /** The page itself: type, date, title and the free-flowing body. Used in the window and the popped-out tab. */
 export function PageSheet({ store, start, types, remote, onLesson }: { store: PageStore; start: Omit<PageRow, 'version' | 'updated_at'>; types: string[]; remote: boolean; onLesson?: (lessonId: string) => void }) {
-  const clips = useClips()?.clips;
-  // Suggest only this page's category's topics, so Psychology and Technical analysis don't share a list.
-  const { topics, recentTopics } = useMemo(() => {
-    const all = knowledgeTopics(store.list('page'), clips ?? []);
-    const shelf = loadShelf();
-    if (!shelf) return all;
-    const items = [...store.list('page').map((p) => ({ key: `page:${p.id}`, topics: pageTopics(p) })), ...(clips ?? []).map((c) => ({ key: `clip:${c.id}`, topics: c.tags }))];
-    const homes = topicHomes(shelf, items, (store.get('topics:names')?.props.homes as Record<string, string> | undefined) ?? {});
-    const key = `page:${start.id}`;
-    return { topics: topicsFor(shelf, key, all.topics, homes), recentTopics: topicsFor(shelf, key, all.recentTopics, homes) };
-  }, [store, clips, start.id]);
   const [page, setPage] = useState(start);
   const current = useRef(start);
   const [isNew] = useState(() => !store.get(start.id));
@@ -92,7 +78,6 @@ export function PageSheet({ store, start, types, remote, onLesson }: { store: Pa
         </label>
       </div>
       <input className="moment-page__title lesson-title" aria-label="Title" placeholder="Untitled" value={page.title} onChange={(e) => save({ title: e.target.value.slice(0, 120) })} autoFocus={isNew} />
-      <TagSearch label="Topics" options={topics} recent={recentTopics} value={pageTopics(page)} onChange={(t) => save({ props: { ...page.props, topics: t } })} />
       <PageLessons store={store} page={page} onOpen={onLesson} />
       <PageClips pageId={page.id} ensure={() => !store.get(page.id) && save({})} />
       <LazyPageEditor doc={page.doc} remote={remote} placeholder="Write, paste photos, or type / for headings, a lesson or a clip" onChange={(doc, text) => save({ doc, text })} />

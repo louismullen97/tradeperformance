@@ -5,7 +5,6 @@ import type { StandardTrade } from '../../domain/trades/types';
 import { ClipStore, keepLocally, mediaUrl, uploadPending } from '../../sources/http/clips';
 import { PageWindow } from '../../ui/PageWindow';
 import { TagSearch } from '../../ui/TagSearch';
-import { loadShelf, topicHomes, topicsFor } from '../../domain/lessons/collections';
 import { ShareButton } from '../forecast/ForecastPanels';
 import { fmtDate, Icon } from '../../ui/primitives';
 import { ClipVideo } from './ClipVideo';
@@ -315,9 +314,6 @@ function useTagOptions(store: ClipStore, trades: () => Promise<StandardTrade[]>)
 /** Title, tags and note of one clip, saved as you type. */
 function ClipFields({ clip, store, options }: { clip: Clip; store: ClipStore; options: string[] }) {
   const edit = (change: Partial<Clip>) => store.save({ ...clip, ...change });
-  // Only this clip's category's topics. shortcut: homes come from clips alone (pages aren't in reach here), pass the page store in if clip and page suggestions disagree.
-  const shelf = loadShelf();
-  const mine = (opts: string[]) => (shelf ? topicsFor(shelf, `clip:${clip.id}`, opts, topicHomes(shelf, store.list().map((c) => ({ key: `clip:${c.id}`, topics: c.tags })))) : opts);
   return (
     <div className="clip-sheet__fields">
       <input className="clip-sheet__title" aria-label="Title" value={clip.title} onChange={(e) => edit({ title: e.target.value })} />
@@ -328,7 +324,7 @@ function ClipFields({ clip, store, options }: { clip: Clip; store: ClipStore; op
           <input type="range" min={0} max={Math.max(0, Math.floor((clip.props.full ?? MAX_CLIP_SECONDS) - MAX_CLIP_SECONDS))} step={1} value={clip.props.trim[0]} onChange={(e) => edit({ props: { ...clip.props, trim: [Number(e.target.value), Number(e.target.value) + MAX_CLIP_SECONDS] } })} />
         </label>
       )}
-      <TagSearch label="Topics" options={mine(options)} recent={mine(recentClipTags(store.list()))} value={clip.tags} onChange={(tags) => edit({ tags })} />
+      <TagSearch label="Topics" options={options} recent={recentClipTags(store.list())} value={clip.tags} onChange={(tags) => edit({ tags })} />
       <input className="input clip-sheet__note" aria-label="Note" placeholder="Why is this worth remembering?" value={clip.note} onChange={(e) => edit({ note: e.target.value })} />
     </div>
   );

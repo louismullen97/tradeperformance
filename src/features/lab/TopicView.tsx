@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { RULE_MIN, ruleSample, topicTrades, tradeTagNames, type Source, type Stat } from '../../domain/lessons/topicTrades';
 import type { StandardTrade } from '../../domain/trades/types';
 import { tradeStatus } from '../../domain/trades/status';
-import { knowledgeTopics } from '../../domain/pages/pages';
+import { ARCHIVE, loadShelf, SHELF_EVENT } from '../../domain/lessons/collections';
 import type { PageStore } from '../../sources/http/pages';
 import { PageWindow } from '../../ui/PageWindow';
 import { fmtDate, fmtR, fmtWinRate, Icon, signTone } from '../../ui/primitives';
@@ -11,18 +11,17 @@ import { TradeWindow } from '../journal/TradeWindow';
 import { useParked } from '../review/QuarterGaps';
 
 const LINKS_ID = 'topics:links';
-const tkey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 type Link = { tags: string[]; pinned: string[] };
 const SOURCE_LABEL: Record<Source, string> = { taken: 'Taken', missed: 'Missed', backtest: 'Backtest' };
 const line = (s: Stat) => (s.n ? `${s.n} trade${s.n === 1 ? '' : 's'} · ${fmtWinRate(s.winRate)} win · ${fmtR(s.avgR)}` : 'none');
 
 /** Which trade tags each Knowledge topic stands for, and its pinned example trades. Synced like pages. */
-function useTopicLink(store: PageStore, topic: string) {
+function useTopicLink(store: PageStore, key: string) {
   const [, bump] = useState(0);
   useEffect(() => store.subscribe(() => bump((n) => n + 1)), [store]);
   const all = () => (store.get(LINKS_ID)?.props.links as Record<string, Link> | undefined) ?? {};
-  const link = all()[tkey(topic)] ?? { tags: [], pinned: [] };
-  const set = (patch: Partial<Link>) => store.save({ id: LINKS_ID, kind: 'body', title: '', type: 'topic-links', day: new Date().toISOString().slice(0, 10), doc: [], text: '', props: { links: { ...all(), [tkey(topic)]: { ...link, ...patch } } } });
+  const link = all()[key] ?? { tags: [], pinned: [] };
+  const set = (patch: Partial<Link>) => store.save({ id: LINKS_ID, kind: 'body', title: '', type: 'topic-links', day: new Date().toISOString().slice(0, 10), doc: [], text: '', props: { links: { ...all(), [key]: { ...link, ...patch } } } });
   return { link, set };
 }
 
@@ -35,8 +34,8 @@ export interface TopicItem {
 }
 
 /** One topic on one page: what you've learned about it (pages, lessons, clips) and the trades that carry its tags. */
-export function TopicWindow({ store, topic, trades, items, live, onClose }: { store: PageStore; topic: string; trades: StandardTrade[]; items: TopicItem[]; live: boolean; onClose: () => void }) {
-  const { link, set } = useTopicLink(store, topic);
+export function TopicWindow({ store, id, topic, trades, items, live, onClose }: { store: PageStore; id: string; topic: string; trades: StandardTrade[]; items: TopicItem[]; live: boolean; onClose: () => void }) {
+  const { link, set } = useTopicLink(store, id);
   const { park } = useParked(store);
   const tagOptions = useMemo(() => tradeTagNames(trades), [trades]);
   const r = useMemo(() => topicTrades(trades, link.tags, link.pinned), [trades, link.tags, link.pinned]);
@@ -156,28 +155,52 @@ export function TopicWindow({ store, topic, trades, items, live, onClose }: { st
   );
 }
 
-/** Journal: put this trade into Knowledge topics (it shows in each topic's trades, pinned), whether or not it has the topic's tags. */
+/** Journal: put this trade into Knowledge topics (the sub-folders of each collection). It shows in the topic's Trades, pinned. */
 export function TradeTopics({ store, tradeId }: { store: PageStore; tradeId: string }) {
   const [, bump] = useState(0);
   useEffect(() => store.subscribe(() => bump((n) => n + 1)), [store]);
+  useEffect(() => {
+    const on = () => bump((n) => n + 1);
+    window.addEventListener(SHELF_EVENT, on);
+    return () => window.removeEventListener(SHELF_EVENT, on);
+  }, []);
+  const shelf = loadShelf();
+  const cats = (shelf?.collections ?? []).filter((c) => !c.parent && c.id !== ARCHIVE);
+  const topics = (shelf?.collections ?? []).filter((c) => c.parent);
   const links = (store.get(LINKS_ID)?.props.links as Record<string, Link> | undefined) ?? {};
-  const names = (store.get('topics:names')?.props.names as string[] | undefined) ?? [];
-  const options = [...new Set([...names, ...knowledgeTopics(store.list('page'), []).topics])];
-  const nameOf = (k: string) => options.find((o) => tkey(o) === k) ?? k;
-  const value = Object.entries(links).filter(([, l]) => l.pinned?.includes(tradeId)).map(([k]) => nameOf(k));
-  const day = new Date().toISOString().slice(0, 10);
-  const change = (next: string[]) => {
-    const want = new Set(next.map(tkey));
-    const out = { ...links };
-    for (const k of new Set([...Object.keys(out), ...want])) {
-      const l = out[k] ?? { tags: [], pinned: [] };
-      const pinned = want.has(k) ? [...new Set([...(l.pinned ?? []), tradeId])] : (l.pinned ?? []).filter((x) => x !== tradeId);
-      out[k] = { ...l, pinned };
-    }
-    store.save({ id: LINKS_ID, kind: 'body', title: '', type: 'topic-links', day, doc: [], text: '', props: { links: out } });
-    // A brand-new topic gets a name so it shows in Knowledge.
-    const fresh = next.filter((t) => !names.some((n) => tkey(n) === tkey(t)));
-    if (fresh.length) store.save({ id: 'topics:names', kind: 'body', title: '', type: 'topic-names', day, doc: [], text: '', props: { ...store.get('topics:names')?.props, names: [...names, ...fresh] } });
+  const inTopic = topics.filter((c) => links[c.id]?.pinned?.includes(tradeId));
+  const pin = (id: string, on: boolean) => {
+    const l = links[id] ?? { tags: [], pinned: [] };
+    const pinned = on ? [...new Set([...(l.pinned ?? []), tradeId])] : (l.pinned ?? []).filter((x) => x !== tradeId);
+    store.save({ id: LINKS_ID, kind: 'body', title: '', type: 'topic-links', day: new Date().toISOString().slice(0, 10), doc: [], text: '', props: { links: { ...links, [id]: { ...l, pinned } } } });
   };
-  return <TagSearch label="Knowledge topics" options={options} recent={[]} value={value} onChange={change} />;
+  if (!topics.length) return null;
+  const catName = (id?: string) => cats.find((c) => c.id === id)?.name ?? '';
+  return (
+    <div className="trade-topics" role="group" aria-label="Knowledge topics">
+      {inTopic.map((c) => (
+        <span key={c.id} className="tag-toggle tag-toggle--neutral is-active">
+          {catName(c.parent)} › {c.name}
+          <button type="button" className="icon-btn" aria-label={`Remove from ${c.name}`} onClick={() => pin(c.id, false)}>
+            <Icon name="x" size={11} />
+          </button>
+        </span>
+      ))}
+      <select className="input input--sm" aria-label="Add to a Knowledge topic" value="" onChange={(e) => e.target.value && pin(e.target.value, true)}>
+        <option value="">+ Add to topic</option>
+        {cats.map((cat) => {
+          const list = topics.filter((c) => c.parent === cat.id && !inTopic.includes(c));
+          return list.length ? (
+            <optgroup key={cat.id} label={cat.name}>
+              {list.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </optgroup>
+          ) : null;
+        })}
+      </select>
+    </div>
+  );
 }

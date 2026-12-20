@@ -5812,3 +5812,6 @@ span.page-lessons__chip { cursor: default; }
 .topic-view__trade .num { margin-left: auto; }
 .topic-view__rule { display: grid; gap: var(--space-1); padding-top: var(--space-3); border-top: 2px solid var(--border); }
 .management-rules__list { padding: 0 var(--space-4) var(--space-3); }
+.trade-topics { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-block: var(--space-2); }
+.trade-topics .tag-toggle { display: inline-flex; align-items: center; gap: 4px; }
+.trade-topics select { width: auto; }

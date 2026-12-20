@@ -9,8 +9,7 @@ import {
   moveItem,
   placeOf,
   removeCollection,
-  topicHomes,
-  topicKey,
+  SHELF_EVENT,
   renameCollection,
   saveShelf,
   seedShelf,
@@ -24,7 +23,6 @@ import { DAYS, fromStored, weekNumber } from '../../domain/weekend/weekend';
 import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { TopicWindow } from './TopicView';
 
-const fmtToday = () => new Date().toLocaleDateString('en-CA');
 import { PageWindow } from '../../ui/PageWindow';
 import type { StandardTrade } from '../../domain/trades/types';
 import type { PageStore } from '../../sources/http/pages';
@@ -33,15 +31,13 @@ import { useSortable } from '../../ui/useSortable';
 import { useClips } from '../clips/ClipsProvider';
 import { blankPage, PageWindowFor, usePages } from './PagesView';
 
-/** Fired after something outside this view (a new lesson) changed the collections. */
-export const SHELF_EVENT = 'tradelens:shelf';
+
 // Same name as App's NOTION_SYNCED (importing it from the app would be circular): collections from another device arrived.
 const SYNCED = 'tradelens:notion-synced';
 
 type Filter = 'all' | 'page' | 'lesson' | 'clip';
 // Pages you write, lessons inside them (/lesson), and clips.
 const FILTERS: [Filter, string][] = [['all', 'All'], ['page', 'Pages'], ['lesson', 'Lessons'], ['clip', 'Clips']];
-const TOPIC_CHIPS = 8;
 interface Item {
   key: string;
   kind: 'page' | 'lesson' | 'clip';
@@ -84,10 +80,8 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   const [open, setOpen] = useState<Omit<PageRow, 'version' | 'updated_at'> | null>(null);
   const [naming, setNaming] = useState<{ kind: 'new' | 'part' | 'rename'; text: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const [topic, setTopic] = useState<string | null>(null);
   const [block, setBlock] = useState<OpenBlock | null>(null);
   const [topicOpen, setTopicOpen] = useState<string | null>(null);
-  const [newTopic, setNewTopic] = useState<string | null>(null);
   const types = useMemo(() => pageTypes(pages).map((t) => t.name).filter((n) => n !== 'Other'), [pages]);
 
   useEffect(() => {
@@ -171,26 +165,9 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   const unsorted = items.filter((i) => !placed.has(i.key)).sort((a, b) => b.day.localeCompare(a.day) || a.title.localeCompare(b.title));
   const scope = at === 'all' ? [...tops.flatMap((c) => inCol(c.id)), ...unsorted] : at === 'none' ? unsorted : inCol(at);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const sameTopic = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9]+/g, '') === b.toLowerCase().replace(/[^a-z0-9]+/g, '');
-  const shown = scope.filter((i) => (filter === 'all' || i.kind === filter) && (!topic || i.topics.some((t) => sameTopic(t, topic))) && words.every((w) => `${i.title} ${i.sub} ${i.topics.join(' ')}`.toLowerCase().includes(w)));
+  const shown = scope.filter((i) => (filter === 'all' || i.kind === filter) && words.every((w) => `${i.title} ${i.sub} ${i.topics.join(' ')}`.toLowerCase().includes(w)));
   // The most used topics here, as one-tap chips; any other topic is a search away.
-  const named = (store.get('topics:names')?.props.homes as Record<string, string> | undefined) ?? {};
-  const homes = topicHomes(shelf, items, named);
   const expanded = col(at) && at !== ARCHIVE ? (col(at)!.parent ?? at) : null;
-  const topicChips = (() => {
-    const n = new Map<string, number>();
-    for (const i of scope) for (const t of i.topics) {
-      const k = [...n.keys()].find((x) => sameTopic(x, t)) ?? t;
-      n.set(k, (n.get(k) ?? 0) + 1);
-    }
-    // Inside a category, only its own topics (and ones not yet in any).
-    const mine = (t: string) => !expanded || (homes.get(topicKey(t)) ?? expanded) === expanded;
-    const top = [...n].filter(([t]) => mine(t)).sort((a, b) => b[1] - a[1]).slice(0, TOPIC_CHIPS).map(([t]) => t);
-    // Topics linked to trade tags stay in view even before anything is filed under them.
-    const linked = Object.keys((store.get('topics:links')?.props.links as Record<string, unknown> | undefined) ?? {});
-    const names = (store.get('topics:names')?.props.names as string[] | undefined) ?? [];
-    return [...top, ...names.filter((t) => mine(t) && linked.includes(t.toLowerCase().replace(/[^a-z0-9]+/g, '')) && !top.some((x) => sameTopic(x, t)))];
-  })();
   const current = col(at);
   const archived = inCol(ARCHIVE).length;
   const count = (id: string) => (id === 'all' ? items.length - archived : id === 'none' ? unsorted.length : inCol(id).length);
@@ -313,13 +290,18 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
           <div className="knowledge-main__manage small">
             {!current.parent && naming?.kind !== 'part' && (
               <button type="button" className="btn btn--sm btn--ghost" onClick={() => setNaming({ kind: 'part', text: '' })}>
-                + Part
+                + Topic
               </button>
             )}
             {naming?.kind === 'part' && (
               <form onSubmit={(e) => (e.preventDefault(), submitName())}>
-                <input className="input input--sm" autoFocus aria-label="Part name" placeholder="e.g. Part 1 · Market structure" value={naming.text} maxLength={60} onChange={(e) => setNaming({ ...naming, text: e.target.value })} onBlur={submitName} />
+                <input className="input input--sm" autoFocus aria-label="Topic name" placeholder="e.g. Low tests" value={naming.text} maxLength={60} onChange={(e) => setNaming({ ...naming, text: e.target.value })} onBlur={submitName} />
               </form>
+            )}
+            {current.parent && (
+              <button type="button" className="btn btn--sm btn--primary" onClick={() => setTopicOpen(current.id)}>
+                Trades &amp; evidence
+              </button>
             )}
             <button type="button" className="btn btn--sm btn--ghost" onClick={() => setNaming({ kind: 'rename', text: current.name })}>
               Rename
@@ -333,7 +315,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
                 setAt(current.parent ?? 'all');
               }}
             >
-              {confirm ? `Delete ${current.parent ? 'this part' : 'it and its parts'}? Anything in it moves to the Archive. Tap again` : current.parent ? 'Delete part' : 'Delete collection'}
+              {confirm ? `Delete ${current.parent ? 'this topic' : 'it and its topics'}? Anything in it moves to the Archive. Tap again` : current.parent ? 'Delete topic' : 'Delete collection'}
             </button>
           </div>
         )}
@@ -363,42 +345,6 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
             </button>
           ))}
           <input className="input input--sm knowledge-main__search" type="search" aria-label="Search knowledge" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <div className="knowledge-topics" role="group" aria-label="Topics">
-          {[...new Set([...(topic ? [topic] : []), ...topicChips])].map((t) => (
-            <button key={t} type="button" className={`tag-toggle tag-toggle--neutral ${topic === t ? 'is-active' : ''}`} aria-pressed={topic === t} onClick={() => setTopic(topic === t ? null : t)}>
-              {topic === t && <Icon name="check" size={11} />}
-              {t}
-            </button>
-          ))}
-          {topic && (
-            <button type="button" className="btn btn--sm btn--primary" onClick={() => setTopicOpen(topic)}>
-              Open “{topic}” with its trades
-            </button>
-          )}
-          {newTopic === null ? (
-            <button type="button" className="btn btn--sm btn--ghost" onClick={() => setNewTopic('')}>
-              + Topic
-            </button>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const name = newTopic.trim().slice(0, 60);
-                if (name) {
-                  const names = (store.get('topics:names')?.props.names as string[] | undefined) ?? [];
-                  // A topic made inside a category belongs to it.
-                  const homesNow = { ...named, ...(expanded && !named[topicKey(name)] ? { [topicKey(name)]: expanded } : {}) };
-                  if (!names.some((x) => sameTopic(x, name)) || homesNow !== named) store.save({ id: 'topics:names', kind: 'body', title: '', type: 'topic-names', day: fmtToday(), doc: [], text: '', props: { names: names.some((x) => sameTopic(x, name)) ? names : [...names, name], homes: homesNow } });
-                  setTopic(name);
-                  setTopicOpen(name);
-                }
-                setNewTopic(null);
-              }}
-            >
-              <input className="input input--sm" autoFocus aria-label="New topic" placeholder="e.g. Management · Low Tests" value={newTopic} onChange={(e) => setNewTopic(e.target.value)} onBlur={() => !newTopic.trim() && setNewTopic(null)} />
-            </form>
-          )}
         </div>
         {shown.length ? (
           <ul className="knowledge-items" ref={(el) => void (itemSort.box.current = el)}>
@@ -446,10 +392,11 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
       {topicOpen && (
         <TopicWindow
           store={store}
-          topic={topicOpen}
+          id={topicOpen}
+          topic={col(topicOpen)?.name ?? 'Topic'}
           trades={trades}
           live={remote}
-          items={items.filter((i) => i.topics.some((t) => sameTopic(t, topicOpen)))}
+          items={inCol(topicOpen)}
           onClose={() => setTopicOpen(null)}
         />
       )}
