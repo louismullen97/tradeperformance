@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARCHIVE, addCollection, moveCollection, moveItem, placeOf, removeCollection, seedShelf, withParts } from '../lessons/collections';
+import { ARCHIVE, addCollection, topicHomes, topicsFor, moveCollection, moveItem, placeOf, removeCollection, seedShelf, withParts } from '../lessons/collections';
 
 describe('knowledge collections', () => {
   it('seeds from page types, moves, orders and removes', () => {
@@ -33,5 +33,36 @@ describe('knowledge collections', () => {
     expect(removeCollection(s, ARCHIVE)).toBe(s);
     // Filing an archived item takes it out of the Archive.
     expect(moveItem(s, 'clip:x', null).collections[0].items).toEqual(['page:b']);
+  });
+});
+
+describe('topic homes', () => {
+  it('keeps each category to its own topics', () => {
+    const s = {
+      collections: [
+        { id: 'ta', name: 'Technical analysis', items: ['page:a', 'page:b'] },
+        { id: 'ta-p', name: 'Structure', parent: 'ta', items: ['clip:c'] },
+        { id: 'psy', name: 'Psychology', items: ['page:d'] },
+        { id: ARCHIVE, name: 'Archive', items: ['page:z'] },
+      ],
+      opened: [],
+    };
+    const homes = topicHomes(
+      s,
+      [
+        { key: 'page:a', topics: ['Low tests'] },
+        { key: 'clip:c', topics: ['low-tests', 'FOMO'] },
+        { key: 'page:d', topics: ['FOMO', 'fomo'] },
+        { key: 'page:z', topics: ['Old'] },
+      ],
+      { patience: 'psy' },
+    );
+    expect(homes.get('lowtests')).toBe('ta');
+    expect(homes.get('fomo')).toBe('psy');
+    expect(homes.has('old')).toBe(false);
+    const all = ['Low tests', 'FOMO', 'Patience', 'Brand new'];
+    expect(topicsFor(s, 'page:b', all, homes)).toEqual(['Low tests', 'Brand new']);
+    expect(topicsFor(s, 'page:d', all, homes)).toEqual(['FOMO', 'Patience', 'Brand new']);
+    expect(topicsFor(s, 'page:loose', all, homes)).toEqual(all);
   });
 });

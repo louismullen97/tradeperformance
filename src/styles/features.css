@@ -5775,7 +5775,7 @@ span.page-lessons__chip { cursor: default; }
 .weekend-tag--missed { color: var(--loss-text); }
 .tag-search { display: grid; gap: var(--space-2); }
 .tag-search__form .input { max-width: 320px; }
-.weekend-sheet { padding: var(--space-3) var(--space-5) var(--space-5); }
+.weekend-sheet { padding: var(--space-3) var(--space-5) var(--space-5); flex: 1; min-height: 0; overflow-y: auto; align-content: start; }
 .weekend-entry .page-editor .bn-editor { min-height: 2.5em; padding-inline: 0; }
 .weekend-entry .page-editor__loading { min-height: 2.5em; }
 @media (max-width: 600px) { .weekend-sheet { padding-inline: var(--space-4); } .weekend-week__days { flex-wrap: wrap; } }
@@ -5800,7 +5800,7 @@ span.page-lessons__chip { cursor: default; }
 .quarter-gaps__parked { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
 .quarter-gaps__parked li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
 .quarter-gaps__acts { display: flex; gap: var(--space-1); }
-.topic-view { display: grid; gap: var(--space-4); padding: var(--space-3) var(--space-5) var(--space-5); min-width: 0; }
+.topic-view { display: grid; gap: var(--space-4); padding: var(--space-3) var(--space-5) var(--space-5); min-width: 0; flex: 1; min-height: 0; overflow-y: auto; align-content: start; }
 .topic-view__title { margin: 0; font-size: 1.35rem; }
 .topic-view__evidence { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); }
 .topic-view__evidence > p { grid-column: 1 / -1; margin: 0; }

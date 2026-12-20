@@ -105,3 +105,36 @@ export function moveCollection(s: Shelf, id: string, before: string | null): She
   const at = target ? rest.indexOf(target) : siblings.length ? rest.indexOf(siblings[siblings.length - 1]) + 1 : rest.length;
   return { ...s, collections: [...rest.slice(0, at), moving, ...rest.slice(at)] };
 }
+
+export const topicKey = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/** The category (top collection) an item is filed in; Unsorted and the Archive have none. */
+export function categoryOf(s: Shelf, item: string): string | null {
+  const id = placeOf(s, item);
+  if (!id || id === ARCHIVE) return null;
+  return s.collections.find((c) => c.id === id)?.parent ?? id;
+}
+
+/**
+ * Each topic belongs to one category: the one whose items use it most, unless it was made inside one (`named`).
+ * So Technical analysis, Psychology and Management each keep their own topics.
+ */
+export function topicHomes(s: Shelf, items: { key: string; topics: string[] }[], named: Record<string, string> = {}): Map<string, string> {
+  const n = new Map<string, Map<string, number>>();
+  for (const i of items) {
+    const c = categoryOf(s, i.key);
+    if (c) for (const t of i.topics) {
+      const m = n.get(topicKey(t)) ?? new Map<string, number>();
+      n.set(topicKey(t), m.set(c, (m.get(c) ?? 0) + 1));
+    }
+  }
+  const out = new Map([...n].map(([k, m]) => [k, [...m].sort((a, b) => b[1] - a[1])[0][0]]));
+  for (const [k, c] of Object.entries(named)) if (s.collections.some((x) => x.id === c)) out.set(k, c);
+  return out;
+}
+
+/** Topics to suggest for an item: those of its own category, plus ones not yet in any. Unsorted items see them all. */
+export function topicsFor(s: Shelf, item: string, options: string[], homes: Map<string, string>): string[] {
+  const c = categoryOf(s, item);
+  return c ? options.filter((t) => (homes.get(topicKey(t)) ?? c) === c) : options;
+}

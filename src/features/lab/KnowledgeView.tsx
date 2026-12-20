@@ -9,6 +9,8 @@ import {
   moveItem,
   placeOf,
   removeCollection,
+  topicHomes,
+  topicKey,
   renameCollection,
   saveShelf,
   seedShelf,
@@ -146,7 +148,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
             w.sheets[d.key].flatMap((e) =>
               docLessons(e.doc).map((l) => {
                 const from = `Week ${weekNumber(w.weekOf)} · ${d.label}${e.pair ? ` · ${e.pair}` : ''}`;
-                return { key: `block:${r.id}:${l.id}`, kind: 'lesson' as const, title: l.title, sub: `From ${from}`, day: w.weekOf, topics: [e.pair, e.setup].filter(Boolean), open: opened(`block:${r.id}:${l.id}`, () => setBlock({ title: l.title, body: l.body, from })) };
+                return { key: `block:${r.id}:${l.id}`, kind: 'lesson' as const, title: l.title, sub: `From ${from}`, day: w.weekOf, topics: [e.pair, ...e.setup.split(', ')].filter(Boolean), open: opened(`block:${r.id}:${l.id}`, () => setBlock({ title: l.title, body: l.body, from })) };
               }),
             ),
           );
@@ -172,23 +174,27 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   const sameTopic = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9]+/g, '') === b.toLowerCase().replace(/[^a-z0-9]+/g, '');
   const shown = scope.filter((i) => (filter === 'all' || i.kind === filter) && (!topic || i.topics.some((t) => sameTopic(t, topic))) && words.every((w) => `${i.title} ${i.sub} ${i.topics.join(' ')}`.toLowerCase().includes(w)));
   // The most used topics here, as one-tap chips; any other topic is a search away.
+  const named = (store.get('topics:names')?.props.homes as Record<string, string> | undefined) ?? {};
+  const homes = topicHomes(shelf, items, named);
+  const expanded = col(at) && at !== ARCHIVE ? (col(at)!.parent ?? at) : null;
   const topicChips = (() => {
     const n = new Map<string, number>();
     for (const i of scope) for (const t of i.topics) {
       const k = [...n.keys()].find((x) => sameTopic(x, t)) ?? t;
       n.set(k, (n.get(k) ?? 0) + 1);
     }
-    const top = [...n].sort((a, b) => b[1] - a[1]).slice(0, TOPIC_CHIPS).map(([t]) => t);
+    // Inside a category, only its own topics (and ones not yet in any).
+    const mine = (t: string) => !expanded || (homes.get(topicKey(t)) ?? expanded) === expanded;
+    const top = [...n].filter(([t]) => mine(t)).sort((a, b) => b[1] - a[1]).slice(0, TOPIC_CHIPS).map(([t]) => t);
     // Topics linked to trade tags stay in view even before anything is filed under them.
     const linked = Object.keys((store.get('topics:links')?.props.links as Record<string, unknown> | undefined) ?? {});
     const names = (store.get('topics:names')?.props.names as string[] | undefined) ?? [];
-    return [...top, ...names.filter((t) => linked.includes(t.toLowerCase().replace(/[^a-z0-9]+/g, '')) && !top.some((x) => sameTopic(x, t)))];
+    return [...top, ...names.filter((t) => mine(t) && linked.includes(t.toLowerCase().replace(/[^a-z0-9]+/g, '')) && !top.some((x) => sameTopic(x, t)))];
   })();
   const current = col(at);
   const archived = inCol(ARCHIVE).length;
   const count = (id: string) => (id === 'all' ? items.length - archived : id === 'none' ? unsorted.length : inCol(id).length);
   const nameOf = (id: string | null) => (id ? (col(id)?.name ?? 'Unsorted') : 'Unsorted');
-  const expanded = current && current.id !== ARCHIVE ? (current.parent ?? current.id) : null;
   const parts = current && !current.parent ? partsOf(current.id) : [];
 
   const reorder = (id: string, before: string | null) => update(moveCollection(shelf, id, before));
@@ -381,7 +387,9 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
                 const name = newTopic.trim().slice(0, 60);
                 if (name) {
                   const names = (store.get('topics:names')?.props.names as string[] | undefined) ?? [];
-                  if (!names.some((x) => sameTopic(x, name))) store.save({ id: 'topics:names', kind: 'body', title: '', type: 'topic-names', day: fmtToday(), doc: [], text: '', props: { names: [...names, name] } });
+                  // A topic made inside a category belongs to it.
+                  const homesNow = { ...named, ...(expanded && !named[topicKey(name)] ? { [topicKey(name)]: expanded } : {}) };
+                  if (!names.some((x) => sameTopic(x, name)) || homesNow !== named) store.save({ id: 'topics:names', kind: 'body', title: '', type: 'topic-names', day: fmtToday(), doc: [], text: '', props: { names: names.some((x) => sameTopic(x, name)) ? names : [...names, name], homes: homesNow } });
                   setTopic(name);
                   setTopicOpen(name);
                 }

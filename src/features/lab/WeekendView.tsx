@@ -27,6 +27,7 @@ import { PageWindow } from '../../ui/PageWindow';
 import { PairPicker } from '../../ui/PairPicker';
 import { ParkIdea } from '../review/QuarterGaps';
 import { Icon } from '../../ui/primitives';
+import { TagChip } from '../../ui/TagChip';
 
 const BIASES: Bias[] = ['Long', 'Short', 'Neutral'];
 const rowId = (week: string) => `weekend:${week}`;
@@ -157,8 +158,8 @@ function WeekWindow({ store, week, day, trades, live, onDay, onClose }: { store:
             onRemove={() => setEntries(day, (l) => l.filter((x) => x.id !== e.id))}
           />
         ))}
-        <button className="btn weekend-sheet__add" onClick={add}>
-          + Pair
+        <button className="btn btn--primary btn--sm btn--pill weekend-sheet__add" onClick={add}>
+          + Add pair
         </button>
 
         {isSun && <Compare w={w} onGap={(pair, gap) => change((x) => ({ ...x, gaps: { ...x.gaps, [pair]: gap } }))} />}
@@ -203,8 +204,9 @@ function EntryBlock({ entry: e, pairs, setups, live, autoFocus, onChange, onRemo
     <section className="weekend-entry" ref={ref} aria-label={e.pair || 'New pair'}>
       <div className="weekend-entry__head">
         {picking ? (
-          <div className="weekend-entry__pair">
-            <PairPicker value={e.pair} options={pairs} label="Pair" placeholder="Pair…" onChange={(pair) => (onChange({ pair }), setPicking(false))} />
+          // The picker reports every keystroke: close it on a known pair, or when you leave it.
+          <div className="weekend-entry__pair" onBlur={(ev) => !ev.currentTarget.contains(ev.relatedTarget as Node | null) && e.pair && setPicking(false)}>
+            <PairPicker value={e.pair} options={pairs} label="Pair" placeholder="Pair…" onChange={(pair) => (onChange({ pair }), pairs.includes(pair) && setPicking(false))} />
           </div>
         ) : (
           <button className="weekend-entry__name" onClick={() => setPicking(true)} title="Change pair">
@@ -212,7 +214,7 @@ function EntryBlock({ entry: e, pairs, setups, live, autoFocus, onChange, onRemo
           </button>
         )}
         <Pills label={`${e.pair || 'Pair'} direction`} options={BIASES} value={e.bias} onChange={(bias) => onChange({ bias })} />
-        {setups.length > 0 && <Pills label={`${e.pair || 'Pair'} setup`} options={setups} value={e.setup || null} onChange={(v) => onChange({ setup: v ?? '' })} />}
+        <TagChip label="Setups you're looking for" empty="+ Setups" options={setups} value={e.setup ? e.setup.split(', ') : []} onChange={(v) => onChange({ setup: v.join(', ') })} />
         <button className="btn btn--sm btn--ghost weekend-entry__remove" aria-label={`Remove ${e.pair || 'pair'}`} onClick={onRemove}>
           <Icon name="x" size={14} />
         </button>
