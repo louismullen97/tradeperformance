@@ -170,16 +170,18 @@ function TagRows({ trade }: { trade: StandardTrade }) {
 }
 
 const NEW_SETUP = '\u0000new';
+const UNASSIGNED = 'Unassigned';
 /** The trade's setup, changeable in place. "+ New setup…" adds the name to the journal's Setup column in Notion. */
 function SetupField({ t, trades, editing, live }: { t: StandardTrade; trades: StandardTrade[]; editing: TradeEditing; live: boolean }) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const can = live && !!editing.fields?.has('setup');
-  const options = [...new Set([...(editing.options.setup ?? []), ...trades.map((x) => x.setup), t.setup].filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  // "Unassigned" is how an empty Setup reads; never offer it, or picking it would add it to Notion as a setup.
+  const options = [...new Set([...(editing.options.setup ?? []), ...trades.map((x) => x.setup)].filter((o) => o && o !== UNASSIGNED))].sort((a, b) => a.localeCompare(b));
   const save = () => {
     const v = name.trim();
     // Reuse an existing setup typed in another case, so Notion doesn't gain a near-duplicate.
-    if (v) editing.onEdit(t, { setup: options.find((o) => o.toLowerCase() === v.toLowerCase()) ?? v });
+    if (v && v.toLowerCase() !== UNASSIGNED.toLowerCase()) editing.onEdit(t, { setup: options.find((o) => o.toLowerCase() === v.toLowerCase()) ?? v });
     setAdding(false);
     setName('');
   };
@@ -195,6 +197,11 @@ function SetupField({ t, trades, editing, live }: { t: StandardTrade; trades: St
           </form>
         ) : (
           <select className="input input--sm" aria-label="Setup" value={t.setup} onChange={(e) => (e.target.value === NEW_SETUP ? setAdding(true) : editing.onEdit(t, { setup: e.target.value }))}>
+            {!options.includes(t.setup) && (
+              <option value={t.setup} disabled>
+                {t.setup || UNASSIGNED}
+              </option>
+            )}
             {options.map((o) => (
               <option key={o}>{o}</option>
             ))}
