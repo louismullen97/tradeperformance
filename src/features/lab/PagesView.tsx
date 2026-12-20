@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { pageTypes, rowToLesson, textDoc, type PageRow } from '../../domain/pages/pages';
+import { ARCHIVE, loadShelf, moveItem, placeOf, saveShelf, SHELF_EVENT } from '../../domain/lessons/collections';
+import { pageTypes, rowToLesson, type PageRow } from '../../domain/pages/pages';
 import type { PageStore, PageSync } from '../../sources/http/pages';
 import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { PageWindow } from '../../ui/PageWindow';
 import { PageClips } from '../clips/ClipsView';
 import { Icon } from '../../ui/primitives';
-import { cleanTitle, saveLesson } from './saveLesson';
+import { ShareButton } from '../forecast/ForecastPanels';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const SYNC_LABEL: Record<PageSync, string> = { saved: 'Saved', saving: 'Saving…', device: 'Saved on this device', offline: 'Offline: will send when back' };
@@ -25,19 +26,11 @@ export const blankPage = (type: string | null): Omit<PageRow, 'version' | 'updat
  * "+ Lesson" while writing a page: paste the point, and it's saved as a lesson to test, linked to this page
  * (and so its date), without leaving the page. The page's lessons show as chips.
  */
-function PageLessons({ store, page, onOpen, ensure }: { store: PageStore; page: { id: string; type: string | null; title: string }; onOpen?: (lessonId: string) => void; ensure: () => void }) {
+/** Lessons linked to this page before /lesson existed: kept as chips that open them. New lessons live in the page. */
+function PageLessons({ store, page, onOpen }: { store: PageStore; page: { id: string }; onOpen?: (lessonId: string) => void }) {
   const { pages: rows } = usePages(store, 'lesson');
   const mine = rows.map(rowToLesson).filter((l) => l.pageId === page.id);
-  const [form, setForm] = useState<{ title: string; notes: string } | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
-  const save = () => {
-    if (!form || !cleanTitle(form.title)) return;
-    ensure();
-    const from = [page.type, page.title].filter(Boolean).join(': ') || null;
-    saveLesson({ title: cleanTitle(form.title), stage: 'Draft', setup: null, rule: null, from, link: null, notes: form.notes.trim() || null, doc: textDoc(form.notes), pageId: page.id }, null, { pages: store });
-    setSaved(cleanTitle(form.title));
-    setForm(null);
-  };
+  if (!mine.length) return null;
   return (
     <div className="page-lessons">
       <div className="page-lessons__row">
@@ -52,38 +45,7 @@ function PageLessons({ store, page, onOpen, ensure }: { store: PageStore; page: 
             </span>
           ),
         )}
-        {!form && (
-          <button type="button" className="btn btn--sm" onClick={() => (setForm({ title: '', notes: '' }), setSaved(null))}>
-            + Lesson
-          </button>
-        )}
-        {saved && !form && (
-          <span className="small muted" role="status">
-            Saved “{saved}” to Knowledge.
-          </span>
-        )}
       </div>
-      {form && (
-        <form
-          className="page-lessons__form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-        >
-          <input className="input input--sm" aria-label="Lesson" placeholder="The lesson in a few words" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={120} autoFocus />
-          <textarea className="input page-lessons__notes" rows={3} aria-label="Detail" placeholder="Paste the detail: what was said, the example, the numbers" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-          <div className="page-lessons__foot">
-            <span className="small muted">Saved as a lesson in Knowledge, linked to this page.</span>
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setForm(null)}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn--primary btn--sm" disabled={!cleanTitle(form.title)}>
-              Save lesson
-            </button>
-          </div>
-        </form>
-      )}
     </div>
   );
 }
@@ -115,13 +77,72 @@ export function PageSheet({ store, start, types, remote, onLesson }: { store: Pa
           <span className="small muted">Date</span>
           <input className="input input--sm" type="date" value={page.day} onChange={(e) => e.target.value && save({ day: e.target.value })} />
         </label>
+        <PageHome id={page.id} />
       </div>
       <input className="moment-page__title lesson-title" aria-label="Title" placeholder="Untitled" value={page.title} onChange={(e) => save({ title: e.target.value.slice(0, 120) })} autoFocus={isNew} />
-      <PageLessons store={store} page={page} onOpen={onLesson} ensure={() => !store.get(page.id) && save({})} />
+      <PageLessons store={store} page={page} onOpen={onLesson} />
       <PageClips pageId={page.id} ensure={() => !store.get(page.id) && save({})} />
-      <LazyPageEditor doc={page.doc} remote={remote} placeholder="Write, paste photos, or type / for headings and lists" onChange={(doc, text) => save({ doc, text })} />
+      <LazyPageEditor doc={page.doc} remote={remote} placeholder="Write, paste photos, or type / for headings, a lesson or a clip" onChange={(doc, text) => save({ doc, text })} />
     </article>
   );
+}
+
+/** Where the page lives in Knowledge: a collection, or one of its topics (e.g. Psychology › FOMO). */
+function PageHome({ id }: { id: string }) {
+  const [shelf, setShelf] = useState(loadShelf);
+  if (!shelf) return null;
+  const key = `page:${id}`;
+  const tops = shelf.collections.filter((c) => !c.parent && c.id !== ARCHIVE);
+  if (!tops.length) return null;
+  const move = (to: string) => {
+    const next = moveItem(shelf, key, to || null);
+    saveShelf(next);
+    setShelf(next);
+    window.dispatchEvent(new Event(SHELF_EVENT));
+  };
+  return (
+    <label>
+      <span className="small muted">Collection · topic</span>
+      <select className="input input--sm" value={placeOf(shelf, key) ?? ''} onChange={(e) => move(e.target.value)}>
+        <option value="">Unsorted</option>
+        {tops.map((c) => (
+          <optgroup key={c.id} label={c.name}>
+            <option value={c.id}>{c.name}</option>
+            {shelf.collections
+              .filter((x) => x.parent === c.id)
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {c.name} › {x.name}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Publish a page to a read-only link, like a forecast; publishing again updates what visitors see. */
+function PageShare({ store, id }: { store: PageStore; id: string }) {
+  const [shared, setShared] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/page-share?id=${encodeURIComponent(id)}`)
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((b: { path?: string }) => live && setShared(!!b.path), () => live && setShared(false));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  const share = async (on: boolean) => {
+    const p = store.get(id);
+    if (on && !p) throw new Error('Write something on the page first.');
+    const res = await fetch('/api/page-share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, on, ...(on && p && { page: { title: p.title, type: p.type, day: p.day, doc: p.doc } }) }) });
+    const body = (await res.json().catch(() => ({}))) as { path?: string; error?: { message?: string } };
+    if (!res.ok) throw new Error(body.error?.message ?? `Couldn't publish (HTTP ${res.status}).`);
+    return body;
+  };
+  return shared === null ? null : <ShareButton share={share} published={shared} what="page (publish again to update it)" />;
 }
 
 /** Opens a page in its own browser window, to keep beside a webinar or video. */
@@ -153,6 +174,7 @@ export function PageWindowFor({ store, start, types, remote, onClose, onLesson }
           >
             <Icon name="external" size={12} /> Pop out
           </button>
+          {saved && <PageShare store={store} id={start.id} />}
           {saved && (
             <button
               type="button"
@@ -187,9 +209,12 @@ export function PagePopout({ store, id, remote }: { store: PageStore; id: string
   }, [store, id]);
   return (
     <div className="page-popout">
-      <p className="small muted page-popout__status" aria-live="polite">
-        {SYNC_LABEL[state]}
-      </p>
+      <div className="page-popout__status">
+        <span className="small muted" aria-live="polite">
+          {SYNC_LABEL[state]}
+        </span>
+        <PageShare store={store} id={id} />
+      </div>
       <div className="moment-page">
         <PageSheet store={store} start={start} types={types} remote={remote} />
       </div>

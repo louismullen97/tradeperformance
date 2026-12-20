@@ -35,3 +35,4 @@ describe('knowledge collections', () => {
     expect(moveItem(s, 'clip:x', null).collections[0].items).toEqual(['page:b']);
   });
 });
+

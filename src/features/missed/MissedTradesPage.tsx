@@ -1,4 +1,9 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { LessonsContext } from '../lab/saveLesson';
+import { PageWindow } from '../../ui/PageWindow';
+import { useTradeEditing } from '../review/useTradeEditing';
+import type { TradeSync } from '../../domain/trades/writeback';
+import type { DataSourceConnector } from '../../domain/source/types';
 import { ChartExport } from '../../ui/ChartExport';
 import { breakdown, dailyEquity, performance } from '../../domain/analytics/analytics';
 import { getDimension } from '../../domain/analytics/dimensions';
@@ -10,15 +15,19 @@ import { LineChart } from '../../ui/charts/LineChart';
 import { PageHeader } from '../../ui/PageHeader';
 import { fmtDate, fmtPct, fmtR, Icon, signTone, Stat } from '../../ui/primitives';
 import { BreakdownTable } from '../performance/BreakdownTable';
-import { JOURNAL_TABS } from '../journal/JournalPage';
+import { detailFields, JOURNAL_TABS, TradeDetail } from '../journal/JournalPage';
 import { TradeFilters } from '../journal/TradeFilters';
 import { filterTrades, journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
 
 const REAL_COLOR = 'var(--series-1)';
 const POTENTIAL_COLOR = 'var(--series-2)';
 
-export function MissedTradesPage({ trades: repo }: { trades: TradeRepository }) {
+export function MissedTradesPage({ trades: repo, sync, connector, live }: { trades: TradeRepository; sync: TradeSync; connector: DataSourceConnector; live: boolean }) {
   const [all, setAll] = useState<StandardTrade[] | null>(null);
+  // A missed trade opens in the same window as a taken one: notes, photos, fields and tags.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const editing = useTradeEditing(all, setAll, { sync, connector, live });
+  const lab = useContext(LessonsContext);
   const chartRef = useRef<HTMLDivElement>(null);
   const [groupBy, setGroupBy] = useState<'missed_reason' | 'setup'>('missed_reason');
   useEffect(() => void repo.list().then(setAll), [repo]);
@@ -134,6 +143,11 @@ export function MissedTradesPage({ trades: repo }: { trades: TradeRepository }) 
           <section className="panel">
             <header className="panel__head">
               <h3 className="section-title">Missed trades · {missed.length}</h3>
+              {lab?.log && (
+                <button className="btn btn--sm btn--ghost" onClick={() => lab.log!({ trade_status: 'missed' })}>
+                  <Icon name="plus" size={14} /> Add missed trade
+                </button>
+              )}
             </header>
             <div className="table-wrap">
               <table className="preview-table">
@@ -153,14 +167,17 @@ export function MissedTradesPage({ trades: repo }: { trades: TradeRepository }) 
                     .sort((a, b) => b.trade_date.localeCompare(a.trade_date))
                     .map((t) => (
                       <Fragment key={t.id}>
-                        <tr>
+                        <tr className="is-clickable" onClick={() => setOpenId(t.id)}>
                           <td>{fmtDate(t.trade_date)}</td>
                           <td className="strong">{t.currency_pair}</td>
                           <td>{t.setup}</td>
                           <td>{typeof t.optional.missed_reason === 'string' ? t.optional.missed_reason : <span className="muted">—</span>}</td>
                           <td className={`num ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</td>
                           <td className={`num ${signTone(t.profit_loss_percentage)}`}>{fmtPct(t.profit_loss_percentage)}</td>
-                          <td>
+                          <td onClick={(e) => e.stopPropagation()}>
+                            <button className="icon-btn" aria-label={`Open ${t.currency_pair} missed trade`} title="Open: notes, photos and tags" onClick={() => setOpenId(t.id)}>
+                              <Icon name="file" size={14} />
+                            </button>
                             {t.source.recordUrl && (
                               <a className="icon-btn" href={t.source.recordUrl} target="_blank" rel="noreferrer" aria-label="Open in Notion">
                                 <Icon name="external" size={14} />
@@ -176,6 +193,16 @@ export function MissedTradesPage({ trades: repo }: { trades: TradeRepository }) 
           </section>
         </>
       )}
+      {(() => {
+        const t = all.find((x) => x.id === openId);
+        return t ? (
+          <PageWindow open title={`${t.currency_pair} · ${t.setup} · ${fmtDate(t.trade_date)} · missed`} onClose={() => setOpenId(null)}>
+            <div className="moment-page trade-page">
+              <TradeDetail t={t} live={live} sync={sync} editing={editing} trades={all} reload={() => void repo.list().then(setAll)} fields={detailFields(all)} />
+            </div>
+          </PageWindow>
+        ) : null;
+      })()}
     </div>
   );
 }

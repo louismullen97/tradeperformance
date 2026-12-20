@@ -1,3 +1,5 @@
+import { ManagementRules, ParkIdea } from '../review/QuarterGaps';
+import type { PageStore } from '../../sources/http/pages';
 import { SetupClips } from '../clips/ClipsView';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Lesson } from '../../domain/lessons/lessons';
@@ -423,7 +425,7 @@ function MainRules({ pool, entry, candidates, onSave, onOpen }: { pool: Standard
 }
 
 /** Trading plan: per setup, the 3–5 tags to look for, saved to the Notion Playbook, with example trades ticked in the Journal. */
-export function TradingPlanPage({ trades: repo, playbook, sync, live, setup }: { trades: TradeRepository; playbook: PlaybookRepository; sync: TradeSync; live: boolean; setup?: string }) {
+export function TradingPlanPage({ trades: repo, playbook, sync, live, setup, pages }: { trades: TradeRepository; playbook: PlaybookRepository; sync: TradeSync; live: boolean; setup?: string; pages?: PageStore }) {
   const [all, setAll] = useState<StandardTrade[] | null>(null);
   const [book, setBook] = useState<PlaybookEntry[]>([]);
   const query = new URLSearchParams(location.hash.split('?')[1] ?? '');
@@ -481,6 +483,12 @@ export function TradingPlanPage({ trades: repo, playbook, sync, live, setup }: {
           )
         }
       />
+      {pages && (
+        <section className="panel plan-park">
+          <ParkIdea store={pages} from="Trading plan" prompt="Plan changes are made at the quarterly review, from a quarter of evidence. Got an idea now? Park it there." />
+        </section>
+      )}
+      {pages && <ManagementRules store={pages} />}
       {setups.length > 0 && <MainRules pool={pool} entry={mainEntry} candidates={candidates} onSave={saveMain} onOpen={open} />}
       {plans.length === 0 && (
         <section className="panel">

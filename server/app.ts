@@ -4,6 +4,8 @@ import { handleNotionApi } from './notion/handler';
 import { NotionClient } from './notion/client';
 import { sharedForecast, shareForecast } from './notion/forecastShare';
 import { dayShareStatus, sharedDayFor, shareDay } from './review/dayShare';
+import { pageShareStatus, sharedPageFor, sharedPageImage, sharePage } from './lab/pageShare';
+import { clipShareStatus, shareClip, sharedClipFile } from './lab/clipShare';
 import { handleDbApi } from './db/handler';
 import { login, logout, viewerOf } from './platform/auth';
 import { handleAuthApi } from './platform/accounts';
@@ -56,6 +58,17 @@ export async function handleApi(request: Request, env: AppEnv): Promise<Response
       return json(200, { ...day, news: await newsAround(day.date, env) }, { 'Cache-Control': 'no-store' });
     }
 
+    const sharedPage = /^\/api\/shared\/page\/([0-9a-f]{32})(?:\/img\/([0-9a-f-]{36}))?$/.exec(pathname);
+    if (sharedPage && request.method === 'GET') {
+      if (sharedPage[2]) return await sharedPageImage(request, sharedPage[1], sharedPage[2], env);
+      const page = await sharedPageFor(sharedPage[1], env);
+      if (!page) return json(404, { error: { code: 'not_found', message: 'This page is no longer published.' } });
+      return json(200, page, { 'Cache-Control': 'no-store' });
+    }
+
+    const sharedClip = /^\/api\/shared\/clip\/([0-9a-f]{32})\/(video|poster)$/.exec(pathname);
+    if (sharedClip && request.method === 'GET') return await sharedClipFile(request, sharedClip[1], sharedClip[2] as 'video' | 'poster', env);
+
     const viewer = await viewerOf(request, env);
     if (!viewer) return json(401, { error: { code: 'auth', message: 'Please sign in again.' } });
 
@@ -69,6 +82,8 @@ export async function handleApi(request: Request, env: AppEnv): Promise<Response
       await deleteAccount(env.db, viewer.id);
       return logout();
     }
+    if (pathname === '/api/clip-share') return request.method === 'POST' ? await shareClip(request, env, viewer.id) : await clipShareStatus(request, env, viewer.id);
+    if (pathname === '/api/page-share') return request.method === 'POST' ? await sharePage(request, env, viewer.id) : await pageShareStatus(request, env, viewer.id);
     if (pathname.startsWith('/api/db/')) return await handleDbApi(request, pathname.slice('/api/db'.length), env.db, env.blobs, viewer.id);
     if (pathname === '/api/news' && request.method === 'GET') return await handleNewsApi(request, env.store);
     // The site's Notion and its embed settings belong to the owner; other accounts keep their data in the database.

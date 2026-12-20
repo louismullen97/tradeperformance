@@ -15,6 +15,7 @@ import { PagePopout } from './features/lab/PagesView';
 import { ClipsProvider } from './features/clips/ClipsProvider';
 import { SharedForecast } from './features/forecast/SharedForecast';
 import { SharedDayPage } from './features/review/SharedDayPage';
+import { SharedPage } from './features/lab/SharedPage';
 import type { StrategyTest } from './domain/tests/tests';
 import { LocalStoragePlaybookRepository, LocalStorageRows, withPlaybook } from './domain/centre/playbook';
 import type { AccountProfile } from './domain/accounts/accounts';
@@ -120,6 +121,8 @@ async function main() {
   if (shared) return createRoot(document.getElementById('root')!).render(<SharedForecast token={shared[1]} />);
   const sharedDay = /^\/d\/([0-9a-f]{32})$/.exec(location.pathname);
   if (sharedDay) return createRoot(document.getElementById('root')!).render(<SharedDayPage token={sharedDay[1]} />);
+  const sharedPage = /^\/p\/([0-9a-f]{32})$/.exec(location.pathname);
+  if (sharedPage) return createRoot(document.getElementById('root')!).render(<SharedPage token={sharedPage[1]} />);
   watchSession();
   const me = await whoAmI();
   // Before anything reads localStorage: this browser's data must be the signed-in account's.

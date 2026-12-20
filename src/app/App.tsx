@@ -463,17 +463,17 @@ export function App({
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && !member && <ModeBanner status={status} />}
         {view === 'overview' && <OverviewPage trades={trades} tradesVersion={tradesVersion} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={canLog ? () => void openLog() : undefined} live={!demo} flow={{ repo: flow, sync: tradeSync }} />}
-        {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
+        {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} pages={pages} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview key={analyseMode} trades={analysed} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance key={analyseMode} trades={analysed} />}
         {view === 'strategy' && <StrategyPage key={analyseMode} trades={analysed} setup={setup} />}
-        {view === 'plan' && playbook && <TradingPlanPage trades={trades} playbook={playbook} sync={tradeSync} live={!demo} setup={setup} />}
+        {view === 'plan' && playbook && <TradingPlanPage trades={trades} playbook={playbook} sync={tradeSync} live={!demo} setup={setup} pages={pages} />}
         {view === 'review' && (
-          <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: momentServices, open: openMoment }} forecasts={forecasts} />
+          <ReviewPage key={period} trades={trades} period={period} date={date} flow={flow} daily={daily} plans={plans} publishing={{ live: !demo, connector: services.connector, apiBase: '/api/notion', sync: tradeSync }} moments={{ services: momentServices, open: openMoment }} forecasts={forecasts} pages={pages} />
         )}
         {view === 'psychology' && psych === 'overview' && <PsychologyPage key={analyseMode} trades={analysed} flow={flow} moments={moments} />}
         {view === 'psychology' && psych === 'flow' && <FlowZonePage key={analyseMode} trades={analysed} flow={flow} />}
-        {view === 'missed' && <MissedTradesPage trades={trades} />}
+        {view === 'missed' && <MissedTradesPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} />}
         {view === 'lab' && !project && <LabPage trades={trades} services={lessonServices} />}
         {view === 'lab' && project && (
           <ProjectPage datasetId={project.id} tab={project.tab} trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} onLog={canLog ? (p) => void openLog(p) : undefined} />

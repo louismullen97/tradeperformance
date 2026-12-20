@@ -104,8 +104,9 @@ export function isPublicPath(pathname: string): boolean {
     pathname.startsWith('/api/shared/') ||
     pathname.startsWith('/f/') ||
     pathname.startsWith('/d/') ||
+    pathname.startsWith('/p/') ||
     pathname.startsWith('/assets/') ||
-    /^\/favicon/.test(pathname)
+    /^\/(favicon|apple-touch-icon|icon-\d+\.png|manifest\.webmanifest)/.test(pathname)
   );
 }
 

@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CLIP_SOURCES, clipTagOptions, fmtLength, MAX_CLIP_SECONDS, pickMime, type Clip } from '../../domain/clips/clips';
+import { CLIP_SOURCES, clipTagOptions, recentClipTags, fmtLength, MAX_CLIP_SECONDS, pickMime, type Clip } from '../../domain/clips/clips';
 import type { StandardTrade } from '../../domain/trades/types';
 import { ClipStore, keepLocally, mediaUrl, uploadPending } from '../../sources/http/clips';
 import { PageWindow } from '../../ui/PageWindow';
-import { TagPicker } from '../../ui/TagPicker';
+import { TagSearch } from '../../ui/TagSearch';
+import { ShareButton } from '../forecast/ForecastPanels';
 import { fmtDate, Icon } from '../../ui/primitives';
 import { ClipVideo } from './ClipVideo';
 
@@ -323,9 +324,34 @@ function ClipFields({ clip, store, options }: { clip: Clip; store: ClipStore; op
           <input type="range" min={0} max={Math.max(0, Math.floor((clip.props.full ?? MAX_CLIP_SECONDS) - MAX_CLIP_SECONDS))} step={1} value={clip.props.trim[0]} onChange={(e) => edit({ props: { ...clip.props, trim: [Number(e.target.value), Number(e.target.value) + MAX_CLIP_SECONDS] } })} />
         </label>
       )}
-      <TagPicker label="Tags" tone="neutral" options={options} value={clip.tags} onChange={(tags) => edit({ tags })} suggested={options.slice(0, 8).map((tag) => ({ tag, count: 0 }))} />
+      <TagSearch label="Topics" options={options} recent={recentClipTags(store.list())} value={clip.tags} onChange={(tags) => edit({ tags })} />
       <input className="input clip-sheet__note" aria-label="Note" placeholder="Why is this worth remembering?" value={clip.note} onChange={(e) => edit({ note: e.target.value })} />
     </div>
+  );
+}
+
+/** Sends every edit now and says plainly where it stands, so you don't have to reopen the clip to check. */
+function SaveClips({ clips, store, onSaved }: { clips: Clip[]; store: ClipStore; onSaved?: () => void }) {
+  const [, bump] = useState(0);
+  const [pressed, setPressed] = useState(false);
+  useEffect(() => store.subscribe(() => bump((n) => n + 1)), [store]);
+  const uploading = clips.some((c) => !c.media_id);
+  const state = store.state;
+  const label = !pressed ? 'Save' : state === 'saving' ? 'Saving…' : state === 'offline' ? 'Offline: saved here, sends when back online' : uploading ? 'Saved · video still uploading' : state === 'device' ? 'Saved on this device ✓' : 'Saved ✓';
+  return (
+    <button
+      type="button"
+      className={`btn ${pressed && state === 'saved' && !uploading ? '' : 'btn--primary'}`}
+      aria-live="polite"
+      onClick={async () => {
+        setPressed(true);
+        await store.push();
+        bump((n) => n + 1);
+        onSaved?.();
+      }}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -366,14 +392,37 @@ function ClipSheet({ ids, store, trades, onClose }: { ids: string[]; store: Clip
           </div>
         ))}
         <div className="clip-sheet__foot">
-          <span className="small muted">Saved as you go. Tags bring clips back in your reviews.</span>
-          <button className="btn btn--primary" onClick={onClose}>
+          <span className="small muted">Tags bring clips back in your reviews.</span>
+          <SaveClips clips={rows} store={store} />
+          <button className="btn" onClick={onClose}>
             Done
           </button>
         </div>
       </div>
     </PageWindow>
   );
+}
+
+/** Share the clip on its own: a link that plays in Discord. Publishing again updates its title and note. */
+function ClipShare({ clip }: { clip: Clip }) {
+  const [shared, setShared] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/clip-share?id=${encodeURIComponent(clip.id)}`)
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((b: { path?: string }) => live && setShared(!!b.path), () => live && setShared(false));
+    return () => {
+      live = false;
+    };
+  }, [clip.id]);
+  const share = async (on: boolean) => {
+    if (on && !clip.media_id) throw new Error('The video is still uploading. Try again in a moment.');
+    const res = await fetch('/api/clip-share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: clip.id, on, ...(on && { clip: { title: clip.title, note: clip.note, media_id: clip.media_id, poster_id: clip.poster_id, ext: clip.props.ext } }) }) });
+    const body = (await res.json().catch(() => ({}))) as { path?: string; error?: { message?: string } };
+    if (!res.ok) throw new Error(body.error?.message ?? `Couldn't share (HTTP ${res.status}).`);
+    return body;
+  };
+  return shared === null ? null : <ShareButton share={share} published={shared} what="clip (paste the link in Discord and it plays there)" />;
 }
 
 /** One clip: watch it, change its title, tags and note, download it for Discord, or delete it. */
@@ -387,6 +436,8 @@ function ClipPlayer({ clip, store, trades, onClose }: { clip: Clip; store: ClipS
         <p className="small muted">{[clip.source.label, fmtDate(clip.day)].filter(Boolean).join(' · ')}</p>
         <ClipFields clip={clip} store={store} options={options} />
         <div className="clip-player__acts">
+          <SaveClips clips={[clip]} store={store} />
+          <ClipShare clip={clip} />
           {clip.media_id && (
             <a className="btn btn--sm" href={mediaUrl(clip.media_id)} download={`${clip.title || 'clip'}${clip.props.ext ?? ''}`}>
               <Icon name="download" size={14} /> Download

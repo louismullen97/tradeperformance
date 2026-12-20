@@ -9,6 +9,7 @@ import {
   moveItem,
   placeOf,
   removeCollection,
+  SHELF_EVENT,
   renameCollection,
   saveShelf,
   seedShelf,
@@ -17,7 +18,12 @@ import {
   type Shelf,
 } from '../../domain/lessons/collections';
 import { lessonExamples, type Lesson, type LessonStage } from '../../domain/lessons/lessons';
-import { pageTypes, type PageRow } from '../../domain/pages/pages';
+import { docLessons, pageTopics, pageTypes, type PageRow } from '../../domain/pages/pages';
+import { DAYS, fromStored, weekNumber } from '../../domain/weekend/weekend';
+import { LazyPageEditor } from '../../ui/LazyPageEditor';
+import { TopicWindow } from './TopicView';
+
+import { PageWindow } from '../../ui/PageWindow';
 import type { StandardTrade } from '../../domain/trades/types';
 import type { PageStore } from '../../sources/http/pages';
 import { fmtDate, fmtR, Icon, signTone } from '../../ui/primitives';
@@ -25,14 +31,13 @@ import { useSortable } from '../../ui/useSortable';
 import { useClips } from '../clips/ClipsProvider';
 import { blankPage, PageWindowFor, usePages } from './PagesView';
 
-/** Fired after something outside this view (a new lesson) changed the collections. */
-export const SHELF_EVENT = 'tradelens:shelf';
+
 // Same name as App's NOTION_SYNCED (importing it from the app would be circular): collections from another device arrived.
 const SYNCED = 'tradelens:notion-synced';
 
-type Filter = 'all' | 'page' | LessonStage | 'clip';
-// One thing you write, a page; a lesson is a page's idea you're testing, a rule one that passed.
-const FILTERS: [Filter, string][] = [['all', 'All'], ['page', 'Pages'], ['Draft', 'Lessons'], ['Rule', 'Rules'], ['clip', 'Clips']];
+type Filter = 'all' | 'page' | 'lesson' | 'clip';
+// Pages you write, lessons inside them (/lesson), and clips.
+const FILTERS: [Filter, string][] = [['all', 'All'], ['page', 'Pages'], ['lesson', 'Lessons'], ['clip', 'Clips']];
 interface Item {
   key: string;
   kind: 'page' | 'lesson' | 'clip';
@@ -41,7 +46,15 @@ interface Item {
   sub: string;
   r?: number;
   day: string;
+  topics: string[];
   open: () => void;
+}
+
+interface OpenBlock {
+  title: string;
+  body: unknown[];
+  from: string;
+  page?: Omit<PageRow, 'version' | 'updated_at'>;
 }
 
 /**
@@ -67,6 +80,8 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   const [open, setOpen] = useState<Omit<PageRow, 'version' | 'updated_at'> | null>(null);
   const [naming, setNaming] = useState<{ kind: 'new' | 'part' | 'rename'; text: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [block, setBlock] = useState<OpenBlock | null>(null);
+  const [topicOpen, setTopicOpen] = useState<string | null>(null);
   const types = useMemo(() => pageTypes(pages).map((t) => t.name).filter((n) => n !== 'Other'), [pages]);
 
   useEffect(() => {
@@ -95,6 +110,9 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   }, [openId, store]);
   useEffect(() => setConfirm(false), [at]);
 
+  // Topics show under their collection; the arrow folds them away (open while you're inside the collection).
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const isOpen = (id: string) => (folded[id] === undefined ? expanded === id : !folded[id]);
   const update = (next: Shelf) => {
     setShelf(next);
     saveShelf(next);
@@ -110,15 +128,36 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
       fn();
     };
     const list: Item[] = [
-      ...pages.map((p) => ({ key: `page:${p.id}`, kind: 'page' as const, title: p.title || p.type || 'Untitled', sub: [p.type, fmtDate(p.day)].filter(Boolean).join(' · '), day: p.day, open: opened(`page:${p.id}`, () => setOpen(p)) })),
+      ...pages.map((p) => ({ key: `page:${p.id}`, kind: 'page' as const, title: p.title || p.type || 'Untitled', sub: [p.type, fmtDate(p.day)].filter(Boolean).join(' · '), day: p.day, topics: pageTopics(p), open: opened(`page:${p.id}`, () => setOpen(p)) })),
+      // Lessons written inside pages with /lesson, and inside the weekend forecasts.
+      ...pages.flatMap((p) =>
+        docLessons(p.doc).map((l) => {
+          const from = p.title || p.type || 'Untitled page';
+          return { key: `block:${p.id}:${l.id}`, kind: 'lesson' as const, title: l.title, sub: `From ${from}`, day: p.day, topics: pageTopics(p), open: opened(`block:${p.id}:${l.id}`, () => setBlock({ title: l.title, body: l.body, from, page: p })) };
+        }),
+      ),
+      ...store
+        .all()
+        .filter((r) => r.type === 'weekend' && r.id.startsWith('weekend:'))
+        .flatMap((r) => {
+          const w = fromStored(r.props.weekend, r.day);
+          return DAYS.flatMap((d) =>
+            w.sheets[d.key].flatMap((e) =>
+              docLessons(e.doc).map((l) => {
+                const from = `Week ${weekNumber(w.weekOf)} · ${d.label}${e.pair ? ` · ${e.pair}` : ''}`;
+                return { key: `block:${r.id}:${l.id}`, kind: 'lesson' as const, title: l.title, sub: `From ${from}`, day: w.weekOf, topics: [e.pair, ...e.setup.split(', ')].filter(Boolean), open: opened(`block:${r.id}:${l.id}`, () => setBlock({ title: l.title, body: l.body, from })) };
+              }),
+            ),
+          );
+        }),
       ...lessons.map((l) => {
         const ex = lessonExamples(l.title, trades);
         const n = ex.trades.length;
         // Older notes read as pages: they're writing, not yet something you test.
-        if (l.stage === 'Note') return { key: `lesson:${l.id}`, kind: 'page' as const, title: l.title, sub: l.from ?? 'Page', day: '', open: opened(`lesson:${l.id}`, () => onLesson(l.id)) };
-        return { key: `lesson:${l.id}`, kind: 'lesson' as const, stage: l.stage, title: l.title, sub: [l.setup, n ? `${n} example${n === 1 ? '' : 's'}` : 'No examples yet'].filter(Boolean).join(' · '), r: n ? ex.r : undefined, day: '', open: opened(`lesson:${l.id}`, () => onLesson(l.id)) };
+        if (l.stage === 'Note') return { key: `lesson:${l.id}`, kind: 'page' as const, title: l.title, sub: l.from ?? 'Page', day: '', topics: l.setup ? [l.setup] : [], open: opened(`lesson:${l.id}`, () => onLesson(l.id)) };
+        return { key: `lesson:${l.id}`, kind: 'lesson' as const, stage: l.stage, title: l.title, sub: [l.setup, n ? `${n} example${n === 1 ? '' : 's'}` : 'No examples yet'].filter(Boolean).join(' · '), r: n ? ex.r : undefined, day: '', topics: l.setup ? [l.setup] : [], open: opened(`lesson:${l.id}`, () => onLesson(l.id)) };
       }),
-      ...(clips ?? []).map((c) => ({ key: `clip:${c.id}`, kind: 'clip' as const, title: c.title || 'Clip', sub: [fmtLength(c.duration), c.source.label].filter(Boolean).join(' · '), day: c.day, open: opened(`clip:${c.id}`, () => clipsApi?.open(c)) })),
+      ...(clips ?? []).map((c) => ({ key: `clip:${c.id}`, kind: 'clip' as const, title: c.title || 'Clip', sub: [fmtLength(c.duration), c.source.label].filter(Boolean).join(' · '), day: c.day, topics: c.tags, open: opened(`clip:${c.id}`, () => clipsApi?.open(c)) })),
     ];
     return list;
   }, [pages, lessons, clips, trades, shelf]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -129,12 +168,13 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
   const unsorted = items.filter((i) => !placed.has(i.key)).sort((a, b) => b.day.localeCompare(a.day) || a.title.localeCompare(b.title));
   const scope = at === 'all' ? [...tops.flatMap((c) => inCol(c.id)), ...unsorted] : at === 'none' ? unsorted : inCol(at);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = scope.filter((i) => (filter === 'all' || i.kind === filter || i.stage === filter) && words.every((w) => `${i.title} ${i.sub}`.toLowerCase().includes(w)));
+  const shown = scope.filter((i) => (filter === 'all' || i.kind === filter) && words.every((w) => `${i.title} ${i.sub} ${i.topics.join(' ')}`.toLowerCase().includes(w)));
+  // The most used topics here, as one-tap chips; any other topic is a search away.
+  const expanded = col(at) && at !== ARCHIVE ? (col(at)!.parent ?? at) : null;
   const current = col(at);
   const archived = inCol(ARCHIVE).length;
   const count = (id: string) => (id === 'all' ? items.length - archived : id === 'none' ? unsorted.length : inCol(id).length);
   const nameOf = (id: string | null) => (id ? (col(id)?.name ?? 'Unsorted') : 'Unsorted');
-  const expanded = current && current.id !== ARCHIVE ? (current.parent ?? current.id) : null;
   const parts = current && !current.parent ? partsOf(current.id) : [];
 
   const reorder = (id: string, before: string | null) => update(moveCollection(shelf, id, before));
@@ -198,7 +238,12 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
           {tops.map((c) => (
             <div key={c.id} data-sort={c.id} style={topSort.style(c.id)} className="knowledge-tree__group">
               {treeRow(c.id, c.name, topSort, false)}
-              {expanded === c.id && partsOf(c.id).length > 0 && (
+              {partsOf(c.id).length > 0 && (
+                <button type="button" className="icon-btn knowledge-tree__fold" aria-expanded={isOpen(c.id)} aria-label={`${isOpen(c.id) ? 'Hide' : 'Show'} ${c.name} topics`} onClick={() => setFolded((f) => ({ ...f, [c.id]: isOpen(c.id) }))}>
+                  <Icon name="chevronDown" size={12} />
+                </button>
+              )}
+              {isOpen(c.id) && partsOf(c.id).length > 0 && (
                 <div className="knowledge-tree__parts" ref={(el) => void (partSort.box.current = el)}>
                   {partsOf(c.id).map((p) => treeRow(p.id, p.name, partSort))}
                 </div>
@@ -253,13 +298,18 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
           <div className="knowledge-main__manage small">
             {!current.parent && naming?.kind !== 'part' && (
               <button type="button" className="btn btn--sm btn--ghost" onClick={() => setNaming({ kind: 'part', text: '' })}>
-                + Part
+                + Topic
               </button>
             )}
             {naming?.kind === 'part' && (
               <form onSubmit={(e) => (e.preventDefault(), submitName())}>
-                <input className="input input--sm" autoFocus aria-label="Part name" placeholder="e.g. Part 1 · Market structure" value={naming.text} maxLength={60} onChange={(e) => setNaming({ ...naming, text: e.target.value })} onBlur={submitName} />
+                <input className="input input--sm" autoFocus aria-label="Topic name" placeholder="e.g. Low tests" value={naming.text} maxLength={60} onChange={(e) => setNaming({ ...naming, text: e.target.value })} onBlur={submitName} />
               </form>
+            )}
+            {current.parent && (
+              <button type="button" className="btn btn--sm btn--primary" onClick={() => setTopicOpen(current.id)}>
+                Trades &amp; evidence
+              </button>
             )}
             <button type="button" className="btn btn--sm btn--ghost" onClick={() => setNaming({ kind: 'rename', text: current.name })}>
               Rename
@@ -273,7 +323,7 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
                 setAt(current.parent ?? 'all');
               }}
             >
-              {confirm ? `Delete ${current.parent ? 'this part' : 'it and its parts'}? Anything in it moves to the Archive. Tap again` : current.parent ? 'Delete part' : 'Delete collection'}
+              {confirm ? `Delete ${current.parent ? 'this topic' : 'it and its topics'}? Anything in it moves to the Archive. Tap again` : current.parent ? 'Delete topic' : 'Delete collection'}
             </button>
           </div>
         )}
@@ -347,6 +397,35 @@ export function KnowledgeView({ store, remote, lessons, trades, openId, onLesson
           </p>
         )}
       </section>
+      {topicOpen && (
+        <TopicWindow
+          store={store}
+          id={topicOpen}
+          topic={col(topicOpen)?.name ?? 'Topic'}
+          trades={trades}
+          live={remote}
+          items={inCol(topicOpen)}
+          onClose={() => setTopicOpen(null)}
+        />
+      )}
+      {block && (
+        <PageWindow open title="Lesson" onClose={() => setBlock(null)}>
+          <article className="knowledge-lesson">
+            <h2 className="knowledge-lesson__title">{block.title}</h2>
+            <p className="small muted">
+              From{' '}
+              {block.page ? (
+                <button type="button" className="link small" onClick={() => (setBlock(null), setOpen(block.page!))}>
+                  {block.from}
+                </button>
+              ) : (
+                block.from
+              )}
+            </p>
+            {block.body.length ? <LazyPageEditor key={block.title} doc={block.body} remote={remote} editable={false} /> : <p className="small muted">Nothing nested under this lesson yet.</p>}
+          </article>
+        </PageWindow>
+      )}
       {open && <PageWindowFor key={open.id} store={store} start={open} types={types} remote={remote} onClose={() => setOpen(null)} onLesson={onLesson} />}
     </div>
   );

@@ -121,3 +121,35 @@ const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').tr
  * Notion since, or never formatted) that text as plain paragraphs, so nothing written elsewhere is lost.
  */
 export const bodyFor = (row: PageRow | undefined, text: string | null | undefined): unknown[] => (row && norm(row.text) === norm(text) ? row.doc : textDoc(text));
+
+export interface LessonBlock {
+  id: string;
+  title: string;
+  /** The lesson's contents (the blocks nested under its "Lesson:" line): text, photos, clips. */
+  body: unknown[];
+  text: string;
+}
+
+const inlineText = (c: unknown): string => docText([{ content: c }]);
+const LESSON_LINE = /^\s*lesson\b\s*[:\-–]?\s*/i;
+
+/** Lessons written inside a page with /lesson: a "Lesson: title" line, with what's nested under it as its body. */
+export function docLessons(doc: unknown): LessonBlock[] {
+  const out: LessonBlock[] = [];
+  const walk = (blocks: unknown) => {
+    if (!Array.isArray(blocks)) return;
+    for (const b of blocks as { id?: string; content?: unknown; children?: unknown[] }[]) {
+      const line = inlineText(b?.content);
+      if (LESSON_LINE.test(line)) {
+        const body = b.children ?? [];
+        out.push({ id: String(b.id ?? out.length), title: line.replace(LESSON_LINE, '').trim() || 'Lesson', body, text: docText(body) });
+      } else walk(b?.children);
+    }
+  };
+  walk(doc);
+  return out;
+}
+
+/** Topics on a page: as many as fit, so a lesson can sit under 3 Touch and Positioning at once. */
+export const pageTopics = (p: Pick<PageRow, 'props'>): string[] => (Array.isArray(p.props.topics) ? (p.props.topics as string[]) : []);
+

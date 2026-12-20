@@ -18,6 +18,8 @@ export interface Shelf {
 }
 
 export const SHELF_KEY = 'tradelens.collections.v1';
+/** Fired after something outside Knowledge (a new lesson, another device) changed the collections. */
+export const SHELF_EVENT = 'tradelens:shelf';
 /** Where a deleted collection's pages, lessons and clips go: out of sight, never lost. Shown only when it holds something. */
 export const ARCHIVE = 'archive';
 
@@ -105,3 +107,4 @@ export function moveCollection(s: Shelf, id: string, before: string | null): She
   const at = target ? rest.indexOf(target) : siblings.length ? rest.indexOf(siblings[siblings.length - 1]) + 1 : rest.length;
   return { ...s, collections: [...rest.slice(0, at), moving, ...rest.slice(at)] };
 }
+

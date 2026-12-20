@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipFrom, clipTagOptions, clipsForSetup, pickMime, relatedClips, tagCounts, type Clip } from '../clips/clips';
+import { clipFrom, clipTagOptions, existingTag, findTags, clipsForSetup, pickMime, relatedClips, tagCounts, type Clip } from '../clips/clips';
 import type { StandardTrade } from '../trades/types';
 
 const clip = (id: string, tags: string[], day = '2026-12-10'): Clip => clipFrom({ id, tags: JSON.stringify(tags), day, version: 1, updated_at: '' });
@@ -36,5 +36,17 @@ describe('clips', () => {
     expect(pickMime((t) => t.startsWith('video/mp4'))).toBe('video/mp4;codecs=avc1.42E01E,mp4a.40.2');
     expect(pickMime((t) => t === 'video/webm')).toBe('video/webm');
     expect(pickMime(() => false)).toBe('');
+  });
+});
+
+describe('tag search', () => {
+  const opts = ['Weak Entry Candle', '3 Touch', 'Positioned Well', 'Structural Flip', 'Entry trigger'];
+  it('finds the same tag however it is typed, and near misspellings', () => {
+    expect(findTags('weak entry', opts)[0]).toBe('Weak Entry Candle');
+    expect(findTags('3touch', opts)).toEqual(['3 Touch']);
+    expect(findTags('weak entry candel', opts)).toEqual(['Weak Entry Candle']);
+    expect(findTags('entry', opts)).toEqual(['Entry trigger', 'Weak Entry Candle']);
+    expect(existingTag('weak-entry candle', opts)).toBe('Weak Entry Candle');
+    expect(findTags('zzz', opts)).toEqual([]);
   });
 });
