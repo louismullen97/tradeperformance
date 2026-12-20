@@ -16,7 +16,7 @@ export function useParked(store: PageStore) {
   const now = () => (store.get(PARKED_ID)?.props.items as Parked[] | undefined) ?? [];
   return {
     items,
-    park: (text: string, from: string) => save([...now(), { id: crypto.randomUUID(), text, from, day: new Date().toISOString().slice(0, 10), status: 'parked' }]),
+    park: (text: string, from: string, kind?: Parked['kind']) => save([...now(), { id: crypto.randomUUID(), text, from, day: new Date().toISOString().slice(0, 10), status: 'parked', ...(kind && { kind }) }]),
     decide: (id: string, status: Parked['status']) => save(now().map((p) => (p.id === id ? { ...p, status } : p))),
   };
 }
@@ -134,6 +134,7 @@ export function QuarterGapsPanel({ store, start, end }: { store: PageStore; star
                     {p.text}
                     <span className="small muted"> · {p.from}, {fmtDay(p.day)}</span>
                   </span>
+                  {p.kind && <span className="tag">{p.kind === 'management' ? 'Management rule' : 'Entry rule'}</span>}
                   {p.status === 'parked' ? (
                     <span className="quarter-gaps__acts">
                       <button className="btn btn--sm btn--primary" onClick={() => decide(p.id, 'accepted')}>
@@ -147,7 +148,7 @@ export function QuarterGapsPanel({ store, start, end }: { store: PageStore; star
                     <span className="small">
                       {p.status === 'accepted' ? (
                         <a className="link small" href="#/plan">
-                          <Icon name="check" size={11} /> Accepted · update the plan
+                          <Icon name="check" size={11} /> {p.kind === 'management' ? 'Accepted · in your Management rules' : 'Accepted · update the plan'}
                         </a>
                       ) : (
                         'Dropped'
@@ -163,6 +164,36 @@ export function QuarterGapsPanel({ store, start, end }: { store: PageStore; star
           </div>
         )}
       </div>
+    </section>
+  );
+}
+
+/** Trading plan: management rules accepted at a quarterly review (read during the trade, kept apart from entry rules). */
+export function ManagementRules({ store }: { store: PageStore }) {
+  const { items, decide } = useParked(store);
+  const rules = items.filter((p) => p.kind === 'management' && p.status === 'accepted');
+  if (!rules.length) return null;
+  return (
+    <section className="panel management-rules">
+      <header className="panel__head">
+        <div>
+          <h2 className="section-title">Management rules</h2>
+          <p className="section-sub">What to do once you're in, accepted at a quarterly review from the evidence.</p>
+        </div>
+      </header>
+      <ul className="quarter-gaps__parked management-rules__list">
+        {rules.map((p) => (
+          <li key={p.id}>
+            <span>
+              {p.text}
+              <span className="small muted"> · {p.from}</span>
+            </span>
+            <button className="btn btn--sm btn--ghost" title="Back to the parked list for the next quarterly review" onClick={() => decide(p.id, 'parked')}>
+              Retire
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

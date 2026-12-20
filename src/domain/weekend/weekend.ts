@@ -122,6 +122,8 @@ export interface Parked {
   from: string;
   day: string;
   status: 'parked' | 'accepted' | 'dropped';
+  /** A rule proposed from a Knowledge topic: management (read during the trade) or entry. */
+  kind?: 'management' | 'entry';
 }
 
 export interface QuarterGaps {

@@ -1,4 +1,4 @@
-import { ParkIdea } from '../review/QuarterGaps';
+import { ManagementRules, ParkIdea } from '../review/QuarterGaps';
 import type { PageStore } from '../../sources/http/pages';
 import { SetupClips } from '../clips/ClipsView';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -488,6 +488,7 @@ export function TradingPlanPage({ trades: repo, playbook, sync, live, setup, pag
           <ParkIdea store={pages} from="Trading plan" prompt="Plan changes are made at the quarterly review, from a quarter of evidence. Got an idea now? Park it there." />
         </section>
       )}
+      {pages && <ManagementRules store={pages} />}
       {setups.length > 0 && <MainRules pool={pool} entry={mainEntry} candidates={candidates} onSave={saveMain} onOpen={open} />}
       {plans.length === 0 && (
         <section className="panel">
