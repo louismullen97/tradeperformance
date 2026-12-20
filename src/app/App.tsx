@@ -463,7 +463,7 @@ export function App({
       <Fragment key={dataVersion}>
         {(view === 'settings' || view === 'imports') && demo && !member && <ModeBanner status={status} />}
         {view === 'overview' && <OverviewPage trades={trades} tradesVersion={tradesVersion} plans={plans} accounts={accounts} daily={daily} moments={{ repo: moments, open: openMoment, create: () => openMoment(null) }} forecasts={forecasts} onLogTrade={canLog ? () => void openLog() : undefined} live={!demo} flow={{ repo: flow, sync: tradeSync }} />}
-        {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} />}
+        {view === 'journal' && <JournalPage trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} pages={pages} />}
         {view === 'performance' && sub === 'overview' && <PerformanceOverview key={analyseMode} trades={analysed} />}
         {view === 'performance' && sub === 'tags' && <TagsPerformance key={analyseMode} trades={analysed} />}
         {view === 'strategy' && <StrategyPage key={analyseMode} trades={analysed} setup={setup} />}

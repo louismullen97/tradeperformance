@@ -1,3 +1,5 @@
+import type { PageStore } from '../../sources/http/pages';
+import { TradeTopics } from '../lab/TopicView';
 import type { LocalStorageRows } from '../../domain/centre/playbook';
 import { momentDay, momentTime, tradeMoment, type Moment } from '../../domain/moments/moments';
 import { filterTrades, journalLink, parseJournalQuery, type JournalQuery } from '../../domain/journal/journalQuery';
@@ -182,8 +184,10 @@ export const detailFields = (trades: StandardTrade[], scope?: ProjectScope) =>
 
 /** A trade's page: photos, notes, details, tags and assessment. Shown under its journal row, or in a window over any page. */
 export function TradeDetail({
-  t, live, sync, editing, scope, trades, moments, momentList = [], reload, fields, onPopOut,
+  t, live, sync, editing, scope, trades, moments, momentList = [], reload, fields, onPopOut, pages,
 }: {
+  /** Synced pages: lets the trade be added to Knowledge topics. */
+  pages?: PageStore;
   t: StandardTrade;
   live: boolean;
   sync: TradeSync;
@@ -219,6 +223,7 @@ export function TradeDetail({
           )}
           {!scope && <PlanTick t={t} sync={sync} live={live} onEdit={editing.onEdit} />}
           <LessonChip t={t} all={trades ?? []} onEdit={editing.onEdit} />
+          {pages && <TradeTopics store={pages} tradeId={t.id} />}
           <DeleteTrade t={t} sync={sync} live={live} onDeleted={reload} />
           {(() => {
             const m = moments && tradeMoment(t.source.recordId, momentList);
@@ -285,7 +290,9 @@ export function JournalPage({
   live,
   moments,
   scope,
+  pages,
 }: {
+  pages?: PageStore;
   trades: TradeRepository;
   /** Inside a Lab project: only its trades, without the Journal header. */
   scope?: ProjectScope;
@@ -562,7 +569,7 @@ export function JournalPage({
                     {open && (
                       <tr className="detail-row">
                         <td colSpan={10 + Number(hasAmount) + Number(hasManagement)}>
-                          <TradeDetail t={t} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} onPopOut={() => setPopped(t.id)} />
+                          <TradeDetail t={t} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} onPopOut={() => setPopped(t.id)} pages={pages} />
                         </td>
                       </tr>
                     )}
@@ -589,7 +596,7 @@ export function JournalPage({
           p && (
             <PageWindow open title={`${p.currency_pair} · ${p.setup} · ${fmtDate(p.trade_date)}`} onClose={() => setPopped(null)}>
               <div className="moment-page trade-page">
-                <TradeDetail t={p} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} />
+                <TradeDetail t={p} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} pages={pages} />
               </div>
             </PageWindow>
           )

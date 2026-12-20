@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { RULE_MIN, ruleSample, topicTrades, tradeTagNames, type Source, type Stat } from '../../domain/lessons/topicTrades';
 import type { StandardTrade } from '../../domain/trades/types';
 import { tradeStatus } from '../../domain/trades/status';
+import { knowledgeTopics } from '../../domain/pages/pages';
 import type { PageStore } from '../../sources/http/pages';
 import { PageWindow } from '../../ui/PageWindow';
 import { fmtDate, fmtR, fmtWinRate, Icon, signTone } from '../../ui/primitives';
@@ -153,4 +154,30 @@ export function TopicWindow({ store, topic, trades, items, live, onClose }: { st
       {shown && <TradeWindow trade={shown} live={live} onClose={() => setShown(null)} />}
     </PageWindow>
   );
+}
+
+/** Journal: put this trade into Knowledge topics (it shows in each topic's trades, pinned), whether or not it has the topic's tags. */
+export function TradeTopics({ store, tradeId }: { store: PageStore; tradeId: string }) {
+  const [, bump] = useState(0);
+  useEffect(() => store.subscribe(() => bump((n) => n + 1)), [store]);
+  const links = (store.get(LINKS_ID)?.props.links as Record<string, Link> | undefined) ?? {};
+  const names = (store.get('topics:names')?.props.names as string[] | undefined) ?? [];
+  const options = [...new Set([...names, ...knowledgeTopics(store.list('page'), []).topics])];
+  const nameOf = (k: string) => options.find((o) => tkey(o) === k) ?? k;
+  const value = Object.entries(links).filter(([, l]) => l.pinned?.includes(tradeId)).map(([k]) => nameOf(k));
+  const day = new Date().toISOString().slice(0, 10);
+  const change = (next: string[]) => {
+    const want = new Set(next.map(tkey));
+    const out = { ...links };
+    for (const k of new Set([...Object.keys(out), ...want])) {
+      const l = out[k] ?? { tags: [], pinned: [] };
+      const pinned = want.has(k) ? [...new Set([...(l.pinned ?? []), tradeId])] : (l.pinned ?? []).filter((x) => x !== tradeId);
+      out[k] = { ...l, pinned };
+    }
+    store.save({ id: LINKS_ID, kind: 'body', title: '', type: 'topic-links', day, doc: [], text: '', props: { links: out } });
+    // A brand-new topic gets a name so it shows in Knowledge.
+    const fresh = next.filter((t) => !names.some((n) => tkey(n) === tkey(t)));
+    if (fresh.length) store.save({ id: 'topics:names', kind: 'body', title: '', type: 'topic-names', day, doc: [], text: '', props: { ...store.get('topics:names')?.props, names: [...names, ...fresh] } });
+  };
+  return <TagSearch label="Knowledge topics" options={options} recent={[]} value={value} onChange={change} />;
 }
