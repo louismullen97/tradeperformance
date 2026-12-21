@@ -7,7 +7,7 @@ import type { DataSourceConnector } from '../../domain/source/types';
 import { tradeStatus } from '../../domain/trades/status';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import type { TradeSync } from '../../domain/trades/writeback';
-import { ensureColumn } from '../../sources/http/reviewPublisher';
+import { ensureColumn, trashPage } from '../../sources/http/reviewPublisher';
 import { uniqueNoCase } from '../../domain/text/uniqueNoCase';
 import { PairPicker } from '../../ui/PairPicker';
 import { TagPicker } from '../../ui/TagPicker';
@@ -113,7 +113,15 @@ export async function copyToTest(t: StandardTrade, p: { datasetId: string; name:
   if (tradeStatus(t) !== 'open') Object.assign(all, { profit_loss_percentage: t.profit_loss_percentage, result_r: t.result_r });
   // Only plain columns can be written: a formula Result R works itself out there.
   const fields = Object.fromEntries(Object.entries(all).filter(([k]) => !NOT_IN_TEST.has(k) && !k.startsWith(CUSTOM_TAG_PREFIX) && !['formula', 'rollup'].includes(prop(k)?.nativeType ?? '')));
-  await sync.log({ id, name: p.name }, fields, (k, v) => (prop(k)?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v));
+  return sync.log({ id, name: p.name }, fields, (k, v) => (prop(k)?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v));
+}
+
+/** Takes test copies back out: their Notion pages go to Notion's trash (restorable there for 30 days). */
+export async function removeCopies(copies: StandardTrade[], sync: TradeSync) {
+  for (const c of copies) {
+    if (c.source.recordId) await trashPage('/api/notion', c.source.datasetId, c.source.recordId);
+    await sync.remove(c);
+  }
 }
 
 export function AddToTest({ t, sync, connector, all = [], onAdded }: { t: StandardTrade; sync: TradeSync; connector: DataSourceConnector; /** Every trade, to see which tests already hold this one. */ all?: StandardTrade[]; onAdded?: () => void }) {
