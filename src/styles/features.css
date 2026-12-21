@@ -5835,11 +5835,11 @@ span.page-lessons__chip { cursor: default; }
 .trade-view__id { display: grid; gap: 2px; min-width: 0; margin-right: auto; }
 .trade-view__meta, .trade-view__sub { font-size: var(--text-sm); color: var(--text-3); }
 .trade-view__sub { color: var(--text-2); }
-.trade-view__pair { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: 1.75rem; line-height: 1.1; letter-spacing: -0.02em; }
+.trade-view__pair { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-xl); line-height: 1.2; }
 .trade-view__stats { display: flex; gap: var(--space-5); margin: 0; }
 .trade-view__stats dt { font-size: var(--text-sm); color: var(--text-3); }
-.trade-view__stats dd { margin: 2px 0 0; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
-.trade-view__stats .trade-view__r { font-size: 1.6rem; font-weight: 600; line-height: 1.1; }
+.trade-view__stats dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.trade-view__stats .trade-view__r { font-weight: 600; }
 .trade-view__actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .trade-view__actions .btn.is-on { background: var(--text-1); color: var(--surface); }
 .trade-view__more { position: relative; }

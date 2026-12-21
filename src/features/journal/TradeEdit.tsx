@@ -88,7 +88,7 @@ export function EditDetails({ t, trades, editing, onDone }: { t: StandardTrade; 
 }
 
 // Live-only details a test doesn't take: its own account, psychology and review.
-const NOT_IN_TEST = new Set(['account', 'screenshots', 'pre_psychology_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'review_status', 'review_rating', 'trade_source', 'lab_project', 'missed_reason']);
+const NOT_IN_TEST = new Set(['account', 'screenshots', 'pre_psychology_tags', 'during_psychology_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'review_status', 'review_rating', 'trade_source', 'lab_project', 'missed_reason']);
 
 /** Copies a trade already in the journal into a Lab project, e.g. going back through the year. */
 export function AddToTest({ t, sync, connector }: { t: StandardTrade; sync: TradeSync; connector: DataSourceConnector }) {

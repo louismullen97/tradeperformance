@@ -54,7 +54,7 @@ const MAIN = ['currency_pair', 'setup', 'direction', 'risk_percentage', 'stop_lo
 const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percentage', 'profit_loss_percentage']);
 /** A Lab test: its conditions must be filled in to compare like with like; no account or psychology (it isn't live). */
 const TEST_REQUIRED = new Set([...REQUIRED, 'trading_session', 'timeframe', 'entry_type']);
-const NOT_IN_TESTS = new Set(['account', 'pre_psychology_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'missed_reason']);
+const NOT_IN_TESTS = new Set(['account', 'pre_psychology_tags', 'during_psychology_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'missed_reason']);
 const KIND_LABEL = { taken: 'Taken', missed: 'Missed', backtest: 'Test' };
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');

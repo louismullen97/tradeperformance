@@ -132,7 +132,7 @@ export function TradeImages({
 }
 
 /** Adds photos to a trade: onto its Notion page when live, else to the account's image store. */
-export function AddPhotos({ trade, live, onEdit, onAdded }: { trade: StandardTrade; live?: boolean; onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void; onAdded?: () => void }) {
+export function AddPhotos({ trade, live, onEdit, onAdded, paste }: { trade: StandardTrade; live?: boolean; onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void; onAdded?: () => void; /** ⌘V anywhere on the page adds a copied image (not while typing in a box). */ paste?: boolean }) {
   const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
   const add = async (files: FileList | null) => {
     const picked = [...(files ?? [])].filter((f) => f.type.startsWith('image/')).slice(0, 6);
@@ -154,11 +154,26 @@ export function AddPhotos({ trade, live, onEdit, onAdded }: { trade: StandardTra
       setState({ error: plainError(e, "Couldn't save the photos.") });
     }
   };
+  const addRef = useRef(add);
+  addRef.current = add;
+  useEffect(() => {
+    if (!paste) return;
+    const onPaste = (e: ClipboardEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
+      const files = e.clipboardData?.files;
+      if (!files?.length || ![...files].some((f) => f.type.startsWith('image/'))) return;
+      e.preventDefault();
+      void addRef.current(files);
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, [paste]);
   return (
     <p className="trade-images__add">
       <label className="photos__add">
         {state.busy ? <Spinner /> : <Icon name="image" size={14} />}
         {state.busy ? 'Saving photos…' : 'Add photos'}
+        {paste && !state.busy && <span className="muted"> · or ⌘V to paste</span>}
         <input type="file" accept="image/*" multiple hidden disabled={state.busy} onChange={(e) => (void add(e.target.files), (e.target.value = ''))} />
       </label>
       {state.error && <span className="small num--neg" role="alert"> {state.error}</span>}
