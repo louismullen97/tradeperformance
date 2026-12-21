@@ -185,6 +185,8 @@ export function PageWindowFor({ store, start, types, remote, onClose, onLesson }
               className={`btn btn--ghost btn--sm ${confirm ? 'num-loss' : ''}`}
               onClick={() => {
                 if (!confirm) return setConfirm(true);
+                // A deleted page's published link stops working too (harmless if it was never published).
+                void fetch('/api/page-share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: start.id, on: false }) }).catch(() => {});
                 store.remove(start.id);
                 onClose();
               }}
