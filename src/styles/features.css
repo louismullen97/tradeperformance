@@ -5883,5 +5883,10 @@ span.page-lessons__chip { cursor: default; }
 .trade-view__tagging .trade-view__cols { grid-template-columns: minmax(0, 1fr); }
 @container (max-width: 720px) {
   .trade-view__tagging { grid-template-columns: minmax(0, 1fr); }
-  .trade-view__charts { position: static; max-height: none; }
+  /* Narrow (the pop-out): one pinned row of small thumbnails above the tags; click one for the full view. */
+  .trade-view__charts { top: 0; z-index: 5; max-height: none; overflow: visible; padding: var(--space-2) 0; background: var(--surface); box-shadow: 0 1px 0 var(--divider); }
+  .trade-view__charts .eyebrow { display: none; }
+  .trade-view__charts .trade-images__list { flex-wrap: nowrap; overflow-x: auto; margin: 0; gap: var(--space-2); }
+  .trade-view__charts .trade-images__thumb img { height: 72px; width: auto; }
+  .trade-view__charts .trade-images__broken { height: 72px; }
 }
