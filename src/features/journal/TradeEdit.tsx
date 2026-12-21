@@ -99,9 +99,12 @@ export function EditDetails({ t, trades, editing, onDone }: { t: StandardTrade; 
 const NOT_IN_TEST = new Set(['account', 'screenshots', 'pre_psychology_tags', 'during_psychology_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'review_status', 'review_rating', 'trade_source', 'lab_project', 'missed_reason']);
 
 /** Copies a trade already in the journal into a Lab project, e.g. going back through the year. */
-export function AddToTest({ t, sync, connector }: { t: StandardTrade; sync: TradeSync; connector: DataSourceConnector }) {
+export function AddToTest({ t, sync, connector, all = [], onAdded }: { t: StandardTrade; sync: TradeSync; connector: DataSourceConnector; /** Every trade, to see which tests already hold this one. */ all?: StandardTrade[]; onAdded?: () => void }) {
   const projects = loadLabProjects().filter((p) => !p.archived && p.datasetId !== t.source.datasetId);
   const [state, setState] = useState<{ busy?: boolean; done?: string[]; error?: string }>({});
+  // Already in a test (same pair, same day there): never offered twice, so a test never holds two copies.
+  const holds = (id: string) => all.some((c) => c.source.datasetId === id && c.currency_pair === t.currency_pair && c.trade_date.slice(0, 10) === t.trade_date.slice(0, 10));
+  const inTests = projects.filter((p) => holds(p.datasetId) || state.done?.includes(p.name)).map((p) => p.name);
   if (!projects.length || t.source.kind !== 'notion') return null;
   const add = async (id: string) => {
     const p = projects.find((x) => x.datasetId === id);
@@ -117,6 +120,7 @@ export function AddToTest({ t, sync, connector }: { t: StandardTrade; sync: Trad
       const fields = Object.fromEntries(Object.entries(all).filter(([k]) => !NOT_IN_TEST.has(k) && !k.startsWith(CUSTOM_TAG_PREFIX) && !['formula', 'rollup'].includes(prop(k)?.nativeType ?? '')));
       await sync.log({ id, name: p.name }, fields, (k, v) => (prop(k)?.numberFormat === 'percent' && typeof v === 'number' ? v / 100 : v));
       setState((s) => ({ done: [...(s.done ?? []), p.name] }));
+      onAdded?.();
     } catch (e) {
       setState((s) => ({ ...s, busy: false, error: plainError(e, "Couldn't add it to that test.") }));
     }
@@ -124,14 +128,14 @@ export function AddToTest({ t, sync, connector }: { t: StandardTrade; sync: Trad
   return (
     <div className="trade-test">
       <select className="input input--sm" aria-label="Add this trade to a test" value="" disabled={state.busy} onChange={(e) => void add(e.target.value)}>
-        <option value="">{state.busy ? 'Adding…' : '+ Add to a test…'}</option>
+        <option value="">{state.busy ? 'Adding…' : '+ Add to test'}</option>
         {projects.map((p) => (
-          <option key={p.datasetId} value={p.datasetId}>
-            {p.name}
+          <option key={p.datasetId} value={p.datasetId} disabled={inTests.includes(p.name)}>
+            {inTests.includes(p.name) ? `✓ ${p.name}` : p.name}
           </option>
         ))}
       </select>
-      {state.done && <span className="small num-gain"> Added to {state.done.join(', ')}</span>}
+      {inTests.length > 0 && <span className="small num-gain">In {inTests.join(', ')}</span>}
       {state.error && <span className="small num-loss" role="alert"> {state.error}</span>}
     </div>
   );

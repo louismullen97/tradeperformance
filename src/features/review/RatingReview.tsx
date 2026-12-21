@@ -256,7 +256,7 @@ export function TradeCards({ trades, ...edit }: { trades: StandardTrade[] } & Tr
                   )}
                   <Icon name="chevronDown" size={14} className="trade-card__chev" />
                 </summary>
-                <TradeAssessment t={t} {...edit} />
+                <TradeAssessment t={t} {...edit} tidy />
               </details>
             </li>
           );

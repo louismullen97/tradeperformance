@@ -16,6 +16,10 @@ describe('dedupeTrades', () => {
     const out = dedupeTrades([t('a1', 'a', 'AUDNZD', 'backtest'), t('a2', 'a', 'AUDNZD', 'backtest'), t('b1', 'b', 'AUD/NZD', 'backtest')]);
     expect(out.map((x) => x.id)).toEqual(['a1', 'a2']);
   });
+  it('counts a journal trade copied into two tests once, even where a test has no Direction', () => {
+    const noDir = { ...t('b1', 'b', 'EURAUD', 'backtest'), optional: { trade_status: 'backtest' } } as StandardTrade;
+    expect(dedupeTrades([t('a1', 'a', 'EUR AUD', 'backtest'), t('j1', 'journal', 'EUR/AUD', null), noDir]).map((x) => x.id)).toEqual(['j1']);
+  });
   it('keeps a missed and a taken trade on the same day', () => {
     expect(dedupeTrades([t('j1', 'journal', 'EURUSD', null), t('j2', 'journal', 'EURUSD', 'missed')])).toHaveLength(2);
   });

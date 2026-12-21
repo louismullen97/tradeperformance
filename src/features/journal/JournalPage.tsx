@@ -164,9 +164,11 @@ export const detailFields = (trades: StandardTrade[], scope?: ProjectScope) =>
 
 /** A trade's page: photos, notes, details, tags and assessment. Shown under its journal row, or in a window over any page. */
 export function TradeDetail({
-  t, live, sync, editing, scope, trades, moments, momentList = [], reload, fields, onPopOut, pages, connector, onNext,
+  t, live, sync, editing, scope, trades, moments, momentList = [], reload, fields, onPopOut, pages, connector, onNext, everyTrade,
 }: {
   connector?: DataSourceConnector;
+  /** Every trade, tests included: shows which tests already hold this one. */
+  everyTrade?: StandardTrade[];
   /** In the review backlog: go to the next trade to review. */
   onNext?: () => void;
   /** Synced pages: lets the trade be added to Knowledge topics. */
@@ -244,6 +246,7 @@ export function TradeDetail({
         </dl>
         <div className="trade-view__actions">
           {!scope && <span className={`badge ${STATE_BADGE[reviewState(t)]}`}>{REVIEW_STATUS[reviewState(t)]}</span>}
+          {!scope && connector && live && <AddToTest t={t} sync={sync} connector={connector} all={everyTrade} onAdded={reload} />}
           {canEdit && (
             <button type="button" className={`btn btn--sm ${edit ? 'is-on' : 'btn--ghost'}`} aria-pressed={edit} onClick={() => setEdit((e) => !e)}>
               {edit ? 'Done' : 'Edit'}
@@ -270,7 +273,6 @@ export function TradeDetail({
                 </button>
               )}
               {!scope && <PlanTick t={t} sync={sync} live={live} onEdit={editing.onEdit} />}
-              {!scope && connector && live && <AddToTest t={t} sync={sync} connector={connector} />}
               {pages && <TradeTopics store={pages} tradeId={t.id} />}
               <DeleteTrade t={t} sync={sync} live={live} onDeleted={reload} />
             </div>
@@ -670,7 +672,7 @@ export function JournalPage({
                     {open && (
                       <tr className="detail-row">
                         <td colSpan={10 + Number(hasAmount) + Number(hasManagement)}>
-                          <TradeDetail t={t} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} onPopOut={() => setPopped(t.id)} pages={pages} connector={connector} onNext={nextAfter(t)} />
+                          <TradeDetail t={t} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} onPopOut={() => setPopped(t.id)} pages={pages} connector={connector} onNext={nextAfter(t)} everyTrade={allOpen.current} />
                         </td>
                       </tr>
                     )}
@@ -697,7 +699,7 @@ export function JournalPage({
           p && (
             <PageWindow open title={`${p.currency_pair} · ${p.setup} · ${fmtDate(p.trade_date)}`} onClose={() => setPopped(null)}>
               <div className="moment-page trade-page">
-                <TradeDetail t={p} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} pages={pages} connector={connector} />
+                <TradeDetail t={p} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} pages={pages} connector={connector} everyTrade={allOpen.current} />
               </div>
             </PageWindow>
           )
