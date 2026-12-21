@@ -5818,3 +5818,13 @@ span.page-lessons__chip { cursor: default; }
 .knowledge-tree__group { position: relative; }
 .knowledge-tree__fold { position: absolute; top: 8px; right: 30px; width: 20px; height: 20px; padding: 0; z-index: 1; }
 .knowledge-tree__fold[aria-expanded='false'] svg { transform: rotate(-90deg); }
+
+/* Trade page: edit details, tests, categories, screenshot stepping; dashboard filters; flow why */
+.trade-edit { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--space-2) var(--space-3); align-content: start; }
+.trade-edit .field { min-width: 0; }
+.trade-edit__actions { grid-column: 1 / -1; display: flex; gap: var(--space-2); }
+.trade-test, .trade-cats { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.trade-images__nav { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-2) 0; }
+.overview-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.flow-checkin__why { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.flow-checkin__why .field { flex: 1 1 16rem; min-width: 0; }

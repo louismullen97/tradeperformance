@@ -426,7 +426,7 @@ export function QuickLogDialog({
       const picked = Array.isArray(v) ? v : typeof v === 'string' && v ? v.split(/\s*,\s*/) : [];
       return (
         <div key={k} className="field">
-          <TagPicker label={label} tone="neutral" options={prop.options ?? []} value={picked} onChange={(x) => set(k, !x.length ? null : prop.type === 'multi_select' ? x : x.join(', '))} />
+          <TagPicker label={label} tone="neutral" options={[...new Set((prop.options ?? []).flatMap((o) => o.split(/\s*,\s*/)))]} value={picked} onChange={(x) => set(k, !x.length ? null : prop.type === 'multi_select' ? x : x.join(', '))} />
         </div>
       );
     }

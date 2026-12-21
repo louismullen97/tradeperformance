@@ -6,6 +6,7 @@ import { filterTrades, journalLink, parseJournalQuery, type JournalQuery } from 
 import { TradeFilters } from './TradeFilters';
 import { REVIEW_STATUS, reviewState, type ReviewState } from '../../domain/review/tradeReview';
 import { AddPhotos, TradeImages } from './TradeImages';
+import { AddToTest, Categories, EditDetails } from './TradeEdit';
 import { plainError } from '../../domain/plainError';
 import { ensureColumn, trashPage } from '../../sources/http/reviewPublisher';
 import { TradeAssessment } from '../review/RatingReview';
@@ -147,10 +148,10 @@ export function DeleteTrade({ t, sync, live, onDeleted }: { t: StandardTrade; sy
 }
 
 /** Tag columns (e.g. Setup) as rows in the field list, so they line up with Timeframe and Entry type. */
-function TagRows({ trade }: { trade: StandardTrade }) {
+function TagRows({ trade, custom = true }: { trade: StandardTrade; custom?: boolean }) {
   const tags = tagsOf(trade);
   const groups: { label: string; kind: 'other' | 'custom'; values: string[] }[] = [
-    ...Object.entries(tags.custom).map(([label, values]) => ({ label, kind: 'custom' as const, values })),
+    ...Object.entries(custom ? tags.custom : {}).map(([label, values]) => ({ label, kind: 'custom' as const, values })),
     { label: 'Other tags', kind: 'other' as const, values: tags.other },
   ].filter((g) => g.values.length);
   return groups.map((g) => (
@@ -229,8 +230,11 @@ export const detailFields = (trades: StandardTrade[], scope?: ProjectScope) =>
 
 /** A trade's page: photos, notes, details, tags and assessment. Shown under its journal row, or in a window over any page. */
 export function TradeDetail({
-  t, live, sync, editing, scope, trades, moments, momentList = [], reload, fields, onPopOut, pages,
+  t, live, sync, editing, scope, trades, moments, momentList = [], reload, fields, onPopOut, pages, connector, onNext,
 }: {
+  connector?: DataSourceConnector;
+  /** In the review backlog: go to the next trade to review. */
+  onNext?: () => void;
   /** Synced pages: lets the trade be added to Knowledge topics. */
   pages?: PageStore;
   t: StandardTrade;
@@ -247,11 +251,14 @@ export function TradeDetail({
   onPopOut?: () => void;
 }) {
   const optionalKeys = fields;
+  const [edit, setEdit] = useState(false);
+  const [shots, setShots] = useState(0);
+  const canEdit = live || t.source.kind !== 'notion';
   return (
     <>
       {/* Keyed by its photos so one just added shows at once. */}
-      <TradeImages key={String(t.optional.screenshots)} trade={t} live={live} />
-      {t.source.kind !== 'notion' && <AddPhotos trade={t} onEdit={editing.onEdit} />}
+      <TradeImages key={`${String(t.optional.screenshots)}${shots}`} trade={t} live={live} />
+      {canEdit && <AddPhotos trade={t} live={live} onEdit={editing.onEdit} onAdded={() => setShots((n) => n + 1)} />}
       <div className="trade-detail">
         <div>
           <div className="eyebrow">Notes</div>
@@ -266,7 +273,19 @@ export function TradeDetail({
               Open in Notion <Icon name="external" size={12} />
             </a>
           )}
+          {canEdit && !edit && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEdit(true)}>
+              Edit details
+            </button>
+          )}
+          {onNext && (
+            <button type="button" className="btn btn--primary btn--sm" onClick={onNext}>
+              Next to review <Icon name="chevronRight" size={12} />
+            </button>
+          )}
           {!scope && <PlanTick t={t} sync={sync} live={live} onEdit={editing.onEdit} />}
+          {!scope && connector && live && <AddToTest t={t} sync={sync} connector={connector} />}
+          {!scope && connector && <Categories t={t} sync={sync} connector={connector} editing={editing} live={live} />}
           <LessonChip t={t} all={trades ?? []} onEdit={editing.onEdit} />
           {pages && <TradeTopics store={pages} tradeId={t.id} />}
           <DeleteTrade t={t} sync={sync} live={live} onDeleted={reload} />
@@ -281,6 +300,9 @@ export function TradeDetail({
             );
           })()}
         </div>
+        {edit ? (
+          <EditDetails t={t} trades={trades} editing={editing} onDone={() => setEdit(false)} />
+        ) : (
         <dl className="trade-detail__fields">
           <SetupField t={t} trades={trades} editing={editing} live={live} />
           {optionalKeys.map((f) => {
@@ -289,7 +311,7 @@ export function TradeDetail({
               <Fragment key={f.key}>
                 <div className={ROW_FIELDS.includes(f.key) ? 'jt-dup' : undefined}>
                   <dt className="eyebrow">{f.label}</dt>
-                  {live && editing.fields?.has(f.key) && f.valueKind === 'string' && editing.options[f.key]?.length ? (
+                  {live && f.key !== 'account' && editing.fields?.has(f.key) && f.valueKind === 'string' && editing.options[f.key]?.length ? (
                     <dd>
                       <select
                         className="input input--sm"
@@ -307,7 +329,7 @@ export function TradeDetail({
                     <dd className={v ? '' : 'muted'}>{v ?? '—'}</dd>
                   )}
                 </div>
-                {f.key === 'entry_type' && <TagRows trade={t} />}
+                {f.key === 'entry_type' && <TagRows trade={t} custom={!(connector && live && t.source.kind === 'notion')} />}
               </Fragment>
             );
           })}
@@ -318,6 +340,7 @@ export function TradeDetail({
             </div>
           )}
         </dl>
+        )}
       </div>
       <div className="journal-assess">
         <h3 className="label">
@@ -450,6 +473,13 @@ export function JournalPage({
     if (!visible.includes(t)) setFilters({ dims: {}, review: 'pending' });
     setExpanded(t.id);
     requestAnimationFrame(() => document.querySelector(`[data-flip="${CSS.escape(t.id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+  };
+
+  // Working through the backlog: the trade after this one (assessed or not), so a half-done one doesn't block the rest.
+  const nextAfter = (t: StandardTrade) => {
+    const i = backlog.findIndex((x) => x.id === t.id);
+    const next = backlog.length > 1 && i >= 0 ? backlog[(i + 1) % backlog.length] : null;
+    return next ? () => reviewNext(next) : undefined;
   };
 
   return (
@@ -617,7 +647,7 @@ export function JournalPage({
                     {open && (
                       <tr className="detail-row">
                         <td colSpan={10 + Number(hasAmount) + Number(hasManagement)}>
-                          <TradeDetail t={t} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} onPopOut={() => setPopped(t.id)} pages={pages} />
+                          <TradeDetail t={t} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} onPopOut={() => setPopped(t.id)} pages={pages} connector={connector} onNext={nextAfter(t)} />
                         </td>
                       </tr>
                     )}
@@ -644,7 +674,7 @@ export function JournalPage({
           p && (
             <PageWindow open title={`${p.currency_pair} · ${p.setup} · ${fmtDate(p.trade_date)}`} onClose={() => setPopped(null)}>
               <div className="moment-page trade-page">
-                <TradeDetail t={p} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} pages={pages} />
+                <TradeDetail t={p} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} pages={pages} connector={connector} />
               </div>
             </PageWindow>
           )

@@ -54,6 +54,14 @@ describe('saving trade edits to Notion', () => {
     expect(saved.optional.setup).toBeUndefined();
   });
 
+  it('a corrected pair, date and risk are the trade\'s own, not extra fields', async () => {
+    const { trades, sync } = await setup(async () => ({ id: 'pg', url: 'u', lastEditedTime: '2026-03-02T00:00:00.000Z' }));
+    await sync.edit(trade('t1'), { currency_pair: 'AUD/USD', trade_date: '2026-03-03', risk_percentage: 0.5 });
+    const saved = (await trades.list())[0];
+    expect([saved.currency_pair, saved.trade_date, saved.risk_percentage]).toEqual(['AUD USD', '2026-03-03', 0.5]);
+    expect(saved.optional.currency_pair).toBeUndefined();
+  });
+
   it('a second edit from a stale copy of the trade uses the edit time of our own last save', async () => {
     const sent: UpdateTradeRequest[] = [];
     const { sync } = await setup(async (req) => (sent.push(req), { id: 'pg', url: 'u', lastEditedTime: '2026-03-02T00:0' + sent.length + ':00.000Z' }));
