@@ -225,6 +225,16 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
     example: 'Felt calm',
   },
   {
+    key: 'during_psychology_tags',
+    label: 'During-trade psychology',
+    description: 'How you felt and behaved while the trade was open (calm, watching every tick, wanted to close early).',
+    required: false,
+    valueKind: 'string_list',
+    group: 'meta',
+    aliases: ['During-trade psychology', 'During psychology', 'During trade psychology'],
+    example: 'Watched every tick',
+  },
+  {
     key: 'post_positive_tags',
     label: 'Post-trade positive technicals',
     description: 'After the trade: what you did well technically (good entry, good SL placement).',

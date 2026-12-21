@@ -5,7 +5,12 @@ import type { DataSourceConnector } from '../../domain/source/types';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import type { SyncState, TradeSync } from '../../domain/trades/writeback';
 
-const CARD_FIELDS = [...TAG_FIELDS, 'technical_tags', 'psychology_tags', 'behaviour_tags', 'technical_review_tags', 'psychology_review_tags'];
+import { ensureColumn } from '../../sources/http/reviewPublisher';
+import { uniqueNoCase } from '../../domain/text/uniqueNoCase';
+
+/** Columns the trade page adds to a Notion journal the first time they're used. */
+const ADDABLE: Record<string, string> = { during_psychology_tags: 'During-trade psychology' };
+const CARD_FIELDS = [...TAG_FIELDS, 'during_psychology_tags', 'technical_tags', 'psychology_tags', 'behaviour_tags', 'technical_review_tags', 'psychology_review_tags'];
 
 export interface TradeEditing {
   /** Known tags per field key (journal options plus tags already used). */
@@ -68,7 +73,7 @@ export function useTradeEditing(
 
   const used = (k: string) => (all ?? []).flatMap((t) => (Array.isArray(t.optional[k]) ? (t.optional[k] as string[]) : []));
   // Tag fields plus every column with set choices (Timeframe, Entry type…), so the journal can edit those too.
-  const options = Object.fromEntries([...new Set([...CARD_FIELDS, ...Object.keys(meta.options)])].map((k) => [k, [...new Set([...(meta.options[k] ?? []), ...used(k)])]]));
+  const options = Object.fromEntries([...new Set([...CARD_FIELDS, ...Object.keys(meta.options)])].map((k) => [k, uniqueNoCase([...(meta.options[k] ?? []), ...used(k)])]));
 
   return {
     options,
@@ -76,6 +81,16 @@ export function useTradeEditing(
     syncState: (t) => sync.stateOf(t.id),
     onEdit: (t, changes, columns) =>
       void (async () => {
+        if (live && t.source.kind === 'notion' && meta.fields)
+          for (const k of Object.keys(changes).filter((k) => ADDABLE[k] && !meta.fields!.has(k))) {
+            try {
+              const id = await ensureColumn('/api/notion', t.source.datasetId, ADDABLE[k], 'multi_select');
+              await sync.addColumn(t.source.datasetId, k, id, ADDABLE[k]);
+              setMeta((m) => ({ ...m, fields: new Set([...(m.fields ?? []), k]) }));
+            } catch {
+              // Still saved in Taurus; it reaches Notion once the column exists.
+            }
+          }
         const status = statusChange({ ...t, optional: { ...t.optional, ...changes } });
         // Percent columns hold 0.0025 for 0.25%; read-only columns are left alone.
         const updated = await sync.edit(t, status ? { ...changes, review_status: status } : changes, (k, v) =>

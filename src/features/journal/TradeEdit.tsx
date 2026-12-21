@@ -8,6 +8,7 @@ import { tradeStatus } from '../../domain/trades/status';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import type { TradeSync } from '../../domain/trades/writeback';
 import { ensureColumn } from '../../sources/http/reviewPublisher';
+import { uniqueNoCase } from '../../domain/text/uniqueNoCase';
 import { PairPicker } from '../../ui/PairPicker';
 import { TagPicker } from '../../ui/TagPicker';
 import type { TradeEditing } from '../review/useTradeEditing';
@@ -29,7 +30,12 @@ export function EditDetails({ t, trades, editing, onDone }: { t: StandardTrade; 
   const keys = EDITABLE.filter((k) => has(k) && !(k === 'profit_loss_percentage' && tradeStatus(t) === 'open') && !(k === 'missed_reason' && tradeStatus(t) !== 'missed'));
   const [draft, setDraft] = useState<Record<string, TradeFieldValue>>(() => Object.fromEntries(keys.map((k) => [k, k === 'account' ? accountsOf(valueOf(t, k)) : valueOf(t, k)])));
   const set = (k: string, v: TradeFieldValue) => setDraft((d) => ({ ...d, [k]: v === '' ? null : v }));
-  const opts = (k: string) => [...new Set([...(editing.options[k] ?? []), ...trades.map((x) => valueOf(x, k)).filter((v): v is string => typeof v === 'string' && !!v)])].sort((a, b) => a.localeCompare(b));
+  const opts = (k: string) => {
+    // Fixed choices (Direction) offer only their own values, never Notion's "Long" next to the stored "long".
+    const vocab = TRADE_FIELDS.find((f) => f.key === k)?.vocabulary;
+    if (vocab) return Object.keys(vocab);
+    return uniqueNoCase([...(editing.options[k] ?? []), ...trades.map((x) => valueOf(x, k)).filter((v): v is string => typeof v === 'string' && !!v)]).sort((a, b) => a.localeCompare(b));
+  };
   const save = () => {
     const changes = Object.fromEntries(keys.filter((k) => !same(draft[k], k === 'account' ? accountsOf(valueOf(t, k)) : valueOf(t, k))).map((k) => [k, draft[k]]));
     // A changed P/L or risk changes the R it made.
@@ -63,7 +69,9 @@ export function EditDetails({ t, trades, editing, onDone }: { t: StandardTrade; 
               <select className="input input--sm" value={String(v ?? '')} onChange={(e) => set(k, e.target.value)}>
                 <option value="">—</option>
                 {opts(k).map((o) => (
-                  <option key={o}>{o}</option>
+                  <option key={o} value={o}>
+                    {def.vocabulary ? o[0].toUpperCase() + o.slice(1) : o}
+                  </option>
                 ))}
               </select>
             ) : (
@@ -88,7 +96,7 @@ export function EditDetails({ t, trades, editing, onDone }: { t: StandardTrade; 
 }
 
 // Live-only details a test doesn't take: its own account, psychology and review.
-const NOT_IN_TEST = new Set(['account', 'screenshots', 'pre_psychology_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'review_status', 'review_rating', 'trade_source', 'lab_project', 'missed_reason']);
+const NOT_IN_TEST = new Set(['account', 'screenshots', 'pre_psychology_tags', 'during_psychology_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'review_status', 'review_rating', 'trade_source', 'lab_project', 'missed_reason']);
 
 /** Copies a trade already in the journal into a Lab project, e.g. going back through the year. */
 export function AddToTest({ t, sync, connector }: { t: StandardTrade; sync: TradeSync; connector: DataSourceConnector }) {

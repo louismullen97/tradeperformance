@@ -61,23 +61,45 @@ export function NoteField({ t, k, label, placeholder, onEdit }: { t: StandardTra
   );
 }
 
-/** The post-trade assessment of one trade: pre- and post-trade tags, review rating and lesson. */
-export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverwrite }: { t: StandardTrade } & Omit<TradeEditing, 'onRetry'>) {
+/** One tag column showing only the picked tags; the full list opens on "+ Add". */
+function TagRow({ f, options, value, onChange }: { f: Picker; options: string[]; value: string[]; onChange: (v: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  if (open)
+    return (
+      <div className="tag-row is-open">
+        <TagPicker label={f.label} tone="neutral" toneOf={f.tone} options={options} value={value} onChange={onChange} />
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setOpen(false)}>
+          Done
+        </button>
+      </div>
+    );
+  return (
+    <div className="tag-row">
+      <span className="label">{f.label}</span>
+      <div className="tag-row__tags">
+        {value.map((v) => (
+          <span key={v} className={`tag tag--${f.tone(v)}`}>
+            {v}
+          </span>
+        ))}
+        <button type="button" className="tag-row__add" onClick={() => setOpen(true)}>
+          {value.length ? 'Change' : '+ Add'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The post-trade assessment of one trade: pre- and post-trade tags, review rating and lesson. `tidy` (the trade page): one set of technicals, psychology before/during/after, picked tags only. */
+export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverwrite, tidy }: { t: StandardTrade; tidy?: boolean } & Omit<TradeEditing, 'onRetry'>) {
   const has = (k: string) => !fields || fields.has(k);
   const orig = originalRating(t);
   const rev = reviewRating(t);
   const fresh = hasNewTags(t) || !!fields?.has('pre_positive_tags');
   const picker = (f: Picker) =>
     has(f.key) && <TagPicker key={f.key} label={f.label} tone="neutral" toneOf={f.tone} options={options[f.key] ?? []} value={listOf(t.optional[f.key])} onChange={(v) => onEdit(t, { [f.key]: v })} />;
-  return (
-    <div className="trade-card__body">
-      <div>
-        <h3 className="label trade-card__group">Before the trade</h3>
-        {(fresh ? PRE : OLD_PRE).map(picker)}
-      </div>
-      <div>
-        <h3 className="label trade-card__group">After the trade</h3>
-        {(fresh ? POST : OLD_POST).map(picker)}
+  const rest = (
+    <>
         {has('review_rating') && (
           <div className="daily-field">
             <span className="label">Review rating {orig !== null && <span className="muted">(at the time: {orig}/5)</span>}</span>
@@ -127,6 +149,57 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
             <Icon name="check" size={14} /> {reviewState(t) === 'reviewed' ? 'Reviewed' : 'Review complete'}
           </button>
         )}
+    </>
+  );
+  if (tidy && fresh) {
+    const both = (a: string, b: string) => [...new Set([...listOf(t.optional[a]), ...listOf(t.optional[b])])];
+    const opts = (...keys: string[]) => [...new Set(keys.flatMap((k) => options[k] ?? []))];
+    // One set of technicals: shows pre and post together, saves to the pre column and empties the post one.
+    const tech = (f: Picker, post: string) => (
+      <TagRow
+        key={f.key}
+        f={f}
+        options={opts(f.key, post)}
+        value={both(f.key, post)}
+        onChange={(v) => onEdit(t, { [f.key]: v, ...(listOf(t.optional[post]).length && has(post) ? { [post]: [] } : {}) })}
+      />
+    );
+    const psyOpts = opts('pre_psychology_tags', 'during_psychology_tags', 'post_psychology_tags');
+    const mind = (key: string, label: string) => (
+      <TagRow key={key} f={{ key, label, tone: psy }} options={psyOpts} value={listOf(t.optional[key])} onChange={(v) => onEdit(t, { [key]: v })} />
+    );
+    return (
+      <div className="trade-card__body trade-card__body--single">
+        <div className="trade-view__cols">
+          <div className="trade-view__group">
+            <h4 className="trade-view__label">Technicals</h4>
+            {tech({ key: 'pre_positive_tags', label: 'Positive', tone: pos }, 'post_positive_tags')}
+            {tech({ key: 'pre_negative_tags', label: 'Negative', tone: neg }, 'post_negative_tags')}
+          </div>
+          <div className="trade-view__group">
+            <h4 className="trade-view__label">Psychology</h4>
+            {mind('pre_psychology_tags', 'Before')}
+            {mind('during_psychology_tags', 'During')}
+            {has('post_psychology_tags') && mind('post_psychology_tags', 'After')}
+          </div>
+          <div className="trade-view__group">
+            <h4 className="trade-view__label">Rating &amp; review</h4>
+            {rest}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="trade-card__body">
+      <div>
+        <h3 className="label trade-card__group">Before the trade</h3>
+        {(fresh ? PRE : OLD_PRE).map(picker)}
+      </div>
+      <div>
+        <h3 className="label trade-card__group">After the trade</h3>
+        {(fresh ? POST : OLD_POST).map(picker)}
+        {rest}
       </div>
     </div>
   );

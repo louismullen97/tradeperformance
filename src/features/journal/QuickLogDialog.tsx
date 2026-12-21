@@ -1,3 +1,4 @@
+import { uniqueNoCase } from '../../domain/text/uniqueNoCase';
 import { RatingCircles } from '../../ui/RatingCircles';
 import { useSlide } from '../../ui/motion';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -54,7 +55,7 @@ const MAIN = ['currency_pair', 'setup', 'direction', 'risk_percentage', 'stop_lo
 const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percentage', 'profit_loss_percentage']);
 /** A Lab test: its conditions must be filled in to compare like with like; no account or psychology (it isn't live). */
 const TEST_REQUIRED = new Set([...REQUIRED, 'trading_session', 'timeframe', 'entry_type']);
-const NOT_IN_TESTS = new Set(['account', 'pre_psychology_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'missed_reason']);
+const NOT_IN_TESTS = new Set(['account', 'pre_psychology_tags', 'during_psychology_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'missed_reason']);
 const KIND_LABEL = { taken: 'Taken', missed: 'Missed', backtest: 'Test' };
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -77,7 +78,7 @@ export function localJournal(trades: StandardTrade[]): Record<string, SourceProp
       const def = DEF.get(k)!;
       const list = def.valueKind === 'string_list';
       // Every text field offers what's been used before (a new value can still be typed).
-      const options = fixed[k] ?? (list || def.valueKind === 'string' ? used(k) : undefined);
+      const options = fixed[k] ?? (list || def.valueKind === 'string' ? uniqueNoCase(used(k)) : undefined);
       const type = list ? 'multi_select' : options?.length ? 'select' : def.valueKind === 'number' ? 'number' : def.valueKind === 'date' ? 'date' : 'text';
       return [k, { id: k, name: def.label, type, nativeType: type, options } as SourceProperty];
     }),
