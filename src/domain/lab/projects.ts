@@ -74,6 +74,15 @@ export function markLabTrades<T extends StandardTrade>(trades: T[], datasetId: s
   );
 }
 
+/** Open trades that are yours to manage live: a project's copy of a trade isn't a second live trade. */
+export const liveOpen = <T extends StandardTrade>(open: T[], projects = loadLabProjects()) => open.filter((t) => !labProjectFor(t.source.datasetId, projects));
+
+/** A trade's open copies in Lab projects ("Also a test in…"): same pair, same day. */
+export const projectCopies = <T extends StandardTrade>(t: T, open: T[], projects = loadLabProjects()) =>
+  t.source.datasetId && labProjectFor(t.source.datasetId, projects)
+    ? []
+    : open.filter((c) => c.id !== t.id && labProjectFor(c.source.datasetId, projects) && c.currency_pair === t.currency_pair && c.trade_date.slice(0, 10) === t.trade_date.slice(0, 10));
+
 /** Balance after the project's trades: simple, each trade's P/L % of the starting balance. */
 export const projectBalance = (p: LabProject, netPl: number) => (p.balance ? Math.round(p.balance * (1 + netPl / 100) * 100) / 100 : null);
 

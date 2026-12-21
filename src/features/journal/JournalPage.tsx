@@ -20,6 +20,7 @@ import { TRADE_FIELDS } from '../../domain/fields/registry';
 import { TAG_FIELDS, tagsOf, toneOf } from '../../domain/tags/tags';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { openOnly, takenOnly, tradeStatus } from '../../domain/trades/status';
+import { liveOpen, projectCopies } from '../../domain/lab/projects';
 import type { ProjectScope } from '../../domain/lab/projects';
 import { CloseTradeDialog } from './CloseTradeDialog';
 import { amountOf, outcomeOf, summarise, type Outcome } from '../../domain/trades/summary';
@@ -363,12 +364,14 @@ export function JournalPage({
 
   const [openTrades, setOpenTrades] = useState<StandardTrade[]>([]);
   const [closing, setClosing] = useState<StandardTrade | null>(null);
+  const allOpen = useRef<StandardTrade[]>([]);
   const reload = useCallback(
     () =>
       void repo.list().then((l) => {
+        allOpen.current = l;
         const mine = scope ? l.filter((t) => t.source.datasetId === scope.datasetId) : l;
         setTrades(scope ? mine.filter((t) => tradeStatus(t) !== 'open') : takenOnly(l));
-        setOpenTrades(openOnly(mine).sort((a, b) => a.trade_date.localeCompare(b.trade_date)));
+        setOpenTrades((scope ? openOnly(mine) : liveOpen(openOnly(mine))).sort((a, b) => a.trade_date.localeCompare(b.trade_date)));
       }),
     [repo, scope?.datasetId],
   );
@@ -500,7 +503,7 @@ export function JournalPage({
           </div>
         </section>
       )}
-      <CloseTradeDialog trade={closing} sync={sync} connector={connector} onClose={() => setClosing(null)} onClosed={reload} />
+      <CloseTradeDialog trade={closing} copies={closing ? projectCopies(closing, openOnly(allOpen.current)) : []} sync={sync} connector={connector} onClose={() => setClosing(null)} onClosed={reload} />
 
       <div className="metrics metrics--5">
         <Stat label="Net R" value={fmtR(s.netR)} tone={s.netR > 0 ? 'positive' : s.netR < 0 ? 'negative' : undefined} foot={`Avg ${fmtR(s.avgR)} per trade`} />

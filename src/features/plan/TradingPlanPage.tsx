@@ -71,20 +71,17 @@ function PlanCard({ entry, trades, main, live, onEdit, screen }: { entry: Playbo
       </p>
       {entry.entryRules && <p className="tplan__rules small">{entry.entryRules}</p>}
       {live && entry.source.kind === 'notion' && entry.source.datasetId !== 'local' && (
-        <TradeImages trade={{ id: entry.id, source: entry.source, optional: {}, currency_pair: '', setup: entry.setup }} live />
+        <details className="tplan__examples">
+          <summary className="label">Setup screenshots</summary>
+          <TradeImages trade={{ id: entry.id, source: entry.source, optional: {}, currency_pair: '', setup: entry.setup }} live />
+        </details>
       )}
       {examples.length > 0 && (
-        <div className="tplan__examples">
-          <span className="label">Examples</span>
-          {examples.map((t) => (
-            <div key={t.id} className="tplan__example">
-              <span className="small">
-                {t.currency_pair} · {fmtDate(t.trade_date)} <span className={signTone(t.result_r)}>{fmtR(t.result_r)}</span>
-              </span>
-              <TradeImages trade={t} live={live} />
-            </div>
-          ))}
-        </div>
+        // A toggle of the example trades; each opens as its own page, screenshots and all.
+        <details className="tplan__examples">
+          <summary className="label">Examples · {examples.length} trades</summary>
+          <TradeList trades={examples} />
+        </details>
       )}
     </section>
   );

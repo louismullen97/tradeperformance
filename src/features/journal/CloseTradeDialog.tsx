@@ -10,17 +10,56 @@ import { fmtDate, Icon, Spinner } from '../../ui/primitives';
 const STATUS = TRADE_FIELDS.find((f) => f.key === 'trade_status')!;
 const today = () => new Date().toLocaleDateString('en-CA');
 
+type Props = Record<string, SourceProperty>;
+
+/** The trade's closing columns: its Notion columns, or local fields for a trade logged in Tradelens. */
+async function columnsOf(trade: StandardTrade, sync: TradeSync, connector: DataSourceConnector): Promise<Props> {
+  if (trade.source.kind !== 'notion') return { date_closed: LOCAL, exit_price: { ...LOCAL, type: 'number' } };
+  const [cols, schema] = await Promise.all([sync.columns(trade), connector.getSchema(trade.source.datasetId)]);
+  const byId = new Map(schema.properties.map((p) => [p.id, p]));
+  return Object.fromEntries(Object.entries(cols).flatMap(([k, id]) => (byId.has(id) ? [[k, byId.get(id)!]] : [])));
+}
+
+/** The journal's own word for a taken trade; a select column can take a new "Taken" option. */
+const takenOf = (props: Props) =>
+  props.trade_status?.options?.find((o) => {
+    const r = applyVocabulary(STATUS, o);
+    return r.status === 'ok' && r.value === 'taken';
+  }) ?? (props.trade_status?.nativeType === 'select' ? 'Taken' : null);
+
+function closeWith(trade: StandardTrade, props: Props, value: number, exit: string, sync: TradeSync) {
+  const takenOption = takenOf(props);
+  const changes: Record<string, TradeFieldValue> = {
+    trade_status: 'taken',
+    profit_loss_percentage: value,
+    result_r: trade.risk_percentage ? Math.round((value / trade.risk_percentage) * 100) / 100 : 0,
+  };
+  if (props.date_closed) changes.date_closed = today();
+  if (props.exit_price && exit !== '') changes.exit_price = Number(exit);
+  if (props.review_status) changes.review_status = 'Pending review';
+  return sync.edit(trade, changes, (k, v) => {
+    if (k === 'trade_status') return takenOption ?? undefined;
+    // Result R is often a formula in Notion; only a plain number column can be written.
+    if (k === 'result_r') return props.result_r?.nativeType === 'number' ? v : undefined;
+    if (k === 'profit_loss_percentage' && props[k]?.numberFormat === 'percent' && typeof v === 'number') return v / 100;
+    return v;
+  });
+}
+
 /** Close an open trade: enter its P/L; it becomes a taken trade, ready to assess, in Tradelens and Notion. */
 const LOCAL: SourceProperty = { id: '', name: '', type: 'date', nativeType: 'local' };
 
 export function CloseTradeDialog({
   trade,
+  copies = [],
   sync,
   connector,
   onClose,
   onClosed,
 }: {
   trade: StandardTrade | null;
+  /** Its copies in Lab projects ("Also a test in…"), closed with the same result. */
+  copies?: StandardTrade[];
   sync: TradeSync;
   connector: DataSourceConnector;
   onClose: () => void;
@@ -44,11 +83,7 @@ export function CloseTradeDialog({
     setProps(null);
     void (async () => {
       try {
-        // Logged in Tradelens (no Notion page): every closing field is kept locally.
-        if (trade.source.kind !== 'notion') return setProps({ date_closed: LOCAL, exit_price: { ...LOCAL, type: 'number' } });
-        const [cols, schema] = await Promise.all([sync.columns(trade), connector.getSchema(trade.source.datasetId)]);
-        const byId = new Map(schema.properties.map((p) => [p.id, p]));
-        setProps(Object.fromEntries(Object.entries(cols).flatMap(([k, id]) => (byId.has(id) ? [[k, byId.get(id)!]] : []))));
+        setProps(await columnsOf(trade, sync, connector));
       } catch (e) {
         setState({ kind: 'error', message: plainError(e, "Couldn't read the journal's columns.") });
       }
@@ -58,33 +93,20 @@ export function CloseTradeDialog({
   const submit = async () => {
     if (!trade || !props) return;
     const value = Number(pl);
-    // The journal's own word for a taken trade; a select column can take a new "Taken" option.
-    const takenOption =
-      props.trade_status?.options?.find((o) => {
-        const r = applyVocabulary(STATUS, o);
-        return r.status === 'ok' && r.value === 'taken';
-      }) ?? (props.trade_status?.nativeType === 'select' ? 'Taken' : null);
-    if (props.trade_status && !takenOption) {
+    if (props.trade_status && !takenOf(props)) {
       setState({ kind: 'error', message: 'Your Trade Status column has no “Taken” option. Add one in Notion, then try again.' });
       return;
     }
-    const changes: Record<string, TradeFieldValue> = {
-      trade_status: 'taken',
-      profit_loss_percentage: value,
-      result_r: trade.risk_percentage ? Math.round((value / trade.risk_percentage) * 100) / 100 : 0,
-    };
-    if (props.date_closed) changes.date_closed = today();
-    if (props.exit_price && exit !== '') changes.exit_price = Number(exit);
-    if (props.review_status) changes.review_status = 'Pending review';
     setState({ kind: 'sending' });
     try {
-      const updated = await sync.edit(trade, changes, (k, v) => {
-        if (k === 'trade_status') return takenOption ?? undefined;
-        // Result R is often a formula in Notion; only a plain number column can be written.
-        if (k === 'result_r') return props.result_r?.nativeType === 'number' ? v : undefined;
-        if (k === 'profit_loss_percentage' && props[k]?.numberFormat === 'percent' && typeof v === 'number') return v / 100;
-        return v;
-      });
+      const updated = await closeWith(trade, props, value, exit, sync);
+      for (const c of copies) {
+        try {
+          await closeWith(c, await columnsOf(c, sync, connector), value, exit, sync);
+        } catch {
+          // shortcut: a copy that fails to close stays open in its project, close it there; no retry
+        }
+      }
       onClosed(updated);
       onClose();
     } catch (e) {

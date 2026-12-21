@@ -4620,7 +4620,7 @@ button.tp-more:hover {
 .tplan__foot, .tplan__rules { margin: 0; }
 .tplan__rules { white-space: pre-wrap; }
 .tplan__examples { display: grid; gap: var(--space-2); }
-.tplan__example { display: grid; gap: var(--space-1); }
+.tplan__examples > summary { cursor: pointer; }
 .tplan__options { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-2); margin: var(--space-3) 0; }
 .tplan__option { display: grid; gap: 2px; text-align: left; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-sunken); border: 0; cursor: pointer; color: var(--text-1); }
 .tplan__option:hover:not(:disabled) { box-shadow: 0 0 0 1px var(--text-1); }
@@ -5262,8 +5262,8 @@ span.page-lessons__chip { cursor: default; }
 .import-progress { display: grid; gap: 6px; margin-block: var(--space-3); }
 /* Photos saving from the page editor: a ring per photo, then a tick. */
 .page-editor { position: relative; }
-.page-editor__guide { position: absolute; top: 0; bottom: 0; z-index: 3; width: 0; border-left: 1px dashed var(--text-3); pointer-events: none; opacity: 0.6; }
-.page-editor__guide.is-hit { border-left: 1px solid var(--accent, #2f7cf6); opacity: 1; }
+.page-editor__guide { position: absolute; top: 0; bottom: 0; z-index: 3; width: 0; border-left: 1px solid #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); pointer-events: none; }
+.page-editor__guide.is-hit { border-left: 2px solid var(--accent, #2f7cf6); box-shadow: none; }
 .upload-rings { position: absolute; top: 4px; right: 4px; z-index: 2; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--surface); box-shadow: 0 0 0 1px var(--divider); }
 .upload-ring { transform: rotate(-90deg); }
 .upload-ring circle { fill: none; stroke-width: 3; }
