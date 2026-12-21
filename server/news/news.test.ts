@@ -54,6 +54,19 @@ describe('news', () => {
     const reopened = new NewsCache(provider, store, 10 * 60_000, () => now);
     expect((await reopened.events()).events).toHaveLength(2); // persisted in the store
   });
+
+  it('waits after a failed refresh instead of asking the feed again on every view', async () => {
+    let call = 0;
+    let now = Date.parse('2026-12-21T00:00:00Z');
+    const provider: NewsProvider = { name: 'fake', fetchEvents: async () => (call++ ? parseFairEconomy([FEED[0]]) : Promise.reject(new Error('rate-limited'))) };
+    const cache = new NewsCache(provider, new MemoryStore(), 60_000, () => now);
+    expect(await cache.events()).toMatchObject({ error: 'rate-limited' });
+    now += 60_000;
+    expect(await cache.events()).toMatchObject({ error: 'rate-limited' });
+    expect(call).toBe(1);
+    now += 15 * 60_000;
+    expect((await cache.events()).events).toHaveLength(1);
+  });
 });
 
 describe('FairEconomyWeeklyProvider', () => {

@@ -287,7 +287,7 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
 
       {(monthHasNews || newsError) && (
         <footer className="calendar__legend">
-          {!monthHasNews && newsError && <span className="muted">News couldn't load ({newsError}).</span>}
+          {newsError && <span className="muted">{monthHasNews ? 'Latest news' : 'News'} couldn't load ({newsError}); it tries again shortly.</span>}
           {monthHasNews && weeks.flat().some((d) => d && news?.get(d)?.some((n) => !n.expected)) && (
             <span>
               <span className="news-dot news-dot--inline" aria-hidden="true" /> High-impact economic news
