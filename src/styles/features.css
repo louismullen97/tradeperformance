@@ -5890,3 +5890,20 @@ span.page-lessons__chip { cursor: default; }
   .trade-view__charts .trade-images__thumb img { height: 72px; width: auto; }
   .trade-view__charts .trade-images__broken { height: 72px; }
 }
+.trade-images__compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.trade-images__compare img { width: 100%; height: auto; }
+.trade-images__dialog .btn.is-on { background: var(--text-1); color: var(--surface); }
+/* Journal tools: quick filters, compact view, saved views and the bulk bar. */
+.journal-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 0 var(--space-5) var(--space-3); }
+.journal-tools .btn.is-on { background: var(--text-1); color: var(--surface); }
+.journal-views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.journal-views__item { display: inline-flex; align-items: center; }
+.journal-views__x { width: 20px; height: 20px; color: var(--text-3); }
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 var(--space-5) var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-subtle); }
+.journal-table .jt-pick { width: 32px; padding-right: 0; }
+.journal-table--compact .jt-opt { display: none; }
+.backlog__bar { display: block; width: min(320px, 100%); margin-top: var(--space-2); }
+.backlog__done { display: flex; align-items: center; gap: var(--space-2); color: var(--gain); }
+.undo-toast { position: fixed; left: 50%; bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px)); z-index: 1000; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-full); background: var(--surface-raised); border: 1px solid var(--divider); box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); }
+.trade-view__keys { margin-right: auto; }
+@container (max-width: 720px) { .trade-view__keys { display: none; } }

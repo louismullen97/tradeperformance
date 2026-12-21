@@ -34,6 +34,8 @@ export function TradeImages({
   });
   const [open, setOpen] = useState<TradeImage | null>(null);
   const [broken, setBroken] = useState<string[]>([]);
+  // Two charts side by side (this one and the next), e.g. entry and result.
+  const [compare, setCompare] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -101,6 +103,11 @@ export function TradeImages({
                 {trade.currency_pair} · {trade.setup}
                 {open.name ? ` · ${open.name}` : ''}
               </span>
+              {images.length > 1 && (
+                <button type="button" className={`btn btn--sm ${compare ? 'is-on' : 'btn--ghost'}`} aria-pressed={compare} onClick={() => setCompare((c) => !c)}>
+                  Compare
+                </button>
+              )}
               {open.link && (
                 <a className="link small" href={open.link} target="_blank" rel="noreferrer">
                   Open original <Icon name="external" size={12} />
@@ -110,7 +117,17 @@ export function TradeImages({
                 <Icon name="x" size={14} />
               </button>
             </header>
-            <img src={open.url} alt={open.name ?? `${trade.currency_pair} ${trade.setup} screenshot`} />
+            {compare && images.length > 1 ? (
+              <div className="trade-images__compare">
+                <img src={open.url} alt={open.name ?? `${trade.currency_pair} ${trade.setup} screenshot`} />
+                {(() => {
+                  const next = images[(images.indexOf(open) + 1) % images.length];
+                  return <img src={next.url} alt={next.name ?? `${trade.currency_pair} ${trade.setup} next screenshot`} />;
+                })()}
+              </div>
+            ) : (
+              <img src={open.url} alt={open.name ?? `${trade.currency_pair} ${trade.setup} screenshot`} />
+            )}
             {images.length > 1 && (
               <div className="trade-images__nav">
                 <button type="button" className="icon-btn" aria-label="Previous screenshot" onClick={() => step(-1)}>

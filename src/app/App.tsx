@@ -1,3 +1,4 @@
+import { UndoToast } from '../ui/UndoToast';
 import { Icon, Spinner } from '../ui/primitives';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadCentre } from '../domain/centre/settings';
@@ -395,6 +396,7 @@ export function App({
       }}
     >
       <TestSiteBanner />
+      <UndoToast />
       {forecastDay.date && (
         <ForecastDialog
           key={forecastDay.date}
