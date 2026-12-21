@@ -5845,7 +5845,7 @@ span.page-lessons__chip { cursor: default; }
 .trade-view__more { position: relative; }
 .trade-view__more > summary { list-style: none; letter-spacing: 0.1em; }
 .trade-view__more > summary::-webkit-details-marker { display: none; }
-.trade-view__menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: grid; gap: 2px; min-width: 240px; padding: var(--space-2); background: var(--surface-raised); border: 1px solid var(--divider); border-radius: var(--radius-md, 10px); box-shadow: 0 12px 32px rgb(0 0 0 / 0.3); }
+.trade-view__menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: grid; gap: 2px; min-width: 280px; padding: var(--space-2); background: var(--surface-raised); border: 1px solid var(--divider); border-radius: var(--radius-md, 10px); box-shadow: 0 12px 32px rgb(0 0 0 / 0.3); }
 .trade-view__menu > .btn, .trade-view__menu .plan-tick .btn, .trade-view__menu .journal__delete { justify-content: flex-start; width: 100%; }
 .trade-view__menu .plan-tick, .trade-view__menu .trade-test { margin: 0; }
 .trade-view__body { display: grid; gap: var(--space-5); padding-top: var(--space-4); }
@@ -5875,4 +5875,13 @@ span.page-lessons__chip { cursor: default; }
   .trade-view__stats { gap: var(--space-4); flex-wrap: wrap; }
   .trade-view__actions { justify-content: flex-start; }
   .trade-view__more .trade-view__menu { left: 0; right: auto; }
+}
+/* Step 2: charts on the left (they stay in view while you scroll the tags), tags on the right. */
+.trade-view__tagging { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.trade-view__charts { position: sticky; top: var(--space-3); max-height: calc(100vh - 2 * var(--space-3)); overflow: auto; }
+.trade-view__charts .trade-images { padding: 0; }
+.trade-view__tagging .trade-view__cols { grid-template-columns: minmax(0, 1fr); }
+@container (max-width: 720px) {
+  .trade-view__tagging { grid-template-columns: minmax(0, 1fr); }
+  .trade-view__charts { position: static; max-height: none; }
 }
