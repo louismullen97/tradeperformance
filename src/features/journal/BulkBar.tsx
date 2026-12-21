@@ -6,7 +6,8 @@ import type { DataSourceConnector } from '../../domain/source/types';
 import type { StandardTrade } from '../../domain/trades/types';
 import type { TradeSync } from '../../domain/trades/writeback';
 import type { TradeEditing } from '../review/useTradeEditing';
-import { accountsOf, copyToTest, testHolds } from './TradeEdit';
+import { accountsOf, copyToTest, removeCopies, testHolds } from './TradeEdit';
+import { offerUndo } from '../../ui/UndoToast';
 
 /** Acts on the ticked journal rows at once: add to a test, mark reviewed, set the account. */
 export function BulkBar({ picked, all, sync, connector, editing, live, onDone, onClear }: {
@@ -30,16 +31,25 @@ export function BulkBar({ picked, all, sync, connector, editing, live, onDone, o
     const todo = picked.filter((t) => t.source.kind === 'notion' && t.source.datasetId !== id && !testHolds(all, id, t));
     setBusy(true);
     setNote(`Adding ${todo.length} to ${p.name}…`);
-    let done = 0;
+    const copies: StandardTrade[] = [];
+    const done = () => copies.length;
+    const undo = () =>
+      offerUndo(`Added ${copies.length} to ${p.name}`, () =>
+        void removeCopies(copies, sync)
+          .then(() => setNote(`Took ${copies.length} back out of ${p.name}.`))
+          .catch((e) => setNote(plainError(e, "Couldn't take them all back out.")))
+          .finally(onDone),
+      );
     try {
       // One at a time: Notion rate-limits bursts.
-      for (const t of todo) (await copyToTest(t, p, sync, connector), done++);
-      setNote(`Added ${done} to ${p.name}${picked.length > todo.length ? ` · ${picked.length - todo.length} already there or not from Notion` : ''}.`);
+      for (const t of todo) copies.push(await copyToTest(t, p, sync, connector));
+      setNote(`Added ${done()} to ${p.name}${picked.length > todo.length ? ` · ${picked.length - todo.length} already there or not from Notion` : ''}.`);
       onDone();
     } catch (e) {
-      setNote(`Added ${done} of ${todo.length}. ${plainError(e, "Couldn't add the rest.")}`);
+      setNote(`Added ${done()} of ${todo.length}. ${plainError(e, "Couldn't add the rest.")}`);
     } finally {
       setBusy(false);
+      if (copies.length) undo();
     }
   };
   const each = (changes: (t: StandardTrade) => Record<string, string | string[]>, what: string) => {
