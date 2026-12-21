@@ -1,3 +1,4 @@
+import { uniqueNoCase } from '../../domain/text/uniqueNoCase';
 import { RatingCircles } from '../../ui/RatingCircles';
 import { useSlide } from '../../ui/motion';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -77,7 +78,7 @@ export function localJournal(trades: StandardTrade[]): Record<string, SourceProp
       const def = DEF.get(k)!;
       const list = def.valueKind === 'string_list';
       // Every text field offers what's been used before (a new value can still be typed).
-      const options = fixed[k] ?? (list || def.valueKind === 'string' ? used(k) : undefined);
+      const options = fixed[k] ?? (list || def.valueKind === 'string' ? uniqueNoCase(used(k)) : undefined);
       const type = list ? 'multi_select' : options?.length ? 'select' : def.valueKind === 'number' ? 'number' : def.valueKind === 'date' ? 'date' : 'text';
       return [k, { id: k, name: def.label, type, nativeType: type, options } as SourceProperty];
     }),

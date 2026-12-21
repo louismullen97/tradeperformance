@@ -16,6 +16,16 @@ import { markLabTrades } from '../lab/projects';
  */
 
 /** Body of POST /api/notion/trades. `values` is keyed by Notion property id. */
+/** Fixed-choice fields in Tradelens' own terms ("Long" → long, "Missed" → missed), so one value never shows as two. */
+export const ownTerms = (values: Record<string, TradeFieldValue>) =>
+  Object.fromEntries(
+    Object.entries(values).map(([k, v]) => {
+      const def = TRADE_FIELDS.find((f) => f.key === k);
+      const r = def?.vocabulary && typeof v === 'string' ? applyVocabulary(def, v) : null;
+      return [k, r?.status === 'ok' ? r.value : v];
+    }),
+  );
+
 export interface UpdateTradeRequest {
   dataSourceId: string;
   /** Empty to log a new trade. */
@@ -161,7 +171,7 @@ export class TradeSync {
       ...(typeof currency_pair === 'string' && currency_pair.trim() ? { currency_pair: currency_pair.trim() } : {}),
       ...(typeof trade_date === 'string' && trade_date ? { trade_date } : {}),
       ...(typeof risk_percentage === 'number' ? { risk_percentage } : {}),
-      optional: { ...trade.optional, ...optional },
+      optional: { ...trade.optional, ...ownTerms(optional) },
     }], trade.source.datasetId);
     await this.trades.upsertMany([updated]);
     const cols = await this.columns(trade);
@@ -211,13 +221,7 @@ export class TradeSync {
     if (local && body.notes?.trim() && !fields.trade_notes) fields = { ...fields, trade_notes: body.notes.trim() };
     const { trade_date, currency_pair, setup, risk_percentage, profit_loss_percentage, ...rest } = fields;
     // Keep the local copy in Tradelens' own terms ("Missed" → missed, "Open" → open) until the next sync reads it back.
-    const optional = Object.fromEntries(
-      Object.entries(rest).map(([k, v]) => {
-        const def = TRADE_FIELDS.find((f) => f.key === k);
-        const r = def?.vocabulary && typeof v === 'string' ? applyVocabulary(def, v) : null;
-        return [k, r?.status === 'ok' ? r.value : v];
-      }),
-    );
+    const optional = ownTerms(rest);
     const risk = Number(risk_percentage) || 0;
     const pl = Number(profit_loss_percentage) || 0;
     const trade: StandardTrade = {

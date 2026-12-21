@@ -6,6 +6,7 @@ import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import type { SyncState, TradeSync } from '../../domain/trades/writeback';
 
 import { ensureColumn } from '../../sources/http/reviewPublisher';
+import { uniqueNoCase } from '../../domain/text/uniqueNoCase';
 
 /** Columns the trade page adds to a Notion journal the first time they're used. */
 const ADDABLE: Record<string, string> = { during_psychology_tags: 'During-trade psychology' };
@@ -72,7 +73,7 @@ export function useTradeEditing(
 
   const used = (k: string) => (all ?? []).flatMap((t) => (Array.isArray(t.optional[k]) ? (t.optional[k] as string[]) : []));
   // Tag fields plus every column with set choices (Timeframe, Entry type…), so the journal can edit those too.
-  const options = Object.fromEntries([...new Set([...CARD_FIELDS, ...Object.keys(meta.options)])].map((k) => [k, [...new Set([...(meta.options[k] ?? []), ...used(k)])]]));
+  const options = Object.fromEntries([...new Set([...CARD_FIELDS, ...Object.keys(meta.options)])].map((k) => [k, uniqueNoCase([...(meta.options[k] ?? []), ...used(k)])]));
 
   return {
     options,
