@@ -5868,3 +5868,11 @@ span.page-lessons__chip { cursor: default; }
 .tag-row__add { padding: 2px 8px; border: 1px dashed var(--divider); border-radius: var(--radius-full); background: none; color: var(--text-3); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .tag-row__add:hover, .tag-row__add:focus-visible { color: var(--text-1); border-color: var(--text-3); }
 .tag-row.is-open { padding: var(--space-3); border-radius: var(--radius-md, 10px); background: var(--surface-subtle); justify-items: start; }
+.trade-view > .week-steps { margin-top: var(--space-4); }
+/* The pop-out and other narrow windows: header stacks, numbers and actions on their own rows. */
+@container (max-width: 720px) {
+  .trade-view__head { display: grid; gap: var(--space-3); }
+  .trade-view__stats { gap: var(--space-4); flex-wrap: wrap; }
+  .trade-view__actions { justify-content: flex-start; }
+  .trade-view__more .trade-view__menu { left: 0; right: auto; }
+}

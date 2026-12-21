@@ -10,6 +10,7 @@ import { AddToTest, Categories, EditDetails } from './TradeEdit';
 import { plainError } from '../../domain/plainError';
 import { ensureColumn, trashPage } from '../../sources/http/reviewPublisher';
 import { TradeAssessment } from '../review/RatingReview';
+import { StepBar } from '../review/WeeklyFlow';
 import { useTradeEditing, type TradeEditing } from '../review/useTradeEditing';
 import { PageWindow } from '../../ui/PageWindow';
 import { LessonChip } from '../lab/LessonChip';
@@ -185,6 +186,9 @@ export function TradeDetail({
 }) {
   const [edit, setEdit] = useState(false);
   const [shots, setShots] = useState(0);
+  // Two steps, like the end-of-day review: details and charts, then tags.
+  const [step, setStep] = useState(0);
+  useEffect(() => setStep(0), [t.id]);
   const canEdit = live || t.source.kind !== 'notion';
   const moment = moments && tradeMoment(t.source.recordId, momentList);
   const amount = amountOf(t);
@@ -278,7 +282,18 @@ export function TradeDetail({
           )}
         </div>
       </header>
+      <StepBar
+        label="Trade steps"
+        steps={[
+          { label: 'Trade details & screenshots', done: Array.isArray(t.optional.screenshots) && t.optional.screenshots.length > 0 },
+          { label: 'Tags', done: reviewState(t) !== 'pending' },
+        ]}
+        active={step}
+        onPick={setStep}
+      />
       <div className="trade-view__body">
+        {step === 0 && (
+          <>
         <section>
           <h3 className="trade-view__label">Charts</h3>
           {/* Keyed by its photos so one just added shows at once. */}
@@ -324,16 +339,37 @@ export function TradeDetail({
             </div>
           )}
         </section>
-        <section className="journal-assess">
-          <h3 className="trade-view__label">Review</h3>
-          <TradeAssessment t={t} {...editing} tidy />
-        </section>
         <section className="trade-view__notes">
           <h3 className="trade-view__label">Notes &amp; lessons</h3>
           <TradeNotes t={t} sync={sync} onEdit={editing.onEdit} />
           <LessonChip t={t} all={trades ?? []} onEdit={editing.onEdit} />
           {!scope && connector && <Categories t={t} sync={sync} connector={connector} editing={editing} live={live} />}
         </section>
+          </>
+        )}
+        {step === 1 && (
+          <section className="journal-assess">
+            <TradeAssessment t={t} {...editing} tidy />
+          </section>
+        )}
+        <div className="week-next">
+          {step > 0 && (
+            <button type="button" className="btn btn--ghost" onClick={() => setStep(0)}>
+              Back
+            </button>
+          )}
+          {step === 0 ? (
+            <button type="button" className="btn btn--primary" onClick={() => setStep(1)}>
+              Next: Tags
+            </button>
+          ) : (
+            onNext && (
+              <button type="button" className="btn btn--primary" onClick={onNext}>
+                Next trade <Icon name="chevronRight" size={12} />
+              </button>
+            )
+          )}
+        </div>
       </div>
     </div>
   );
