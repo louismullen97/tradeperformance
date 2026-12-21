@@ -170,15 +170,22 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
     );
     return (
       <div className="trade-card__body trade-card__body--single">
-        <div>
-          <h4 className="trade-view__label">Technicals</h4>
-          {tech({ key: 'pre_positive_tags', label: 'Positive', tone: pos }, 'post_positive_tags')}
-          {tech({ key: 'pre_negative_tags', label: 'Negative', tone: neg }, 'post_negative_tags')}
-          <h4 className="trade-view__label">Psychology</h4>
-          {mind('pre_psychology_tags', 'Before')}
-          {mind('during_psychology_tags', 'During')}
-          {has('post_psychology_tags') && mind('post_psychology_tags', 'After')}
-          {rest}
+        <div className="trade-view__cols">
+          <div className="trade-view__group">
+            <h4 className="trade-view__label">Technicals</h4>
+            {tech({ key: 'pre_positive_tags', label: 'Positive', tone: pos }, 'post_positive_tags')}
+            {tech({ key: 'pre_negative_tags', label: 'Negative', tone: neg }, 'post_negative_tags')}
+          </div>
+          <div className="trade-view__group">
+            <h4 className="trade-view__label">Psychology</h4>
+            {mind('pre_psychology_tags', 'Before')}
+            {mind('during_psychology_tags', 'During')}
+            {has('post_psychology_tags') && mind('post_psychology_tags', 'After')}
+          </div>
+          <div className="trade-view__group">
+            <h4 className="trade-view__label">Rating &amp; review</h4>
+            {rest}
+          </div>
         </div>
       </div>
     );

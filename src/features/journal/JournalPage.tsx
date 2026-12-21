@@ -279,33 +279,29 @@ export function TradeDetail({
         </div>
       </header>
       <div className="trade-view__body">
-        <div className="trade-view__main">
-          <section>
-            <h3 className="trade-view__label">Charts</h3>
-            {/* Keyed by its photos so one just added shows at once. */}
-            <TradeImages key={`${String(t.optional.screenshots)}${shots}`} trade={t} live={live} />
-            {canEdit && <AddPhotos trade={t} live={live} paste={edit} onEdit={editing.onEdit} onAdded={() => setShots((n) => n + 1)} />}
-          </section>
-          <section className="journal-assess">
-            <h3 className="trade-view__label">Review</h3>
-            <TradeAssessment t={t} {...editing} tidy />
-          </section>
-        </div>
-        <aside className="trade-view__side">
+        <section>
+          <h3 className="trade-view__label">Charts</h3>
+          {/* Keyed by its photos so one just added shows at once. */}
+          <TradeImages key={`${String(t.optional.screenshots)}${shots}`} trade={t} live={live} />
+          {canEdit && <AddPhotos trade={t} live={live} paste={edit} onEdit={editing.onEdit} onAdded={() => setShots((n) => n + 1)} />}
+        </section>
+        <section>
           {edit ? (
             <EditDetails t={t} trades={trades} editing={editing} onDone={() => setEdit(false)} />
           ) : (
-            <>
-              <h3 className="trade-view__label">The trade</h3>
-              <dl className="trade-view__list">
+            <div className="trade-view__cols">
+              <div>
+                <h3 className="trade-view__label">The trade</h3>
+                <dl className="trade-view__list">
+                  <div>
+                    <dt>Setup</dt>
+                    <dd>{t.setup || <span className="muted">—</span>}</dd>
+                  </div>
+                  {tradeRows.map(row)}
+                </dl>
+              </div>
+              {(contextRows.length > 0 || (custom && Object.keys(tags.custom).length > 0)) && (
                 <div>
-                  <dt>Setup</dt>
-                  <dd>{t.setup || <span className="muted">—</span>}</dd>
-                </div>
-                {tradeRows.map(row)}
-              </dl>
-              {(contextRows.length > 0 || moreRows.length > 0) && (
-                <>
                   <h3 className="trade-view__label">Context</h3>
                   <dl className="trade-view__list">
                     {contextRows.map(row)}
@@ -317,21 +313,27 @@ export function TradeDetail({
                         </div>
                       ))}
                   </dl>
-                  {moreRows.length > 0 && (
-                    <details className="trade-view__extra">
-                      <summary>More details</summary>
-                      <dl className="trade-view__list">{moreRows.map(row)}</dl>
-                    </details>
-                  )}
-                </>
+                </div>
               )}
-            </>
+              {moreRows.length > 0 && (
+                <div>
+                  <h3 className="trade-view__label">More details</h3>
+                  <dl className="trade-view__list">{moreRows.map(row)}</dl>
+                </div>
+              )}
+            </div>
           )}
+        </section>
+        <section className="journal-assess">
+          <h3 className="trade-view__label">Review</h3>
+          <TradeAssessment t={t} {...editing} tidy />
+        </section>
+        <section className="trade-view__notes">
           <h3 className="trade-view__label">Notes &amp; lessons</h3>
           <TradeNotes t={t} sync={sync} onEdit={editing.onEdit} />
           <LessonChip t={t} all={trades ?? []} onEdit={editing.onEdit} />
           {!scope && connector && <Categories t={t} sync={sync} connector={connector} editing={editing} live={live} />}
-        </aside>
+        </section>
       </div>
     </div>
   );
