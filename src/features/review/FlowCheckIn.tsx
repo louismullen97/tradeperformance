@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { centreTarget } from '../../domain/centre/settings';
 import type { FlowEntry, FlowRepository } from '../../domain/flow/flow';
 import { plainError } from '../../domain/plainError';
-import { sendTradeEdit } from '../../sources/http/reviewPublisher';
+import { ensureColumn, sendTradeEdit } from '../../sources/http/reviewPublisher';
 import { Icon, Spinner } from '../../ui/primitives';
 import type { ReviewPublishing } from './ReviewPage';
 
@@ -15,7 +15,8 @@ const slotNow = () => {
 /** One tap logs a flow reading for now: to the Flow Log in Notion when live, locally on demo data. */
 export function FlowCheckIn({ date, repo, publishing, onAdded }: { date: string; repo: FlowRepository; publishing: Pick<ReviewPublishing, 'live' | 'apiBase' | 'sync'>; onAdded: (e: FlowEntry) => void }) {
   const [slot, setSlot] = useState(slotNow);
-  const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'saved'; score: number } | { kind: 'error'; message: string }>({ kind: 'idle' });
+  const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'saved'; score: number; entry: FlowEntry } | { kind: 'error'; message: string }>({ kind: 'idle' });
+  const [why, setWhy] = useState<{ text: string; saved?: boolean }>({ text: '' });
   const datasetId = centreTarget('flow');
   // Today's check-ins, so the number already picked for this time of day shows outlined.
   const [logged, setLogged] = useState<FlowEntry[]>([]);
@@ -42,12 +43,33 @@ export function FlowCheckIn({ date, repo, publishing, onAdded }: { date: string;
       await repo.upsertMany([entry]);
       setLogged((l) => [...l, entry]);
       onAdded(entry);
-      setState({ kind: 'saved', score });
+      setState({ kind: 'saved', score, entry });
+      setWhy({ text: '' });
     } catch (e) {
       setState({ kind: 'error', message: plainError(e, "Couldn't save the check-in.") });
     }
   };
 
+  // A high (8+) or low (6 or under) reading asks why: over time, what to keep doing and what to avoid.
+  const ask = state.kind === 'saved' && (state.score >= 8 || state.score <= 6) ? state : null;
+  const saveWhy = async () => {
+    const text = why.text.trim();
+    if (!ask || !text) return;
+    try {
+      const e = ask.entry;
+      if (publishing.live && e.source.datasetId !== 'local') {
+        const cols = await publishing.sync.columnsOf(e.source.datasetId, 'flow');
+        let notes = cols.notes;
+        // No Notes column yet: add one, once, so the reasons are kept in Notion too.
+        if (!notes) await publishing.sync.addColumn(e.source.datasetId, 'notes', (notes = await ensureColumn(publishing.apiBase, e.source.datasetId, 'Notes', 'rich_text')), 'Notes', 'flow');
+        await sendTradeEdit(publishing.apiBase, { dataSourceId: e.source.datasetId, pageId: e.source.recordId, values: { [notes]: text } });
+      }
+      await repo.upsertMany([{ ...e, notes: text }]);
+      setWhy({ text, saved: true });
+    } catch (err) {
+      setState({ kind: 'error', message: plainError(err, "Couldn't save why.") });
+    }
+  };
   const sending = state.kind === 'sending';
   return (
     <div className="panel__body flow-checkin">
@@ -81,6 +103,22 @@ export function FlowCheckIn({ date, repo, publishing, onAdded }: { date: string;
           <Icon name="check" size={12} /> {slot} check-in logged: {state.score}/10
         </span>
       )}
+      {ask &&
+        (why.saved ? (
+          <span className="small muted" role="status">
+            Noted. Saved with this check-in.
+          </span>
+        ) : (
+          <form className="flow-checkin__why" onSubmit={(e) => (e.preventDefault(), void saveWhy())}>
+            <label className="field">
+              <span className="label">{ask.score >= 8 ? 'Good flow. What got you here?' : 'What pulled your flow down?'}</span>
+              <input className="input input--sm" autoFocus maxLength={500} value={why.text} onChange={(e) => setWhy({ text: e.target.value })} placeholder={ask.score >= 8 ? 'e.g. Slept well, gym before the open' : 'e.g. Rushed morning, checked P/L all day'} />
+            </label>
+            <button type="submit" className="btn btn--primary btn--sm" disabled={!why.text.trim()}>
+              Save
+            </button>
+          </form>
+        ))}
       {state.kind === 'error' && (
         <span className="small num-loss" role="alert">
           {state.message}

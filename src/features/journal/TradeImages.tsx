@@ -4,7 +4,7 @@ import { tradeImages, type TradeImage } from '../../domain/trades/images';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import { uploadImage } from '../../sources/http/db';
 import { toShot } from '../moments/MomentDialog';
-import { fetchTradeImages } from '../../sources/http/reviewPublisher';
+import { fetchTradeImages, sendTradeEdit } from '../../sources/http/reviewPublisher';
 import { Icon, Spinner } from '../../ui/primitives';
 
 // Notion's file links last an hour; keep fetched lists a little less than that.
@@ -53,6 +53,9 @@ export function TradeImages({
   useEffect(() => {
     if (open && !dialog.current?.open) dialog.current?.showModal();
   }, [open]);
+  // < and > (or the arrow keys) step through the trade's screenshots without closing.
+  const images = state.kind === 'ready' ? state.images : [];
+  const step = (d: number) => open && images.length > 1 && setOpen(images[(images.indexOf(open) + d + images.length) % images.length]);
 
   if (state.kind === 'loading')
     return (
@@ -90,7 +93,7 @@ export function TradeImages({
           </li>
         ))}
       </ul>
-      <dialog ref={dialog} className="dialog trade-images__dialog" onClose={() => setOpen(null)} onClick={(e) => e.target === dialog.current && dialog.current.close()}>
+      <dialog ref={dialog} className="dialog trade-images__dialog" onKeyDown={(e) => (e.key === 'ArrowLeft' ? step(-1) : e.key === 'ArrowRight' ? step(1) : null)} onClose={() => setOpen(null)} onClick={(e) => e.target === dialog.current && dialog.current.close()}>
         {open && (
           <>
             <header className="dialog__head">
@@ -108,6 +111,19 @@ export function TradeImages({
               </button>
             </header>
             <img src={open.url} alt={open.name ?? `${trade.currency_pair} ${trade.setup} screenshot`} />
+            {images.length > 1 && (
+              <div className="trade-images__nav">
+                <button type="button" className="icon-btn" aria-label="Previous screenshot" onClick={() => step(-1)}>
+                  <Icon name="arrowLeft" size={16} />
+                </button>
+                <span className="small muted">
+                  {images.indexOf(open) + 1} of {images.length}
+                </span>
+                <button type="button" className="icon-btn" aria-label="Next screenshot" onClick={() => step(1)}>
+                  <Icon name="arrowRight" size={16} />
+                </button>
+              </div>
+            )}
           </>
         )}
       </dialog>
@@ -115,17 +131,24 @@ export function TradeImages({
   );
 }
 
-/** Adds photos to a trade kept in Tradelens (not Notion): they go to the account's image store. */
-export function AddPhotos({ trade, onEdit }: { trade: StandardTrade; onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void }) {
+/** Adds photos to a trade: onto its Notion page when live, else to the account's image store. */
+export function AddPhotos({ trade, live, onEdit, onAdded }: { trade: StandardTrade; live?: boolean; onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void; onAdded?: () => void }) {
   const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
   const add = async (files: FileList | null) => {
     const picked = [...(files ?? [])].filter((f) => f.type.startsWith('image/')).slice(0, 6);
     if (!picked.length) return;
     setState({ busy: true });
     try {
-      const urls = await Promise.all(picked.map(async (f) => uploadImage(await toShot(f, 'trade'))));
-      const have = Array.isArray(trade.optional.screenshots) ? (trade.optional.screenshots as string[]) : [];
-      onEdit(trade, { screenshots: [...have, ...urls] });
+      if (live && trade.source.kind === 'notion') {
+        const images = await Promise.all(picked.map(async (f) => (({ preview: _p, ...shot }) => shot)(await toShot(f, 'trade'))));
+        await sendTradeEdit('/api/notion', { dataSourceId: trade.source.datasetId, pageId: trade.source.recordId, values: {}, images });
+        forgetImages(trade.id);
+      } else {
+        const urls = await Promise.all(picked.map(async (f) => uploadImage(await toShot(f, 'trade'))));
+        const have = Array.isArray(trade.optional.screenshots) ? (trade.optional.screenshots as string[]) : [];
+        onEdit(trade, { screenshots: [...have, ...urls] });
+      }
+      onAdded?.();
       setState({});
     } catch (e) {
       setState({ error: plainError(e, "Couldn't save the photos.") });

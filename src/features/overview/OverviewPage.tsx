@@ -72,7 +72,8 @@ export function OverviewPage({
   flow?: { repo: FlowRepository; sync: TradeSync };
 }) {
   const [allTrades, setTrades] = useState<StandardTrade[] | null>(null);
-  const [account, setAccount] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [year, setYear] = useState('');
   const [openTrades, setOpenTrades] = useState<StandardTrade[]>([]);
   // A tab left open overnight: redraw when you come back and at midnight, so Today (habits, check-ins) is the new day.
   const [, setDay] = useState(todayIso);
@@ -88,8 +89,12 @@ export function OverviewPage({
     const hidden = hiddenAccounts();
     return [...new Set((allTrades ?? []).flatMap(accountsOf))].filter((a) => !isHidden(a, hidden)).sort((a, b) => a.localeCompare(b));
   }, [allTrades]);
-  // The switcher drives the boxes, calendar and day panel; Today and accounts stay across all accounts.
-  const trades = useMemo(() => (account && allTrades ? allTrades.filter((t) => accountsOf(t).includes(account)) : allTrades), [allTrades, account]);
+  const years = useMemo(() => [...new Set((allTrades ?? []).map((t) => t.trade_date.slice(0, 4)))].sort().reverse(), [allTrades]);
+  // The switchers drive the boxes, calendar and day panel; Today and accounts stay across all accounts.
+  const trades = useMemo(
+    () => allTrades && allTrades.filter((t) => (!picked.length || accountsOf(t).some((a) => picked.includes(a))) && (!year || t.trade_date.startsWith(year))),
+    [allTrades, picked, year],
+  );
   const [boxes, setBoxesState] = useState(loadBoxes);
   const [editing, setEditing] = useState(false);
   const metricsRef = useRef<HTMLDivElement>(null);
@@ -180,15 +185,35 @@ export function OverviewPage({
     <div className="page">
       <PageHead onCustomise={() => setEditing((e) => !e)} />
 
-      {accountNames.length > 1 && (
-        <div className="segmented segmented--pills" role="radiogroup" aria-label="Account">
-          {['', ...accountNames].map((a) => (
-            <button key={a || 'all'} type="button" role="radio" aria-checked={account === a} className={account === a ? 'is-active' : ''} onClick={() => setAccount(a)}>
-              {a || 'All accounts'}
+      <div className="overview-filters">
+        {years.length > 1 && (
+          <div className="segmented segmented--pills" role="radiogroup" aria-label="Year">
+            {['', ...years].map((y) => (
+              <button key={y || 'all'} type="button" role="radio" aria-checked={year === y} className={year === y ? 'is-active' : ''} onClick={() => {
+                  setYear(y);
+                  // The calendar opens on that year's latest trade.
+                  const last = (allTrades ?? []).filter((t) => t.trade_date.startsWith(y)).map((t) => t.trade_date).sort().at(-1);
+                  if (y && last) setYm({ year: Number(last.slice(0, 4)), month: Number(last.slice(5, 7)) - 1 });
+                }}>
+                {y || 'All years'}
+              </button>
+            ))}
+          </div>
+        )}
+        {accountNames.length > 1 && (
+          // One account, or several together: each tap adds or removes it; All clears.
+          <div className="segmented segmented--pills" role="group" aria-label="Accounts">
+            <button type="button" aria-pressed={!picked.length} className={!picked.length ? 'is-active' : ''} onClick={() => setPicked([])}>
+              All accounts
             </button>
-          ))}
-        </div>
-      )}
+            {accountNames.map((a) => (
+              <button key={a} type="button" aria-pressed={picked.includes(a)} className={picked.includes(a) ? 'is-active' : ''} onClick={() => setPicked((p) => (p.includes(a) ? p.filter((x) => x !== a) : [...p, a]))}>
+                {a}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
 
       {boxes.length > 0 && (

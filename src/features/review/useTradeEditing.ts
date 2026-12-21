@@ -13,7 +13,8 @@ export interface TradeEditing {
   /** Field keys the journal has a column for; null = edit everything locally. */
   fields: Set<string> | null;
   syncState: (t: StandardTrade) => SyncState | 'synced';
-  onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void;
+  /** `columns`: values for unmapped columns by column id (the journal's own tag categories). */
+  onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>, columns?: Record<string, TradeFieldValue>) => void;
   onRetry: () => void;
   onOverwrite: (t: StandardTrade) => void;
 }
@@ -31,7 +32,7 @@ export function useTradeEditing(
   const { sync, connector, live } = ctx;
   const [, setSyncVersion] = useState(0);
   useEffect(() => sync.subscribe(() => setSyncVersion((v) => v + 1)), [sync]);
-  const [meta, setMeta] = useState<{ options: Record<string, string[]>; fields: Set<string> | null }>({ options: {}, fields: null });
+  const [meta, setMeta] = useState<{ options: Record<string, string[]>; fields: Set<string> | null; percent: Set<string>; fixed: Set<string> }>({ options: {}, fields: null, percent: new Set(), fixed: new Set() });
 
   const datasetKey = [...new Set((all ?? []).filter((t) => t.source.kind === 'notion').map((t) => t.source.datasetId))].sort().join(',');
   useEffect(() => {
@@ -41,15 +42,24 @@ export function useTradeEditing(
     void (async () => {
       const options: Record<string, string[]> = {};
       const fields = new Set<string>();
+      const percent = new Set<string>();
+      const fixed = new Set<string>();
       for (const t of datasets) {
         const schema = await connector.getSchema(t.source.datasetId).catch(() => null);
         const cols = schema ? await sync.columnsFor(t.source.datasetId, schema) : await sync.columns(t);
         for (const [key, propId] of Object.entries(cols)) {
+          const prop = schema?.properties.find((p) => p.id === propId);
+          // A formula or rollup (often Result R) can't be written: it stays read-only here.
+          if (prop && ['formula', 'rollup', 'created_time', 'last_edited_time', 'unique_id'].includes(prop.nativeType)) {
+            fixed.add(key);
+            continue;
+          }
           fields.add(key);
-          options[key] = [...(options[key] ?? []), ...(schema?.properties.find((p) => p.id === propId)?.options ?? [])];
+          if (prop?.numberFormat === 'percent') percent.add(key);
+          options[key] = [...(options[key] ?? []), ...(prop?.options ?? [])];
         }
       }
-      if (current) setMeta({ options, fields });
+      if (current) setMeta({ options, fields, percent, fixed });
     })().catch(() => {});
     return () => {
       current = false;
@@ -64,10 +74,13 @@ export function useTradeEditing(
     options,
     fields: meta.fields,
     syncState: (t) => sync.stateOf(t.id),
-    onEdit: (t, changes) =>
+    onEdit: (t, changes, columns) =>
       void (async () => {
         const status = statusChange({ ...t, optional: { ...t.optional, ...changes } });
-        const updated = await sync.edit(t, status ? { ...changes, review_status: status } : changes);
+        // Percent columns hold 0.0025 for 0.25%; read-only columns are left alone.
+        const updated = await sync.edit(t, status ? { ...changes, review_status: status } : changes, (k, v) =>
+          meta.fixed.has(k) ? undefined : meta.percent.has(k) && typeof v === 'number' ? v / 100 : v,
+        columns);
         setAll((prev) => (prev ? prev.map((x) => (x.id === t.id ? updated : x)) : prev));
       })(),
     onRetry: () => void sync.flush(),

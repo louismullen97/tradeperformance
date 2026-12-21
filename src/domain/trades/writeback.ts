@@ -140,8 +140,10 @@ export class TradeSync {
     trade: StandardTrade,
     changes: Record<string, TradeFieldValue>,
     toNotion: (key: string, v: TradeFieldValue) => TradeFieldValue | undefined = (_k, v) => v,
+    /** Values for columns no field maps to, by column id: the journal's own tag categories. */
+    columns: Record<string, TradeFieldValue> = {},
   ): Promise<StandardTrade> {
-    const { profit_loss_percentage, result_r, setup, ...optional } = changes;
+    const { profit_loss_percentage, result_r, setup, currency_pair, trade_date, risk_percentage, ...optional } = changes;
     // The caller's copy can predate our own last save; the stored one has Notion's latest edit time,
     // so a second edit to the same trade isn't mistaken for a change made in Notion.
     const stored = (await this.trades.list()).find((t) => t.id === trade.id);
@@ -155,6 +157,10 @@ export class TradeSync {
       ...(typeof result_r === 'number' ? { result_r } : {}),
       // Setup is a main field, not an extra one: a changed setup counts in every setup breakdown at once.
       ...(typeof setup === 'string' && setup.trim() ? { setup: setup.trim() } : {}),
+      // Pair, date and risk are main fields too: fixing a typo here fixes every breakdown.
+      ...(typeof currency_pair === 'string' && currency_pair.trim() ? { currency_pair: currency_pair.trim() } : {}),
+      ...(typeof trade_date === 'string' && trade_date ? { trade_date } : {}),
+      ...(typeof risk_percentage === 'number' ? { risk_percentage } : {}),
       optional: { ...trade.optional, ...optional },
     }], trade.source.datasetId);
     await this.trades.upsertMany([updated]);
@@ -165,6 +171,7 @@ export class TradeSync {
         return out === undefined ? [] : [[cols[k], out]];
       }),
     );
+    Object.assign(values, trade.source.kind === 'notion' ? columns : {});
     if (this.send && Object.keys(values).length) {
       this.save(
         enqueue(this.queue, {
