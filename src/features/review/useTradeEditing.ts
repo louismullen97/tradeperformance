@@ -7,6 +7,7 @@ import type { SyncState, TradeSync } from '../../domain/trades/writeback';
 
 import { ensureColumn } from '../../sources/http/reviewPublisher';
 import { uniqueNoCase } from '../../domain/text/uniqueNoCase';
+import { offerUndo } from '../../ui/UndoToast';
 
 /** Columns the trade page adds to a Notion journal the first time they're used. */
 const ADDABLE: Record<string, string> = { during_psychology_tags: 'During-trade psychology' };
@@ -75,29 +76,36 @@ export function useTradeEditing(
   // Tag fields plus every column with set choices (Timeframe, Entry type…), so the journal can edit those too.
   const options = Object.fromEntries([...new Set([...CARD_FIELDS, ...Object.keys(meta.options)])].map((k) => [k, uniqueNoCase([...(meta.options[k] ?? []), ...used(k)])]));
 
+  const MAIN_KEYS = ['profit_loss_percentage', 'result_r', 'setup', 'currency_pair', 'trade_date', 'risk_percentage'];
+  const apply = async (t: StandardTrade, changes: Record<string, TradeFieldValue>, columns?: Record<string, TradeFieldValue>, undoable = false) => {
+    if (live && t.source.kind === 'notion' && meta.fields)
+      for (const k of Object.keys(changes).filter((k) => ADDABLE[k] && !meta.fields!.has(k))) {
+        try {
+          const id = await ensureColumn('/api/notion', t.source.datasetId, ADDABLE[k], 'multi_select');
+          await sync.addColumn(t.source.datasetId, k, id, ADDABLE[k]);
+          setMeta((m) => ({ ...m, fields: new Set([...(m.fields ?? []), k]) }));
+        } catch {
+          // Still saved in Taurus; it reaches Notion once the column exists.
+        }
+      }
+    const status = statusChange({ ...t, optional: { ...t.optional, ...changes } });
+    const all = status ? { ...changes, review_status: status } : changes;
+    // Percent columns hold 0.0025 for 0.25%; read-only columns are left alone.
+    const updated = await sync.edit(t, all, (k, v) => (meta.fixed.has(k) ? undefined : meta.percent.has(k) && typeof v === 'number' ? v / 100 : v), columns);
+    setAll((prev) => (prev ? prev.map((x) => (x.id === t.id ? updated : x)) : prev));
+    // Typing in notes saves every second or so: no undo toast for that.
+    if (undoable && !Object.keys(changes).every((k) => ['trade_notes', 'lesson', 'observations'].includes(k))) {
+      // What each changed field held before, to put back (custom categories by column id aren't undone).
+      const before = Object.fromEntries(Object.keys(all).map((k) => [k, (MAIN_KEYS.includes(k) ? (t as unknown as Record<string, TradeFieldValue>)[k] : t.optional[k]) ?? null]));
+      offerUndo(`Saved ${t.currency_pair}`, () => void apply(updated, before));
+    }
+  };
+
   return {
     options,
     fields: meta.fields,
     syncState: (t) => sync.stateOf(t.id),
-    onEdit: (t, changes, columns) =>
-      void (async () => {
-        if (live && t.source.kind === 'notion' && meta.fields)
-          for (const k of Object.keys(changes).filter((k) => ADDABLE[k] && !meta.fields!.has(k))) {
-            try {
-              const id = await ensureColumn('/api/notion', t.source.datasetId, ADDABLE[k], 'multi_select');
-              await sync.addColumn(t.source.datasetId, k, id, ADDABLE[k]);
-              setMeta((m) => ({ ...m, fields: new Set([...(m.fields ?? []), k]) }));
-            } catch {
-              // Still saved in Taurus; it reaches Notion once the column exists.
-            }
-          }
-        const status = statusChange({ ...t, optional: { ...t.optional, ...changes } });
-        // Percent columns hold 0.0025 for 0.25%; read-only columns are left alone.
-        const updated = await sync.edit(t, status ? { ...changes, review_status: status } : changes, (k, v) =>
-          meta.fixed.has(k) ? undefined : meta.percent.has(k) && typeof v === 'number' ? v / 100 : v,
-        columns);
-        setAll((prev) => (prev ? prev.map((x) => (x.id === t.id ? updated : x)) : prev));
-      })(),
+    onEdit: (t, changes, columns) => void apply(t, changes, columns, true),
     onRetry: () => void sync.flush(),
     onOverwrite: (t) => void sync.flush(t.id),
   };

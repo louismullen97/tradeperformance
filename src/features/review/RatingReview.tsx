@@ -1,3 +1,4 @@
+import { setupTags } from '../../domain/analytics/strategy';
 import { RatingCircles } from '../../ui/RatingCircles';
 import { pulse } from '../../ui/motion';
 import { createContext, useContext, useState } from 'react';
@@ -62,12 +63,12 @@ export function NoteField({ t, k, label, placeholder, onEdit }: { t: StandardTra
 }
 
 /** One tag column showing only the picked tags; the full list opens on "+ Add". */
-function TagRow({ f, options, value, onChange }: { f: Picker; options: string[]; value: string[]; onChange: (v: string[]) => void }) {
+function TagRow({ f, options, value, onChange, suggested }: { f: Picker; options: string[]; value: string[]; onChange: (v: string[]) => void; /** Tags used with this setup, most used first. */ suggested?: { tag: string; count: number }[] | null }) {
   const [open, setOpen] = useState(false);
   if (open)
     return (
       <div className="tag-row is-open">
-        <TagPicker label={f.label} tone="neutral" toneOf={f.tone} options={options} value={value} onChange={onChange} />
+        <TagPicker label={f.label} tone="neutral" toneOf={f.tone} options={options} value={value} onChange={onChange} suggested={suggested} />
         <button type="button" className="btn btn--ghost btn--sm" onClick={() => setOpen(false)}>
           Done
         </button>
@@ -91,7 +92,7 @@ function TagRow({ f, options, value, onChange }: { f: Picker; options: string[];
 }
 
 /** The post-trade assessment of one trade: pre- and post-trade tags, review rating and lesson. `tidy` (the trade page): one set of technicals, psychology before/during/after, picked tags only. */
-export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverwrite, tidy }: { t: StandardTrade; tidy?: boolean } & Omit<TradeEditing, 'onRetry'>) {
+export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverwrite, tidy, history }: { t: StandardTrade; tidy?: boolean; /** Other trades: tags used with this setup are offered first. */ history?: StandardTrade[] } & Omit<TradeEditing, 'onRetry'>) {
   const has = (k: string) => !fields || fields.has(k);
   const orig = originalRating(t);
   const rev = reviewRating(t);
@@ -161,12 +162,13 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
         f={f}
         options={opts(f.key, post)}
         value={both(f.key, post)}
+        suggested={history && setupTags(history.filter((x) => x.id !== t.id), f.key, t.setup)}
         onChange={(v) => onEdit(t, { [f.key]: v, ...(listOf(t.optional[post]).length && has(post) ? { [post]: [] } : {}) })}
       />
     );
     const psyOpts = opts('pre_psychology_tags', 'during_psychology_tags', 'post_psychology_tags');
     const mind = (key: string, label: string) => (
-      <TagRow key={key} f={{ key, label, tone: psy }} options={psyOpts} value={listOf(t.optional[key])} onChange={(v) => onEdit(t, { [key]: v })} />
+      <TagRow key={key} f={{ key, label, tone: psy }} options={psyOpts} value={listOf(t.optional[key])} onChange={(v) => onEdit(t, { [key]: v })} suggested={history && setupTags(history.filter((x) => x.id !== t.id), key, t.setup)} />
     );
     return (
       <div className="trade-card__body trade-card__body--single">
@@ -256,7 +258,7 @@ export function TradeCards({ trades, ...edit }: { trades: StandardTrade[] } & Tr
                   )}
                   <Icon name="chevronDown" size={14} className="trade-card__chev" />
                 </summary>
-                <TradeAssessment t={t} {...edit} tidy />
+                <TradeAssessment t={t} {...edit} tidy history={trades} />
               </details>
             </li>
           );

@@ -25,6 +25,8 @@ import { openOnly, takenOnly, tradeStatus } from '../../domain/trades/status';
 import { liveOpen, projectCopies } from '../../domain/lab/projects';
 import type { ProjectScope } from '../../domain/lab/projects';
 import { CloseTradeDialog } from './CloseTradeDialog';
+import { BulkBar } from './BulkBar';
+import { JournalViews } from './JournalViews';
 import { amountOf, outcomeOf, summarise, type Outcome } from '../../domain/trades/summary';
 import type { StandardTrade, TradeFieldValue } from '../../domain/trades/types';
 import { PageHeader } from '../../ui/PageHeader';
@@ -164,8 +166,10 @@ export const detailFields = (trades: StandardTrade[], scope?: ProjectScope) =>
 
 /** A trade's page: photos, notes, details, tags and assessment. Shown under its journal row, or in a window over any page. */
 export function TradeDetail({
-  t, live, sync, editing, scope, trades, moments, momentList = [], reload, fields, onPopOut, pages, connector, onNext, everyTrade,
+  t, live, sync, editing, scope, trades, moments, momentList = [], reload, fields, onPopOut, pages, connector, onNext, onPrev, everyTrade,
 }: {
+  /** In the review backlog: the trade before this one. */
+  onPrev?: () => void;
   connector?: DataSourceConnector;
   /** Every trade, tests included: shows which tests already hold this one. */
   everyTrade?: StandardTrade[];
@@ -200,6 +204,33 @@ export function TradeDetail({
       if (bar && bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: 'start' });
     });
   };
+  // Keys while reviewing: ← → trade, 1 / 2 step, T tags, ⌘↵ review complete and next. Never while typing or with a viewer open.
+  const keys = useRef({ onNext, onPrev, goTo, done: () => {} });
+  keys.current = {
+    onNext,
+    onPrev,
+    goTo,
+    done: () => {
+      editing.onEdit(t, { review_status: REVIEW_STATUS.reviewed });
+      onNext?.();
+    },
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el?.closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('dialog[open]:not(.page-window)')) return;
+      if (!viewRef.current?.isConnected) return;
+      const k = keys.current;
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') return (e.preventDefault(), k.done());
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'ArrowRight' && k.onNext) return (e.preventDefault(), k.onNext());
+      if (e.key === 'ArrowLeft' && k.onPrev) return (e.preventDefault(), k.onPrev());
+      if (e.key === '1') k.goTo(0);
+      if (e.key === '2' || e.key === 't' || e.key === 'T') k.goTo(1);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
   const moreRef = useRef<HTMLDetailsElement>(null);
   // The ••• menu closes on a click outside it, on Escape, or once you pick something in it.
   useEffect(() => {
@@ -377,7 +408,7 @@ export function TradeDetail({
               <TradeImages key={`${String(t.optional.screenshots)}${shots}`} trade={t} live={live} />
             </section>
             <section className="journal-assess">
-              <TradeAssessment t={t} {...editing} tidy />
+              <TradeAssessment t={t} {...editing} tidy history={trades} />
             </section>
           </div>
         )}
@@ -387,6 +418,7 @@ export function TradeDetail({
               Back
             </button>
           )}
+          <span className="small muted trade-view__keys">← → trade · 1 2 steps · ⌘↵ reviewed &amp; next</span>
           {step === 0 ? (
             <button type="button" className="btn btn--primary" onClick={() => goTo(1)}>
               Next: Tags
@@ -436,6 +468,25 @@ export function JournalPage({
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'trade_date', dir: -1 });
   const [expanded, setExpanded] = useState<string | null>(openId ?? null);
   const [popped, setPopped] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const pick = (id: string) => setPicked((p) => (p.has(id) ? (p.delete(id), new Set(p)) : new Set(p.add(id))));
+  // Fewer columns: date, pair, setup, result and review; remembered in this browser.
+  const [compact, setCompact] = useState(() => {
+    try {
+      return localStorage.getItem('taurus.journalCompact') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleCompact = () =>
+    setCompact((c) => {
+      try {
+        localStorage.setItem('taurus.journalCompact', c ? '0' : '1');
+      } catch {
+        // Private window: not remembered.
+      }
+      return !c;
+    });
 
   const [openTrades, setOpenTrades] = useState<StandardTrade[]>([]);
   const [closing, setClosing] = useState<StandardTrade | null>(null);
@@ -488,8 +539,8 @@ export function JournalPage({
   };
   useFlip(rowsRef, useMemo(() => page.map((t) => t.id).join(), [page]));
 
-  const header = (key: SortKey, label: string) => (
-    <th className="num">
+  const header = (key: SortKey, label: string, cls = '') => (
+    <th className={`num ${cls}`}>
       <button className="sort-btn" onClick={() => setSort((cur) => ({ key, dir: cur.key === key ? (cur.dir === 1 ? -1 : 1) : -1 }))}>
         {label}
         {sort.key === key && <Icon name="chevronDown" size={12} className={sort.dir === 1 ? 'flip' : ''} />}
@@ -528,9 +579,9 @@ export function JournalPage({
   };
 
   // Working through the backlog: the trade after this one (assessed or not), so a half-done one doesn't block the rest.
-  const nextAfter = (t: StandardTrade) => {
+  const nextAfter = (t: StandardTrade, d = 1) => {
     const i = backlog.findIndex((x) => x.id === t.id);
-    const next = backlog.length > 1 && i >= 0 ? backlog[(i + 1) % backlog.length] : null;
+    const next = backlog.length > 1 && i >= 0 ? backlog[(i + d + backlog.length) % backlog.length] : null;
     return next ? () => reviewNext(next) : undefined;
   };
 
@@ -555,6 +606,9 @@ export function JournalPage({
                   </span>
                   <span className="list__sub">
                     Opened {fmtDate(t.trade_date)} · risk {fmtRisk(t.risk_percentage)}
+                    {t.optional.direction ? ` · ${formatOptional(t.optional.direction, 'direction')}` : ''}
+                    {t.optional.entry_price != null ? ` · entry ${t.optional.entry_price}` : ''}
+                    {t.optional.stop_loss_pips != null ? ` · SL ${t.optional.stop_loss_pips} pips` : ''}
                   </span>
                 </div>
                 <button className="btn btn--sm btn--primary" onClick={() => setClosing(t)}>
@@ -565,12 +619,20 @@ export function JournalPage({
           </ul>
         </section>
       )}
+      {!scope && backlog.length === 0 && trades.length > 0 && (
+        <p className="notice backlog__done">
+          <Icon name="check" size={14} /> All caught up: every trade is reviewed.
+        </p>
+      )}
       {backlog.length > 0 && !scope && (
         <section className="panel backlog">
           <div>
             <h2 className="section-title">
               {backlog.length} trade{backlog.length === 1 ? '' : 's'} to review
             </h2>
+            <span className="review-progress__bar backlog__bar" aria-hidden="true">
+              <span className="review-progress__reviewed" style={{ width: `${((trades.length - backlog.length) / trades.length) * 100}%` }} />
+            </span>
             <p className="section-sub">Assess each while you still remember it; reviewed trades feed your weekly review.</p>
           </div>
           <div className="backlog__actions">
@@ -632,11 +694,42 @@ export function JournalPage({
             )}
           </span>
         </header>
+        <div className="journal-tools">
+          {!scope && (
+            <button type="button" className={`btn btn--xs ${filters.review === 'pending' ? 'is-on' : 'btn--ghost'}`} aria-pressed={filters.review === 'pending'} onClick={() => setFilters({ ...filters, review: filters.review === 'pending' ? undefined : 'pending' })}>
+              Needs review
+            </button>
+          )}
+          <button type="button" className={`btn btn--xs ${compact ? 'is-on' : 'btn--ghost'}`} aria-pressed={compact} onClick={toggleCompact}>
+            Compact
+          </button>
+          <JournalViews filters={filters} filtered={filtered} onPick={setFilters} />
+        </div>
+        {picked.size > 0 && (
+          <BulkBar
+            picked={visible.filter((t) => picked.has(t.id))}
+            all={allOpen.current}
+            sync={sync}
+            connector={connector}
+            editing={editing}
+            live={live}
+            onDone={reload}
+            onClear={() => setPicked(new Set())}
+          />
+        )}
 
         <div className="table-wrap">
-          <table className="preview-table journal-table">
+          <table className={`preview-table journal-table ${compact ? 'journal-table--compact' : ''}`}>
             <thead>
               <tr>
+                <th className="jt-pick">
+                  <input
+                    type="checkbox"
+                    aria-label="Select every trade shown"
+                    checked={page.length > 0 && page.every((t) => picked.has(t.id))}
+                    onChange={(e) => setPicked(e.target.checked ? new Set(page.map((t) => t.id)) : new Set())}
+                  />
+                </th>
                 <th>
                   <button
                     className="sort-btn"
@@ -647,15 +740,15 @@ export function JournalPage({
                   </button>
                 </th>
                 <th>Pair</th>
-                <th>Side</th>
+                <th className="jt-opt">Side</th>
                 <th>Setup</th>
-                {hasManagement && <th>Management</th>}
-                <th>Session</th>
-                {header('risk_percentage', 'Risk')}
+                {hasManagement && <th className="jt-opt">Management</th>}
+                <th className="jt-opt">Session</th>
+                {header('risk_percentage', 'Risk', 'jt-opt')}
                 {header('result_r', 'Result')}
-                {header('profit_loss_percentage', 'P/L %')}
-                {hasAmount && <th className="num">P/L</th>}
-                <th>Outcome</th>
+                {header('profit_loss_percentage', 'P/L %', 'jt-opt')}
+                {hasAmount && <th className="num jt-opt">P/L</th>}
+                <th className="jt-opt">Outcome</th>
                 <th className="journal-table__end">{scope ? '' : 'Review'}</th>
               </tr>
             </thead>
@@ -667,6 +760,9 @@ export function JournalPage({
                 return (
                   <Fragment key={t.id}>
                     <tr data-flip={t.id} className={`row ${open ? 'is-open' : ''}`} onClick={(e) => toggle(e.currentTarget, t.id, open)}>
+                      <td className="jt-pick" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" aria-label={`Select ${t.currency_pair} ${fmtDate(t.trade_date)}`} checked={picked.has(t.id)} onChange={() => pick(t.id)} />
+                      </td>
                       <td className="jt-date">{fmtDate(t.trade_date)}</td>
                       <td className="strong jt-pair">{t.currency_pair}</td>
                       <td className="jt-opt">{direction ? <span className={`side side--${direction}`}>{direction === 'long' ? 'Long' : direction === 'short' ? 'Short' : direction}</span> : <span className="muted">—</span>}</td>
@@ -675,9 +771,9 @@ export function JournalPage({
                       <td className="jt-opt">{optionalText(t, 'trading_session') ?? <span className="muted">—</span>}</td>
                       <td className="num jt-opt">{fmtRisk(t.risk_percentage)}</td>
                       <td className={`num jt-r ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</td>
-                      <td className={`num jt-pl ${signTone(t.profit_loss_percentage)}`}>{fmtPct(t.profit_loss_percentage)}</td>
+                      <td className={`num jt-pl jt-opt ${signTone(t.profit_loss_percentage)}`}>{fmtPct(t.profit_loss_percentage)}</td>
                       {hasAmount && <td className={`num jt-opt ${signTone(amountOf(t))}`}>{fmtAmount(amountOf(t))}</td>}
-                      <td className="jt-out">
+                      <td className="jt-out jt-opt">
                         <Badge tone={OUTCOME_TONE[outcome]}>{OUTCOME_LABEL[outcome]}</Badge>
                       </td>
                       <td className="journal-table__end">
@@ -698,8 +794,8 @@ export function JournalPage({
                     </tr>
                     {open && (
                       <tr className="detail-row">
-                        <td colSpan={10 + Number(hasAmount) + Number(hasManagement)}>
-                          <TradeDetail t={t} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} onPopOut={() => setPopped(t.id)} pages={pages} connector={connector} onNext={nextAfter(t)} everyTrade={allOpen.current} />
+                        <td colSpan={11 + Number(hasAmount) + Number(hasManagement)}>
+                          <TradeDetail t={t} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} onPopOut={() => setPopped(t.id)} pages={pages} connector={connector} onNext={nextAfter(t)} onPrev={nextAfter(t, -1)} everyTrade={allOpen.current} />
                         </td>
                       </tr>
                     )}
