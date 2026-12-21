@@ -18,7 +18,7 @@ import type { TradeSync } from '../../domain/trades/writeback';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keepPlace, useFlip } from '../../ui/motion';
 import { TRADE_FIELDS } from '../../domain/fields/registry';
-import { TAG_FIELDS, tagsOf, toneOf } from '../../domain/tags/tags';
+import { TAG_FIELDS, tagsOf } from '../../domain/tags/tags';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { openOnly, takenOnly, tradeStatus } from '../../domain/trades/status';
 import { liveOpen, projectCopies } from '../../domain/lab/projects';
@@ -59,8 +59,9 @@ function formatOptional(v: TradeFieldValue, key: string) {
   return String(v);
 }
 
-/** Shown as columns in the row; repeated in the detail only on phones, where those columns are hidden. */
-const ROW_FIELDS = ['direction', 'trading_session'];
+/** The trade page's two short detail lists; every other field sits under "More details". */
+const TRADE_KEYS = ['timeframe', 'entry_type', 'stop_loss_pips'];
+const CONTEXT_KEYS = ['account', 'trade_grade', 'trading_session'];
 
 /** Tags the assessment doesn't edit: the general tags column and custom tag columns. */
 /** Ticks the trade as a model example for its setup's trading plan, adding a "Trading plan" checkbox column to the journal the first time. */
@@ -147,74 +148,6 @@ export function DeleteTrade({ t, sync, live, onDeleted }: { t: StandardTrade; sy
   );
 }
 
-/** Tag columns (e.g. Setup) as rows in the field list, so they line up with Timeframe and Entry type. */
-function TagRows({ trade, custom = true }: { trade: StandardTrade; custom?: boolean }) {
-  const tags = tagsOf(trade);
-  const groups: { label: string; kind: 'other' | 'custom'; values: string[] }[] = [
-    ...Object.entries(custom ? tags.custom : {}).map(([label, values]) => ({ label, kind: 'custom' as const, values })),
-    { label: 'Other tags', kind: 'other' as const, values: tags.other },
-  ].filter((g) => g.values.length);
-  return groups.map((g) => (
-    <div key={g.label}>
-      <dt className="eyebrow">{g.label}</dt>
-      <dd>
-        {g.values.map((v) => {
-          const tone = toneOf(g.kind, v);
-          return (
-            <span key={v} className={`tag tag--${tone === 'good' ? 'gain' : tone === 'bad' ? 'loss' : 'neutral'}`}>
-              {v}
-            </span>
-          );
-        })}
-      </dd>
-    </div>
-  ));
-}
-
-const NEW_SETUP = '\u0000new';
-const UNASSIGNED = 'Unassigned';
-/** The trade's setup, changeable in place. "+ New setup…" adds the name to the journal's Setup column in Notion. */
-function SetupField({ t, trades, editing, live }: { t: StandardTrade; trades: StandardTrade[]; editing: TradeEditing; live: boolean }) {
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
-  const can = live && !!editing.fields?.has('setup');
-  // "Unassigned" is how an empty Setup reads; never offer it, or picking it would add it to Notion as a setup.
-  const options = [...new Set([...(editing.options.setup ?? []), ...trades.map((x) => x.setup)].filter((o) => o && o !== UNASSIGNED))].sort((a, b) => a.localeCompare(b));
-  const save = () => {
-    const v = name.trim();
-    // Reuse an existing setup typed in another case, so Notion doesn't gain a near-duplicate.
-    if (v && v.toLowerCase() !== UNASSIGNED.toLowerCase()) editing.onEdit(t, { setup: options.find((o) => o.toLowerCase() === v.toLowerCase()) ?? v });
-    setAdding(false);
-    setName('');
-  };
-  return (
-    <div>
-      <dt className="eyebrow">Setup</dt>
-      <dd>
-        {!can ? (
-          t.setup || <span className="muted">—</span>
-        ) : adding ? (
-          <form onSubmit={(e) => (e.preventDefault(), save())}>
-            <input className="input input--sm" autoFocus aria-label="New setup name" placeholder="New setup name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Escape' && (setName(''), setAdding(false))} />
-          </form>
-        ) : (
-          <select className="input input--sm" aria-label="Setup" value={t.setup} onChange={(e) => (e.target.value === NEW_SETUP ? setAdding(true) : editing.onEdit(t, { setup: e.target.value }))}>
-            {!options.includes(t.setup) && (
-              <option value={t.setup} disabled>
-                {t.setup || UNASSIGNED}
-              </option>
-            )}
-            {options.map((o) => (
-              <option key={o}>{o}</option>
-            ))}
-            <option value={NEW_SETUP}>+ New setup…</option>
-          </select>
-        )}
-      </dd>
-    </div>
-  );
-}
-
 /** Detail fields, minus what the row, tags and assessment already show. */
 export const detailFields = (trades: StandardTrade[], scope?: ProjectScope) =>
   TRADE_FIELDS.filter(
@@ -250,105 +183,157 @@ export function TradeDetail({
   /** Shown as a Pop out button; left out inside the window itself. */
   onPopOut?: () => void;
 }) {
-  const optionalKeys = fields;
   const [edit, setEdit] = useState(false);
   const [shots, setShots] = useState(0);
   const canEdit = live || t.source.kind !== 'notion';
+  const moment = moments && tradeMoment(t.source.recordId, momentList);
+  const amount = amountOf(t);
+  const sub = [t.setup, optionalText(t, 'timeframe'), optionalText(t, 'entry_type')].filter(Boolean).join(' · ');
+  // The details as two short lists; the rest waits under "More details". Direction and setup are in the header.
+  const row = (f: (typeof fields)[number]) => {
+    const v = formatOptional(t.optional[f.key], f.key);
+    return (
+      <div key={f.key}>
+        <dt>{f.label}</dt>
+        <dd className={v ? '' : 'muted'}>{v ?? '—'}</dd>
+      </div>
+    );
+  };
+  const shown = fields.filter((f) => f.key !== 'direction');
+  const group = (keys: string[]) => shown.filter((f) => keys.includes(f.key));
+  const tradeRows = group(TRADE_KEYS);
+  const contextRows = group(CONTEXT_KEYS);
+  const moreRows = shown.filter((f) => !TRADE_KEYS.includes(f.key) && !CONTEXT_KEYS.includes(f.key));
+  const tags = tagsOf(t);
+  const custom = !(connector && live && t.source.kind === 'notion');
   return (
-    <>
-      {/* Keyed by its photos so one just added shows at once. */}
-      <TradeImages key={`${String(t.optional.screenshots)}${shots}`} trade={t} live={live} />
-      {canEdit && <AddPhotos trade={t} live={live} onEdit={editing.onEdit} onAdded={() => setShots((n) => n + 1)} />}
-      <div className="trade-detail">
-        <div>
-          <div className="eyebrow">Notes</div>
-          <TradeNotes t={t} sync={sync} onEdit={editing.onEdit} />
-          {onPopOut && (
-            <button type="button" className="btn btn--ghost btn--sm" onClick={onPopOut} title="Open this trade in a window you can move and resize">
-              <Icon name="external" size={12} /> Pop out
+    <div className="trade-view">
+      <header className="trade-view__head">
+        <div className="trade-view__id">
+          <span className="trade-view__meta">
+            {fmtDate(t.trade_date)}
+            {optionalText(t, 'date_closed') && ` · closed ${fmtDate(optionalText(t, 'date_closed')!)}`}
+            {t.optional.account ? ` · ${formatOptional(t.optional.account, 'account')}` : ''}
+          </span>
+          <h2 className="trade-view__pair">
+            {t.currency_pair}
+            {t.optional.direction ? <span className="badge">{formatOptional(t.optional.direction, 'direction')}</span> : null}
+          </h2>
+          {sub && <span className="trade-view__sub">{sub}</span>}
+        </div>
+        <dl className="trade-view__stats">
+          <div>
+            <dt>Result</dt>
+            <dd className={`num trade-view__r ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</dd>
+          </div>
+          <div>
+            <dt>P/L</dt>
+            <dd className={`num ${signTone(t.profit_loss_percentage)}`}>
+              {fmtPct(t.profit_loss_percentage)}
+              {amount !== null && ` · ${fmtAmount(amount)}`}
+            </dd>
+          </div>
+          <div>
+            <dt>Risk</dt>
+            <dd className="num">{fmtRisk(t.risk_percentage)}</dd>
+          </div>
+        </dl>
+        <div className="trade-view__actions">
+          {!scope && <span className={`badge ${STATE_BADGE[reviewState(t)]}`}>{REVIEW_STATUS[reviewState(t)]}</span>}
+          {canEdit && (
+            <button type="button" className={`btn btn--sm ${edit ? 'is-on' : 'btn--ghost'}`} aria-pressed={edit} onClick={() => setEdit((e) => !e)}>
+              {edit ? 'Done' : 'Edit'}
             </button>
           )}
-          {t.source.recordUrl && (
-            <a className="link" href={t.source.recordUrl} target="_blank" rel="noreferrer">
-              Open in Notion <Icon name="external" size={12} />
-            </a>
-          )}
-          {canEdit && !edit && (
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEdit(true)}>
-              Edit details
-            </button>
-          )}
+          <details className="trade-view__more">
+            <summary className="btn btn--ghost btn--sm" aria-label="More actions">
+              •••
+            </summary>
+            <div className="trade-view__menu">
+              {onPopOut && (
+                <button type="button" className="btn btn--ghost btn--sm" onClick={onPopOut} title="Open this trade in a window you can move and resize">
+                  <Icon name="external" size={12} /> Pop out
+                </button>
+              )}
+              {t.source.recordUrl && (
+                <a className="btn btn--ghost btn--sm" href={t.source.recordUrl} target="_blank" rel="noreferrer">
+                  <Icon name="external" size={12} /> Open in Notion
+                </a>
+              )}
+              {moment && (
+                <button className="btn btn--ghost btn--sm" onClick={() => moments!.open(moment)}>
+                  Open its Moment · logged {momentTime(moment) ? `at ${momentTime(moment)}` : momentDay(moment)}
+                </button>
+              )}
+              {!scope && <PlanTick t={t} sync={sync} live={live} onEdit={editing.onEdit} />}
+              {!scope && connector && live && <AddToTest t={t} sync={sync} connector={connector} />}
+              {pages && <TradeTopics store={pages} tradeId={t.id} />}
+              <DeleteTrade t={t} sync={sync} live={live} onDeleted={reload} />
+            </div>
+          </details>
           {onNext && (
             <button type="button" className="btn btn--primary btn--sm" onClick={onNext}>
-              Next to review <Icon name="chevronRight" size={12} />
+              Next trade <Icon name="chevronRight" size={12} />
             </button>
           )}
-          {!scope && <PlanTick t={t} sync={sync} live={live} onEdit={editing.onEdit} />}
-          {!scope && connector && live && <AddToTest t={t} sync={sync} connector={connector} />}
-          {!scope && connector && <Categories t={t} sync={sync} connector={connector} editing={editing} live={live} />}
-          <LessonChip t={t} all={trades ?? []} onEdit={editing.onEdit} />
-          {pages && <TradeTopics store={pages} tradeId={t.id} />}
-          <DeleteTrade t={t} sync={sync} live={live} onDeleted={reload} />
-          {(() => {
-            const m = moments && tradeMoment(t.source.recordId, momentList);
-            return (
-              m && (
-                <button className="btn btn--ghost btn--sm journal__moment" onClick={() => moments!.open(m)}>
-                  Open its Moment · logged {momentTime(m) ? `at ${momentTime(m)}` : momentDay(m)}
-                </button>
-              )
-            );
-          })()}
         </div>
-        {edit ? (
-          <EditDetails t={t} trades={trades} editing={editing} onDone={() => setEdit(false)} />
-        ) : (
-        <dl className="trade-detail__fields">
-          <SetupField t={t} trades={trades} editing={editing} live={live} />
-          {optionalKeys.map((f) => {
-            const v = formatOptional(t.optional[f.key], f.key);
-            return (
-              <Fragment key={f.key}>
-                <div className={ROW_FIELDS.includes(f.key) ? 'jt-dup' : undefined}>
-                  <dt className="eyebrow">{f.label}</dt>
-                  {live && f.key !== 'account' && editing.fields?.has(f.key) && f.valueKind === 'string' && editing.options[f.key]?.length ? (
-                    <dd>
-                      <select
-                        className="input input--sm"
-                        aria-label={f.label}
-                        value={String(t.optional[f.key] ?? '')}
-                        onChange={(e) => editing.onEdit(t, { [f.key]: e.target.value || null })}
-                      >
-                        <option value="">—</option>
-                        {[...new Set([...editing.options[f.key], ...(t.optional[f.key] ? [String(t.optional[f.key])] : [])])].map((o) => (
-                          <option key={o}>{o}</option>
-                        ))}
-                      </select>
-                    </dd>
-                  ) : (
-                    <dd className={v ? '' : 'muted'}>{v ?? '—'}</dd>
-                  )}
+      </header>
+      <div className="trade-view__body">
+        <div className="trade-view__main">
+          <section>
+            <h3 className="trade-view__label">Charts</h3>
+            {/* Keyed by its photos so one just added shows at once. */}
+            <TradeImages key={`${String(t.optional.screenshots)}${shots}`} trade={t} live={live} />
+            {canEdit && <AddPhotos trade={t} live={live} onEdit={editing.onEdit} onAdded={() => setShots((n) => n + 1)} />}
+          </section>
+          <section className="journal-assess">
+            <h3 className="trade-view__label">Review</h3>
+            <TradeAssessment t={t} {...editing} tidy />
+          </section>
+        </div>
+        <aside className="trade-view__side">
+          {edit ? (
+            <EditDetails t={t} trades={trades} editing={editing} onDone={() => setEdit(false)} />
+          ) : (
+            <>
+              <h3 className="trade-view__label">The trade</h3>
+              <dl className="trade-view__list">
+                <div>
+                  <dt>Setup</dt>
+                  <dd>{t.setup || <span className="muted">—</span>}</dd>
                 </div>
-                {f.key === 'entry_type' && <TagRows trade={t} custom={!(connector && live && t.source.kind === 'notion')} />}
-              </Fragment>
-            );
-          })}
-          {!scope && (
-            <div>
-              <dt className="eyebrow">Source</dt>
-              <dd>{t.source.datasetName}</dd>
-            </div>
+                {tradeRows.map(row)}
+              </dl>
+              {(contextRows.length > 0 || moreRows.length > 0) && (
+                <>
+                  <h3 className="trade-view__label">Context</h3>
+                  <dl className="trade-view__list">
+                    {contextRows.map(row)}
+                    {custom &&
+                      Object.entries(tags.custom).map(([label, values]) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>{values.join(', ')}</dd>
+                        </div>
+                      ))}
+                  </dl>
+                  {moreRows.length > 0 && (
+                    <details className="trade-view__extra">
+                      <summary>More details</summary>
+                      <dl className="trade-view__list">{moreRows.map(row)}</dl>
+                    </details>
+                  )}
+                </>
+              )}
+            </>
           )}
-        </dl>
-        )}
+          <h3 className="trade-view__label">Notes &amp; lessons</h3>
+          <TradeNotes t={t} sync={sync} onEdit={editing.onEdit} />
+          <LessonChip t={t} all={trades ?? []} onEdit={editing.onEdit} />
+          {!scope && connector && <Categories t={t} sync={sync} connector={connector} editing={editing} live={live} />}
+        </aside>
       </div>
-      <div className="journal-assess">
-        <h3 className="label">
-          Assessment {!scope && <span className={`badge ${STATE_BADGE[reviewState(t)]}`}>{REVIEW_STATUS[reviewState(t)]}</span>}
-        </h3>
-        <TradeAssessment t={t} {...editing} />
-      </div>
-    </>
+    </div>
   );
 }
 

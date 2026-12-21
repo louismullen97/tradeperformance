@@ -61,22 +61,69 @@ export function NoteField({ t, k, label, placeholder, onEdit }: { t: StandardTra
   );
 }
 
-/** The post-trade assessment of one trade: pre- and post-trade tags, review rating and lesson. */
-export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverwrite }: { t: StandardTrade } & Omit<TradeEditing, 'onRetry'>) {
+/** One tag column showing only the picked tags; the full list opens on "+ Add". */
+function TagRow({ f, options, value, onChange }: { f: Picker; options: string[]; value: string[]; onChange: (v: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  if (open)
+    return (
+      <div className="tag-row is-open">
+        <TagPicker label={f.label} tone="neutral" toneOf={f.tone} options={options} value={value} onChange={onChange} />
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setOpen(false)}>
+          Done
+        </button>
+      </div>
+    );
+  return (
+    <div className="tag-row">
+      <span className="label">{f.label}</span>
+      <div className="tag-row__tags">
+        {value.map((v) => (
+          <span key={v} className={`tag tag--${f.tone(v)}`}>
+            {v}
+          </span>
+        ))}
+        <button type="button" className="tag-row__add" onClick={() => setOpen(true)}>
+          {value.length ? 'Change' : '+ Add'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The post-trade assessment of one trade: pre- and post-trade tags, review rating and lesson. `tidy`: one side at a time, picked tags only. */
+export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverwrite, tidy }: { t: StandardTrade; tidy?: boolean } & Omit<TradeEditing, 'onRetry'>) {
   const has = (k: string) => !fields || fields.has(k);
   const orig = originalRating(t);
   const rev = reviewRating(t);
   const fresh = hasNewTags(t) || !!fields?.has('pre_positive_tags');
+  const [side, setSide] = useState<'before' | 'after'>('before');
   const picker = (f: Picker) =>
-    has(f.key) && <TagPicker key={f.key} label={f.label} tone="neutral" toneOf={f.tone} options={options[f.key] ?? []} value={listOf(t.optional[f.key])} onChange={(v) => onEdit(t, { [f.key]: v })} />;
+    has(f.key) &&
+    (tidy ? (
+      <TagRow key={f.key} f={f} options={options[f.key] ?? []} value={listOf(t.optional[f.key])} onChange={(v) => onEdit(t, { [f.key]: v })} />
+    ) : (
+      <TagPicker key={f.key} label={f.label} tone="neutral" toneOf={f.tone} options={options[f.key] ?? []} value={listOf(t.optional[f.key])} onChange={(v) => onEdit(t, { [f.key]: v })} />
+    ));
   return (
-    <div className="trade-card__body">
+    <div className={`trade-card__body ${tidy ? 'trade-card__body--single' : ''}`}>
+      {tidy && (
+        <div className="segmented" role="radiogroup" aria-label="Review side">
+          {(['before', 'after'] as const).map((s) => (
+            <button key={s} type="button" role="radio" aria-checked={side === s} className={side === s ? 'is-active' : ''} onClick={() => setSide(s)}>
+              {s === 'before' ? 'Before' : 'After'}
+            </button>
+          ))}
+        </div>
+      )}
+      {(!tidy || side === 'before') && (
       <div>
-        <h3 className="label trade-card__group">Before the trade</h3>
+        {!tidy && <h3 className="label trade-card__group">Before the trade</h3>}
         {(fresh ? PRE : OLD_PRE).map(picker)}
       </div>
+      )}
+      {(!tidy || side === 'after') && (
       <div>
-        <h3 className="label trade-card__group">After the trade</h3>
+        {!tidy && <h3 className="label trade-card__group">After the trade</h3>}
         {(fresh ? POST : OLD_POST).map(picker)}
         {has('review_rating') && (
           <div className="daily-field">
@@ -128,6 +175,7 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
           </button>
         )}
       </div>
+      )}
     </div>
   );
 }

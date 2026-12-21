@@ -5734,7 +5734,7 @@ span.page-lessons__chip { cursor: default; }
 
 /* A trade popped out of the Journal: one column, notes first, the page scrolls as one. */
 .trade-page { padding-block: var(--space-3) var(--space-5); }
-.trade-page .trade-detail { grid-template-columns: minmax(0, 1fr); }
+.trade-page .trade-view { padding-inline: 0; }
 
 .preview-table tr.is-clickable { cursor: pointer; }
 
@@ -5828,3 +5828,44 @@ span.page-lessons__chip { cursor: default; }
 .overview-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .flow-checkin__why { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .flow-checkin__why .field { flex: 1 1 16rem; min-width: 0; }
+
+/* A trade's page: header with the numbers and one main action, charts and review on the left, details and notes beside them. */
+.trade-view { container-type: inline-size; padding: var(--space-3) var(--space-5) var(--space-5); white-space: normal; }
+.trade-view__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-6); padding-bottom: var(--space-4); box-shadow: inset 0 -1px 0 var(--divider); }
+.trade-view__id { display: grid; gap: 2px; min-width: 0; margin-right: auto; }
+.trade-view__meta, .trade-view__sub { font-size: var(--text-sm); color: var(--text-3); }
+.trade-view__sub { color: var(--text-2); }
+.trade-view__pair { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: 1.75rem; line-height: 1.1; letter-spacing: -0.02em; }
+.trade-view__stats { display: flex; gap: var(--space-5); margin: 0; }
+.trade-view__stats dt { font-size: var(--text-sm); color: var(--text-3); }
+.trade-view__stats dd { margin: 2px 0 0; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.trade-view__stats .trade-view__r { font-size: 1.6rem; font-weight: 600; line-height: 1.1; }
+.trade-view__actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.trade-view__actions .btn.is-on { background: var(--text-1); color: var(--surface); }
+.trade-view__more { position: relative; }
+.trade-view__more > summary { list-style: none; letter-spacing: 0.1em; }
+.trade-view__more > summary::-webkit-details-marker { display: none; }
+.trade-view__menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: grid; gap: 2px; min-width: 240px; padding: var(--space-2); background: var(--surface-raised); border: 1px solid var(--divider); border-radius: var(--radius-md, 10px); box-shadow: 0 12px 32px rgb(0 0 0 / 0.3); }
+.trade-view__menu > .btn, .trade-view__menu .plan-tick .btn, .trade-view__menu .journal__delete { justify-content: flex-start; width: 100%; }
+.trade-view__menu .plan-tick, .trade-view__menu .trade-test { margin: 0; }
+.trade-view__body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: var(--space-6); padding-top: var(--space-4); }
+.trade-view__main { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
+.trade-view__side { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
+.trade-view__label { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-sm); font-weight: 500; color: var(--text-3); }
+.trade-view__main .trade-view__label { margin-top: 0; }
+.trade-view__list { margin: 0; border-radius: var(--radius-md, 10px); background: var(--surface-subtle); }
+.trade-view__list > div { display: flex; justify-content: space-between; gap: var(--space-3); padding: 10px 12px; box-shadow: inset 0 -1px 0 var(--divider); }
+.trade-view__list > div:last-child { box-shadow: none; }
+.trade-view__list dt { color: var(--text-2); }
+.trade-view__list dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.trade-view__extra > summary { cursor: pointer; padding: 6px 0; font-size: var(--text-sm); color: var(--text-3); }
+.trade-view .journal-assess { margin: 0; padding: 0; box-shadow: none; }
+.trade-view .journal-assess .segmented { justify-self: start; }
+.tag-row { display: grid; gap: 6px; margin-bottom: var(--space-3); }
+.tag-row__tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tag-row__add { padding: 2px 8px; border: 1px dashed var(--divider); border-radius: var(--radius-full); background: none; color: var(--text-3); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.tag-row__add:hover, .tag-row__add:focus-visible { color: var(--text-1); border-color: var(--text-3); }
+.tag-row.is-open { padding: var(--space-3); border-radius: var(--radius-md, 10px); background: var(--surface-subtle); justify-items: start; }
+@container (max-width: 760px) {
+  .trade-view__body { grid-template-columns: minmax(0, 1fr); }
+}
