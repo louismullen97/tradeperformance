@@ -191,6 +191,27 @@ export function TradeDetail({
   // Two steps, like the end-of-day review: details and charts, then tags.
   const [step, setStep] = useState(0);
   useEffect(() => setStep(0), [t.id]);
+  const viewRef = useRef<HTMLDivElement>(null);
+  // Changing step changes the page's height: bring the step bar back to where you read from, instead of leaving you mid-page.
+  const goTo = (n: number) => {
+    setStep(n);
+    requestAnimationFrame(() => {
+      const bar = viewRef.current?.querySelector('.week-steps');
+      if (bar && bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: 'start' });
+    });
+  };
+  const moreRef = useRef<HTMLDetailsElement>(null);
+  // The ••• menu closes on a click outside it, on Escape, or once you pick something in it.
+  useEffect(() => {
+    const close = (e: Event) => {
+      const m = moreRef.current;
+      if (!m?.open) return;
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !m.contains(e.target as Node)) m.open = false;
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => (document.removeEventListener('pointerdown', close), document.removeEventListener('keydown', close));
+  }, []);
   const canEdit = live || t.source.kind !== 'notion';
   const moment = moments && tradeMoment(t.source.recordId, momentList);
   const amount = amountOf(t);
@@ -213,7 +234,7 @@ export function TradeDetail({
   const tags = tagsOf(t);
   const custom = !(connector && live && t.source.kind === 'notion');
   return (
-    <div className="trade-view">
+    <div className="trade-view" ref={viewRef}>
       <header className="trade-view__head">
         <div className="trade-view__id">
           <span className="trade-view__meta">
@@ -252,11 +273,11 @@ export function TradeDetail({
               {edit ? 'Done' : 'Edit'}
             </button>
           )}
-          <details className="trade-view__more">
+          <details className="trade-view__more" ref={moreRef}>
             <summary className="btn btn--ghost btn--sm" aria-label="More actions">
               •••
             </summary>
-            <div className="trade-view__menu">
+            <div className="trade-view__menu" onClick={(e) => (e.target as HTMLElement).closest('button, a') && moreRef.current && (moreRef.current.open = false)}>
               {onPopOut && (
                 <button type="button" className="btn btn--ghost btn--sm" onClick={onPopOut} title="Open this trade in a window you can move and resize">
                   <Icon name="external" size={12} /> Pop out
@@ -291,7 +312,7 @@ export function TradeDetail({
           { label: 'Tags', done: reviewState(t) !== 'pending' },
         ]}
         active={step}
-        onPick={setStep}
+        onPick={goTo}
       />
       <div className="trade-view__body">
         {step === 0 && (
@@ -350,18 +371,24 @@ export function TradeDetail({
           </>
         )}
         {step === 1 && (
-          <section className="journal-assess">
-            <TradeAssessment t={t} {...editing} tidy />
-          </section>
+          // The charts stay beside the tags, so you tag from what you can see.
+          <div className="trade-view__tagging">
+            <section className="trade-view__charts">
+              <TradeImages key={`${String(t.optional.screenshots)}${shots}`} trade={t} live={live} />
+            </section>
+            <section className="journal-assess">
+              <TradeAssessment t={t} {...editing} tidy />
+            </section>
+          </div>
         )}
         <div className="week-next">
           {step > 0 && (
-            <button type="button" className="btn btn--ghost" onClick={() => setStep(0)}>
+            <button type="button" className="btn btn--ghost" onClick={() => goTo(0)}>
               Back
             </button>
           )}
           {step === 0 ? (
-            <button type="button" className="btn btn--primary" onClick={() => setStep(1)}>
+            <button type="button" className="btn btn--primary" onClick={() => goTo(1)}>
               Next: Tags
             </button>
           ) : (
