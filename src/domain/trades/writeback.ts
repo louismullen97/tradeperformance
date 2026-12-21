@@ -148,14 +148,15 @@ export class TradeSync {
     // Deleted meanwhile (e.g. notes still waiting to send when the trade was deleted): don't bring it back.
     if (!stored) return trade;
     trade = { ...trade, source: { ...trade.source, recordLastEditedTime: stored.source.recordLastEditedTime } };
-    const updated: StandardTrade = {
+    // A project trade closed here stays a test, never a live trade.
+    const [updated] = markLabTrades<StandardTrade>([{
       ...trade,
       ...(typeof profit_loss_percentage === 'number' ? { profit_loss_percentage } : {}),
       ...(typeof result_r === 'number' ? { result_r } : {}),
       // Setup is a main field, not an extra one: a changed setup counts in every setup breakdown at once.
       ...(typeof setup === 'string' && setup.trim() ? { setup: setup.trim() } : {}),
       optional: { ...trade.optional, ...optional },
-    };
+    }], trade.source.datasetId);
     await this.trades.upsertMany([updated]);
     const cols = await this.columns(trade);
     const values = Object.fromEntries(

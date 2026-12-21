@@ -9,6 +9,7 @@ import { getDimension } from '../../domain/analytics/dimensions';
 import { dailyStats, performance } from '../../domain/analytics/analytics';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { missedOnly, openOnly, takenOnly } from '../../domain/trades/status';
+import { liveOpen } from '../../domain/lab/projects';
 import { AccountsPanel } from '../accounts/AccountsPanel';
 import { hiddenAccounts, isHidden } from '../../domain/accounts/hidden';
 import { TodayPanel } from './TodayPanel';
@@ -127,7 +128,7 @@ export function OverviewPage({
   const firstRead = useRef(true);
   useEffect(() => {
     void repo.list().then((all) => {
-      setOpenTrades(openOnly(all));
+      setOpenTrades(liveOpen(openOnly(all)));
       setMissed(missedOnly(all));
       const list = takenOnly(all);
       setTrades(list);
