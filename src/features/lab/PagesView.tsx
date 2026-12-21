@@ -5,6 +5,9 @@ import type { PageStore, PageSync } from '../../sources/http/pages';
 import { LazyPageEditor } from '../../ui/LazyPageEditor';
 import { PageWindow } from '../../ui/PageWindow';
 import { PageClips } from '../clips/ClipsView';
+import { useClips } from '../clips/ClipsProvider';
+import { mediaUrl } from '../../sources/http/clips';
+import { withClips } from '../../domain/pages/publishClips';
 import { Icon } from '../../ui/primitives';
 import { ShareButton } from '../forecast/ForecastPanels';
 
@@ -125,6 +128,7 @@ function PageHome({ id }: { id: string }) {
 /** Publish a page to a read-only link, like a forecast; publishing again updates what visitors see. */
 function PageShare({ store, id }: { store: PageStore; id: string }) {
   const [shared, setShared] = useState<boolean | null>(null);
+  const clips = useClips()?.clips ?? [];
   useEffect(() => {
     let live = true;
     fetch(`/api/page-share?id=${encodeURIComponent(id)}`)
@@ -137,7 +141,7 @@ function PageShare({ store, id }: { store: PageStore; id: string }) {
   const share = async (on: boolean) => {
     const p = store.get(id);
     if (on && !p) throw new Error('Write something on the page first.');
-    const res = await fetch('/api/page-share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, on, ...(on && p && { page: { title: p.title, type: p.type, day: p.day, doc: p.doc } }) }) });
+    const res = await fetch('/api/page-share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, on, ...(on && p && { page: { title: p.title, type: p.type, day: p.day, doc: withClips(p.doc, clips.filter((c) => c.page_id === id), mediaUrl) } }) }) });
     const body = (await res.json().catch(() => ({}))) as { path?: string; error?: { message?: string } };
     if (!res.ok) throw new Error(body.error?.message ?? `Couldn't publish (HTTP ${res.status}).`);
     return body;
