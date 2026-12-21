@@ -7,7 +7,11 @@ const NEWS_KEY = 'news-cache';
 interface CacheFile {
   fetchedAt: string | null;
   events: NewsEvent[];
+  /** Last failed refresh: the feed rate-limits, and retrying on every page view keeps it blocking us. */
+  failedAt?: string;
+  error?: string;
 }
+const BACKOFF_MS = 15 * 60 * 1000;
 
 /**
  * Accumulating news cache. Each refresh merges the provider's events into what
@@ -40,6 +44,7 @@ export class NewsCache {
     const state = await this.load();
     const age = state.fetchedAt ? this.now() - Date.parse(state.fetchedAt) : Infinity;
     if (age < this.ttlMs) return;
+    if (state.failedAt && this.now() - Date.parse(state.failedAt) < BACKOFF_MS) throw new Error(state.error ?? 'News refresh failed');
     this.inflight ??= (async () => {
       try {
         const fresh = await this.provider.fetchEvents();
@@ -47,6 +52,10 @@ export class NewsCache {
         for (const e of fresh) byId.set(e.id, e);
         this.state = { fetchedAt: new Date(this.now()).toISOString(), events: [...byId.values()].sort((a, b) => a.datetime.localeCompare(b.datetime)) };
         await this.store.put(NEWS_KEY, JSON.stringify(this.state));
+      } catch (e) {
+        this.state = { ...state, failedAt: new Date(this.now()).toISOString(), error: e instanceof Error ? e.message : 'News refresh failed' };
+        await this.store.put(NEWS_KEY, JSON.stringify(this.state)).catch(() => {});
+        throw e;
       } finally {
         this.inflight = null;
       }

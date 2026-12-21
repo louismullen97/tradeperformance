@@ -187,8 +187,9 @@ export async function handleNotionApi(request: Request, path: string, config: No
       }
       if (path === '/lab-project') {
         const r = body as { journalDataSourceId?: string; name?: string } | null;
-        if (!NOTION_ID.test(r?.journalDataSourceId ?? '') || typeof r?.name !== 'string' || !/^[\w &/().'+-]{1,60}$/.test(r.name.trim()))
-          return json(400, { error: { code: 'bad_request', message: 'Expected { journalDataSourceId, name }.' } });
+        // Any plain text name (e.g. "Price breaks 50% back in"), up to 60 characters, no control characters.
+        if (!NOTION_ID.test(r?.journalDataSourceId ?? '') || typeof r?.name !== 'string' || !/^[^\u0000-\u001f]{1,60}$/.test(r.name.trim()))
+          return json(400, { error: { code: 'bad_request', message: 'Give the project a name of up to 60 characters.' } });
         return json(200, await createLabDatabase(client, { journalDataSourceId: r!.journalDataSourceId!, name: r!.name.trim() }));
       }
       if (path === '/columns') {
