@@ -43,8 +43,9 @@ export function BulkBar({ picked, all, sync, connector, editing, live, onDone, o
     }
   };
   const each = (changes: (t: StandardTrade) => Record<string, string | string[]>, what: string) => {
-    for (const t of picked) editing.onEdit(t, changes(t));
-    setNote(`${what} ${picked.length} trade${picked.length === 1 ? '' : 's'}.`);
+    const label = `${what} ${picked.length} trade${picked.length === 1 ? '' : 's'}`;
+    editing.onEditAll(picked, changes, label);
+    setNote(`${label}.`);
   };
   return (
     <div className="bulk-bar" role="region" aria-label="Selected trades">

@@ -21,6 +21,8 @@ export interface TradeEditing {
   syncState: (t: StandardTrade) => SyncState | 'synced';
   /** `columns`: values for unmapped columns by column id (the journal's own tag categories). */
   onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>, columns?: Record<string, TradeFieldValue>) => void;
+  /** The same kind of change on many trades, with one Undo that puts every one back. */
+  onEditAll: (trades: StandardTrade[], changes: (t: StandardTrade) => Record<string, TradeFieldValue>, label: string) => void;
   onRetry: () => void;
   onOverwrite: (t: StandardTrade) => void;
 }
@@ -94,11 +96,10 @@ export function useTradeEditing(
     const updated = await sync.edit(t, all, (k, v) => (meta.fixed.has(k) ? undefined : meta.percent.has(k) && typeof v === 'number' ? v / 100 : v), columns);
     setAll((prev) => (prev ? prev.map((x) => (x.id === t.id ? updated : x)) : prev));
     // Typing in notes saves every second or so: no undo toast for that.
-    if (undoable && !Object.keys(changes).every((k) => ['trade_notes', 'lesson', 'observations'].includes(k))) {
-      // What each changed field held before, to put back (custom categories by column id aren't undone).
-      const before = Object.fromEntries(Object.keys(all).map((k) => [k, (MAIN_KEYS.includes(k) ? (t as unknown as Record<string, TradeFieldValue>)[k] : t.optional[k]) ?? null]));
-      offerUndo(`Saved ${t.currency_pair}`, () => void apply(updated, before));
-    }
+    // What each changed field held before, to put back (custom categories by column id aren't undone).
+    const before = Object.fromEntries(Object.keys(all).map((k) => [k, (MAIN_KEYS.includes(k) ? (t as unknown as Record<string, TradeFieldValue>)[k] : t.optional[k]) ?? null]));
+    if (undoable && !Object.keys(changes).every((k) => ['trade_notes', 'lesson', 'observations'].includes(k))) offerUndo(`Saved ${t.currency_pair}`, () => void apply(updated, before));
+    return { updated, before };
   };
 
   return {
@@ -106,6 +107,13 @@ export function useTradeEditing(
     fields: meta.fields,
     syncState: (t) => sync.stateOf(t.id),
     onEdit: (t, changes, columns) => void apply(t, changes, columns, true),
+    onEditAll: (trades, changes, label) =>
+      void (async () => {
+        const done: { updated: StandardTrade; before: Record<string, TradeFieldValue> }[] = [];
+        // One after another: each edit reads the stored trade, and the Notion queue sends them in order.
+        for (const t of trades) done.push(await apply(t, changes(t)));
+        offerUndo(label, () => void (async () => { for (const d of done) await apply(d.updated, d.before); })());
+      })(),
     onRetry: () => void sync.flush(),
     onOverwrite: (t) => void sync.flush(t.id),
   };
