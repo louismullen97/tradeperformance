@@ -96,7 +96,8 @@ const SUB_LABEL: Record<string, string> = { tags: 'Tags', flow: 'Flow', day: 'Da
 export const NOTION_SYNCED = 'tradelens:notion-synced';
 
 /** True while the user is typing or has a dialog open, so the page shouldn't be swapped under them. */
-const busy = () => document.querySelector('dialog[open]') !== null || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName ?? '');
+// An open trade in the journal counts too: redrawing would close it and jump to the top.
+const busy = () => document.querySelector('dialog[open], .trade-view') !== null || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName ?? '');
 
 /** Set in a window opened by the forecast's Pop out: the day it shows. */
 const POPPED_FORECAST = /^\d{4}-\d{2}-\d{2}$/.test(new URLSearchParams(location.search).get('forecast') ?? '') ? new URLSearchParams(location.search).get('forecast')! : null;
