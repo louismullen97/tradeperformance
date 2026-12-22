@@ -84,7 +84,7 @@ function TagRow({ f, options, value, onChange, suggested }: { f: Picker; options
           </span>
         ))}
         <button type="button" className="tag-row__add" onClick={() => setOpen(true)}>
-          {value.length ? 'Change' : '+ Add'}
+          {value.length ? '+ Add more' : '+ Add'}
         </button>
       </div>
     </div>
@@ -177,6 +177,10 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
             <h4 className="trade-view__label">Technicals</h4>
             {tech({ key: 'pre_positive_tags', label: 'Positive', tone: pos }, 'post_positive_tags')}
             {tech({ key: 'pre_negative_tags', label: 'Negative', tone: neg }, 'post_negative_tags')}
+          </div>
+          <div className="trade-view__group">
+            <h4 className="trade-view__label">Management</h4>
+            <TagRow f={{ key: 'management_tags', label: 'Management', tone: () => 'neutral' }} options={options.management_tags ?? []} value={listOf(t.optional.management_tags)} onChange={(v) => onEdit(t, { management_tags: v })} suggested={history && setupTags(history.filter((x) => x.id !== t.id), 'management_tags', t.setup)} />
           </div>
           <div className="trade-view__group">
             <h4 className="trade-view__label">Psychology</h4>

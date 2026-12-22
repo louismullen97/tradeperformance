@@ -10,8 +10,8 @@ import { uniqueNoCase } from '../../domain/text/uniqueNoCase';
 import { offerUndo } from '../../ui/UndoToast';
 
 /** Columns the trade page adds to a Notion journal the first time they're used. */
-const ADDABLE: Record<string, string> = { during_psychology_tags: 'During-trade psychology' };
-const CARD_FIELDS = [...TAG_FIELDS, 'during_psychology_tags', 'technical_tags', 'psychology_tags', 'behaviour_tags', 'technical_review_tags', 'psychology_review_tags'];
+const ADDABLE: Record<string, string> = { during_psychology_tags: 'During-trade psychology', management_tags: 'Management tags' };
+const CARD_FIELDS = [...TAG_FIELDS, 'during_psychology_tags', 'management_tags', 'technical_tags', 'psychology_tags', 'behaviour_tags', 'technical_review_tags', 'psychology_review_tags'];
 
 export interface TradeEditing {
   /** Known tags per field key (journal options plus tags already used). */
