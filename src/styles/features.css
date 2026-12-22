@@ -5735,6 +5735,17 @@ span.page-lessons__chip { cursor: default; }
 /* A trade popped out of the Journal: one column, notes first, the page scrolls as one. */
 .trade-page { padding-block: var(--space-3) var(--space-5); }
 .trade-page .trade-view { padding-inline: 0; }
+/* The pop-out as one page: details as a Notion-like list (label, then value), then charts, notes and tags. */
+.trade-view__props { display: grid; margin: 0; }
+.trade-view__props > div { display: grid; grid-template-columns: minmax(110px, 180px) minmax(0, 1fr); gap: var(--space-3); padding: 7px 0; }
+.trade-view__props dt { color: var(--text-2); }
+.trade-view__props dd { margin: 0; overflow-wrap: anywhere; }
+.trade-page__nav { display: inline-flex; align-items: center; gap: 4px; }
+.trade-page.is-from-right { animation: trade-slide-r .18s ease-out; }
+.trade-page.is-from-left { animation: trade-slide-l .18s ease-out; }
+@keyframes trade-slide-r { from { opacity: 0; transform: translateX(24px); } }
+@keyframes trade-slide-l { from { opacity: 0; transform: translateX(-24px); } }
+@media (prefers-reduced-motion: reduce) { .trade-page.is-from-right, .trade-page.is-from-left { animation: none; } }
 
 .preview-table tr.is-clickable { cursor: pointer; }
 

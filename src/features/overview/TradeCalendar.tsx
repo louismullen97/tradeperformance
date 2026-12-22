@@ -287,7 +287,8 @@ export function TradeCalendar({ year, month, days, metric, metrics, selected, to
 
       {(monthHasNews || newsError) && (
         <footer className="calendar__legend">
-          {newsError && <span className="muted">{monthHasNews ? 'Latest news' : 'News'} couldn't load ({newsError}); it tries again shortly.</span>}
+          {/* The feed rate-limits (HTTP 429) often; the last news it gave still shows, so only say so when there's none. */}
+          {newsError && !monthHasNews && <span className="muted">News couldn't load right now; it tries again shortly.</span>}
           {monthHasNews && weeks.flat().some((d) => d && news?.get(d)?.some((n) => !n.expected)) && (
             <span>
               <span className="news-dot news-dot--inline" aria-hidden="true" /> High-impact economic news

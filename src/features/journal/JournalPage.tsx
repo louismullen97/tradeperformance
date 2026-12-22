@@ -158,7 +158,7 @@ export const detailFields = (trades: StandardTrade[], scope?: ProjectScope) =>
       !f.required &&
       ![
         'trade_notes', 'trading_plan', 'lessons', 'strategy', 'entry_price', 'exit_price', 'profit_loss_amount', 'management_style', ...TAG_FIELDS, 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
-        'technical_review_tags', 'psychology_review_tags', 'during_psychology_tags', 'review_rating', 'lesson', 'observations', 'review_status', 'trade_status', 'missed_reason', 'trade_location', 'trade_source',
+        'technical_review_tags', 'psychology_review_tags', 'during_psychology_tags', 'management_tags', 'review_rating', 'lesson', 'observations', 'review_status', 'trade_status', 'missed_reason', 'trade_location', 'trade_source',
       ].includes(f.key) &&
       // A project's tests: only the details its tests use (no account, no "—" rows for live-only fields).
       !(scope && (f.key === 'account' || f.key === 'trade_source' || !trades.some((t) => t.optional[f.key] !== undefined && t.optional[f.key] !== null && t.optional[f.key] !== ''))),
@@ -166,8 +166,10 @@ export const detailFields = (trades: StandardTrade[], scope?: ProjectScope) =>
 
 /** A trade's page: photos, notes, details, tags and assessment. Shown under its journal row, or in a window over any page. */
 export function TradeDetail({
-  t, live, sync, editing, scope, trades, moments, momentList = [], reload, fields, onPopOut, pages, connector, onNext, onPrev, everyTrade,
+  t, live, sync, editing, scope, trades, moments, momentList = [], reload, fields, onPopOut, pages, connector, onNext, onPrev, everyTrade, page,
 }: {
+  /** The pop-out: one page like Notion's (details as a list, then charts, notes and tags), no steps. */
+  page?: boolean;
   /** In the review backlog: the trade before this one. */
   onPrev?: () => void;
   connector?: DataSourceConnector;
@@ -220,6 +222,8 @@ export function TradeDetail({
       const el = e.target as HTMLElement | null;
       if (el?.closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('dialog[open]:not(.page-window)')) return;
       if (!viewRef.current?.isConnected) return;
+      // With the pop-out open, only it answers keys (the row under it would move too).
+      if (document.querySelector('.page-window') && !viewRef.current.closest('.page-window')) return;
       const k = keys.current;
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') return (e.preventDefault(), k.done());
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -329,13 +333,59 @@ export function TradeDetail({
               <DeleteTrade t={t} sync={sync} live={live} onDeleted={reload} />
             </div>
           </details>
-          {onNext && (
+          {onNext && !page && (
             <button type="button" className="btn btn--primary btn--sm" onClick={onNext}>
               Next trade <Icon name="chevronRight" size={12} />
             </button>
           )}
         </div>
       </header>
+      {page && (
+        <div className="trade-view__body">
+          {edit ? (
+            <EditDetails t={t} trades={trades} editing={editing} onDone={() => setEdit(false)} />
+          ) : (
+            <dl className="trade-view__props">
+              <div>
+                <dt>Setup</dt>
+                <dd>{t.setup || <span className="muted">—</span>}</dd>
+              </div>
+              {t.optional.direction ? (
+                <div>
+                  <dt>Direction</dt>
+                  <dd>{formatOptional(t.optional.direction, 'direction')}</dd>
+                </div>
+              ) : null}
+              {[...tradeRows, ...contextRows].map(row)}
+              {custom &&
+                Object.entries(tags.custom).map(([label, values]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{values.join(', ')}</dd>
+                  </div>
+                ))}
+              {moreRows.map(row)}
+            </dl>
+          )}
+          <section>
+            <h3 className="trade-view__label">Charts</h3>
+            <TradeImages key={`${String(t.optional.screenshots)}${shots}`} trade={t} live={live} />
+            {canEdit && <AddPhotos trade={t} live={live} paste={edit} onEdit={editing.onEdit} onAdded={() => setShots((n) => n + 1)} />}
+          </section>
+          <section className="trade-view__notes">
+            <h3 className="trade-view__label">Notes &amp; lessons</h3>
+            <TradeNotes t={t} sync={sync} onEdit={editing.onEdit} />
+            <LessonChip t={t} all={trades ?? []} onEdit={editing.onEdit} />
+            {!scope && connector && <Categories t={t} sync={sync} connector={connector} editing={editing} live={live} />}
+          </section>
+          <section className="journal-assess">
+            <h3 className="trade-view__label">Tags</h3>
+            <TradeAssessment t={t} {...editing} tidy history={trades} />
+          </section>
+        </div>
+      )}
+      {!page && (
+        <>
       <StepBar
         label="Trade steps"
         steps={[
@@ -432,6 +482,8 @@ export function TradeDetail({
           )}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }
@@ -468,6 +520,7 @@ export function JournalPage({
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'trade_date', dir: -1 });
   const [expanded, setExpanded] = useState<string | null>(openId ?? null);
   const [popped, setPopped] = useState<string | null>(null);
+  const [slide, setSlide] = useState(0); // which way the pop-out last moved, for its slide-in
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const pick = (id: string) => setPicked((p) => (p.has(id) ? (p.delete(id), new Set(p)) : new Set(p.add(id))));
   // Fewer columns: date, pair, setup, result and review; remembered in this browser.
@@ -818,11 +871,38 @@ export function JournalPage({
 
       {(() => {
         const p = popped && trades.find((x) => x.id === popped);
+        // Flick through the journal as it's filtered and sorted, like a carousel.
+        const i = p ? visible.findIndex((x) => x.id === p.id) : -1;
+        const go = (d: number) => {
+          const n = visible[i + d];
+          return n ? () => (setSlide(d), setPopped(n.id)) : undefined;
+        };
+        const prev = go(-1);
+        const next = go(1);
         return (
           p && (
-            <PageWindow open title={`${p.currency_pair} · ${p.setup} · ${fmtDate(p.trade_date)}`} onClose={() => setPopped(null)}>
-              <div className="moment-page trade-page">
-                <TradeDetail t={p} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} pages={pages} connector={connector} everyTrade={allOpen.current} />
+            <PageWindow
+              open
+              title={`${p.currency_pair} · ${p.setup} · ${fmtDate(p.trade_date)}`}
+              onClose={() => setPopped(null)}
+              tools={
+                i >= 0 && (
+                  <span className="trade-page__nav">
+                    <button type="button" className="icon-btn" aria-label="Trade before" disabled={!prev} onClick={prev}>
+                      <Icon name="chevronRight" size={14} className="flip-x" />
+                    </button>
+                    <span className="small muted num">
+                      {i + 1} / {visible.length}
+                    </span>
+                    <button type="button" className="icon-btn" aria-label="Trade after" disabled={!next} onClick={next}>
+                      <Icon name="chevronRight" size={14} />
+                    </button>
+                  </span>
+                )
+              }
+            >
+              <div key={p.id} className={`moment-page trade-page ${slide > 0 ? 'is-from-right' : slide < 0 ? 'is-from-left' : ''}`}>
+                <TradeDetail page t={p} live={live} sync={sync} editing={editing} scope={scope} trades={trades} moments={moments} momentList={momentList} reload={reload} fields={optionalKeys} pages={pages} connector={connector} everyTrade={allOpen.current} onNext={next} onPrev={prev} />
               </div>
             </PageWindow>
           )

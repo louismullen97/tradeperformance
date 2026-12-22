@@ -235,6 +235,16 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
     example: 'Watched every tick',
   },
   {
+    key: 'management_tags',
+    label: 'Management tags',
+    description: 'How you managed the open trade (moved SL to breakeven, partials taken, closed early).',
+    required: false,
+    valueKind: 'string_list',
+    group: 'meta',
+    aliases: ['Management tags', 'Trade management tags'],
+    example: 'Moved SL to breakeven',
+  },
+  {
     key: 'post_positive_tags',
     label: 'Post-trade positive technicals',
     description: 'After the trade: what you did well technically (good entry, good SL placement).',

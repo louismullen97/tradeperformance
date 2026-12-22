@@ -79,12 +79,12 @@ export function OverviewPage({
   const [, setDay] = useState(todayIso);
   useEffect(() => {
     const check = () => setDay(todayIso());
-    const toMidnight = new Date().setHours(24, 0, 1, 0) - Date.now();
-    const t = setTimeout(check, toMidnight);
+    // Every minute, not one timer to midnight: that timer stalls while a laptop sleeps, and a dock app may never be hidden.
+    const t = setInterval(check, 60_000);
     document.addEventListener('visibilitychange', check);
     addEventListener('focus', check);
-    return () => (clearTimeout(t), document.removeEventListener('visibilitychange', check), removeEventListener('focus', check));
-  });
+    return () => (clearInterval(t), document.removeEventListener('visibilitychange', check), removeEventListener('focus', check));
+  }, []);
   const accountNames = useMemo(() => {
     const hidden = hiddenAccounts();
     return [...new Set((allTrades ?? []).flatMap(accountsOf))].filter((a) => !isHidden(a, hidden)).sort((a, b) => a.localeCompare(b));
