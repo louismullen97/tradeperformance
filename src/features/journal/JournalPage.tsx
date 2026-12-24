@@ -158,7 +158,7 @@ export const detailFields = (trades: StandardTrade[], scope?: ProjectScope) =>
       !f.required &&
       ![
         'trade_notes', 'trading_plan', 'lessons', 'strategy', 'entry_price', 'exit_price', 'profit_loss_amount', 'management_style', ...TAG_FIELDS, 'behaviour_tags', 'technical_tags', 'positive_tags', 'negative_tags', 'psychology_tags', 'tags',
-        'technical_review_tags', 'psychology_review_tags', 'during_psychology_tags', 'management_tags', 'review_rating', 'lesson', 'observations', 'review_status', 'trade_status', 'missed_reason', 'trade_location', 'trade_source',
+        'technical_review_tags', 'psychology_review_tags', 'during_psychology_tags', 'management_tags', 'screenshots', 'review_rating', 'lesson', 'observations', 'review_status', 'trade_status', 'missed_reason', 'trade_location', 'trade_source',
       ].includes(f.key) &&
       // A project's tests: only the details its tests use (no account, no "—" rows for live-only fields).
       !(scope && (f.key === 'account' || f.key === 'trade_source' || !trades.some((t) => t.optional[f.key] !== undefined && t.optional[f.key] !== null && t.optional[f.key] !== ''))),
@@ -262,7 +262,7 @@ export function TradeDetail({
     );
   };
   const shown = fields.filter((f) => f.key !== 'direction');
-  const group = (keys: string[]) => shown.filter((f) => keys.includes(f.key));
+  const group = (keys: string[]) => keys.flatMap((k) => shown.filter((f) => f.key === k));
   const tradeRows = group(TRADE_KEYS);
   const contextRows = group(CONTEXT_KEYS);
   const moreRows = shown.filter((f) => !TRADE_KEYS.includes(f.key) && !CONTEXT_KEYS.includes(f.key));
@@ -280,6 +280,7 @@ export function TradeDetail({
           <h2 className="trade-view__pair">
             {t.currency_pair}
             {t.optional.direction ? <span className="badge">{formatOptional(t.optional.direction, 'direction')}</span> : null}
+            {!scope && <span className={`badge ${STATE_BADGE[reviewState(t)]}`}>{REVIEW_STATUS[reviewState(t)]}</span>}
           </h2>
           {sub && <span className="trade-view__sub">{sub}</span>}
         </div>
@@ -301,8 +302,6 @@ export function TradeDetail({
           </div>
         </dl>
         <div className="trade-view__actions">
-          {!scope && <span className={`badge ${STATE_BADGE[reviewState(t)]}`}>{REVIEW_STATUS[reviewState(t)]}</span>}
-          {!scope && connector && live && <AddToTest t={t} sync={sync} connector={connector} all={everyTrade} onAdded={reload} />}
           {canEdit && (
             <button type="button" className={`btn btn--sm ${edit ? 'is-on' : 'btn--ghost'}`} aria-pressed={edit} onClick={() => setEdit((e) => !e)}>
               {edit ? 'Done' : 'Edit'}
@@ -377,6 +376,11 @@ export function TradeDetail({
             <TradeNotes t={t} sync={sync} onEdit={editing.onEdit} />
             <LessonChip t={t} all={trades ?? []} onEdit={editing.onEdit} />
             {!scope && connector && <Categories t={t} sync={sync} connector={connector} editing={editing} live={live} />}
+            {!scope && connector && live && (
+              <div className="trade-view__test">
+                <AddToTest t={t} sync={sync} connector={connector} all={everyTrade} onAdded={reload} />
+              </div>
+            )}
           </section>
           <section className="journal-assess">
             <h3 className="trade-view__label">Tags</h3>
@@ -448,6 +452,11 @@ export function TradeDetail({
           <TradeNotes t={t} sync={sync} onEdit={editing.onEdit} />
           <LessonChip t={t} all={trades ?? []} onEdit={editing.onEdit} />
           {!scope && connector && <Categories t={t} sync={sync} connector={connector} editing={editing} live={live} />}
+          {!scope && connector && live && (
+            <div className="trade-view__test">
+              <AddToTest t={t} sync={sync} connector={connector} all={everyTrade} onAdded={reload} />
+            </div>
+          )}
         </section>
           </>
         )}
@@ -871,10 +880,11 @@ export function JournalPage({
 
       {(() => {
         const p = popped && trades.find((x) => x.id === popped);
-        // Flick through the journal as it's filtered and sorted, like a carousel.
-        const i = p ? visible.findIndex((x) => x.id === p.id) : -1;
+        // Flick through the journal as filtered, oldest first, like a carousel.
+        const order = [...visible].sort((a, b) => a.trade_date.localeCompare(b.trade_date) || a.id.localeCompare(b.id));
+        const i = p ? order.findIndex((x) => x.id === p.id) : -1;
         const go = (d: number) => {
-          const n = visible[i + d];
+          const n = order[i + d];
           return n ? () => (setSlide(d), setPopped(n.id)) : undefined;
         };
         const prev = go(-1);
@@ -892,7 +902,7 @@ export function JournalPage({
                       <Icon name="chevronRight" size={14} className="flip-x" />
                     </button>
                     <span className="small muted num">
-                      {i + 1} / {visible.length}
+                      {i + 1} / {order.length}
                     </span>
                     <button type="button" className="icon-btn" aria-label="Trade after" disabled={!next} onClick={next}>
                       <Icon name="chevronRight" size={14} />

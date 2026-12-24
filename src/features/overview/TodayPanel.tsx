@@ -9,7 +9,7 @@ import { momentLabel, momentsOn, momentTime, type Moment } from '../../domain/mo
 import { DAILY_TAGS, emptyDaily, hasContent, type DailyRepository, type DailyReview } from '../../domain/review/daily';
 import { dayChecklist, needsReflection, reviewDaySteps, type DayRow } from '../../domain/review/today';
 import type { StandardTrade } from '../../domain/trades/types';
-import { fmtR, signTone } from '../../ui/primitives';
+import { fmtR, Icon, signTone } from '../../ui/primitives';
 import type { ForecastAccess } from '../forecast/ForecastDialog';
 import { saveDaily } from '../review/DailyReviewPage';
 import { habitsOn, loadHabits, saveHabits, type Habits } from '../../domain/habits/habits';
@@ -44,7 +44,7 @@ const ICONS = {
  * shows a glimpse inside. Amber = still to do, a tick = done, green = a trade is open.
  */
 export function TodayPanel({
-  today,
+  today: now,
   taken,
   missed = [],
   open,
@@ -70,6 +70,11 @@ export function TodayPanel({
   /** Flow check-ins through the day (the daily review averages them). */
   flow?: { repo: FlowRepository; sync: TradeSync };
 }) {
+  // ‹ › look at another day (its moments, habits, tags); a new day starts back on today.
+  const [offset, setOffset] = useState(0);
+  useEffect(() => setOffset(0), [now]);
+  const today = offset ? new Date(Date.parse(`${now}T12:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10) : now;
+  const dayName = offset === 0 ? 'Today' : offset === -1 ? 'Yesterday' : offset === 1 ? 'Tomorrow' : new Date(`${today}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
   const [checkins, setCheckins] = useState<FlowEntry[]>([]);
   useEffect(() => void flow?.repo.list().then((l) => setCheckins(l.filter((e) => e.date === today))), [flow?.repo, today]);
   const flowAvg = dailyFlow(checkins).get(today)?.avg ?? null;
@@ -156,9 +161,13 @@ export function TodayPanel({
     .slice(0, 6);
   // Tags stay in place while you tick them, so the row doesn't jump under your finger or lose an unticked tag.
   const shown = useRef<{ g: Group; t: string }[]>([]);
+  const shownDay = useRef(today);
+  if (shownDay.current !== today) (shown.current = [], (shownDay.current = today));
   if (review && usage) for (const x of [...dayTags, ...suggest]) if (!shown.current.some((s) => s.g === x.g && s.t === x.t)) shown.current.push(x);
 
   const [habits, setHabits] = useState(loadHabits);
+  // A new day re-reads them, so ticks saved on another device since show too.
+  useEffect(() => setHabits(loadHabits()), [now]);
   const setHabitsSaved = (h: Habits) => (setHabits(h), saveHabits(h));
   const habitsToday = habitsOn(habits, today);
   const habitsLeft = habitsToday.filter((x) => !habits.done[today]?.includes(x.id)).length;
@@ -179,7 +188,20 @@ export function TodayPanel({
   return (
     <section className="panel today-panel" aria-label="Today">
       <header className="today-panel__head">
-        <h2 className="today-panel__title">Today</h2>
+        <span className="today-panel__day">
+          <button type="button" className="icon-btn" aria-label="Day before" onClick={() => setOffset((o) => o - 1)}>
+            <Icon name="chevronRight" size={14} className="flip-x" />
+          </button>
+          <h2 className="today-panel__title">{dayName}</h2>
+          <button type="button" className="icon-btn" aria-label="Day after" disabled={offset >= 1} onClick={() => setOffset((o) => o + 1)}>
+            <Icon name="chevronRight" size={14} />
+          </button>
+          {offset !== 0 && (
+            <button type="button" className="link small" onClick={() => setOffset(0)}>
+              Back to today
+            </button>
+          )}
+        </span>
         <span className={`today-panel__left ${left ? '' : 'is-done'}`}>{left ? `${left} to do` : 'All done'}</span>
         <button type="button" className="link small today-panel__edit" aria-expanded={customising} onClick={() => setCustomising((c) => !c)}>
           {customising ? 'Done' : 'Customise'}
