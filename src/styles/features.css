@@ -3825,6 +3825,8 @@ button.highlight:hover {
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-tight);
 }
+.today-panel__day { display: inline-flex; align-items: center; gap: 2px; }
+.today-panel__day .link { margin-left: var(--space-2); }
 .today-panel__left {
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -5919,3 +5921,28 @@ span.page-lessons__chip { cursor: default; }
 .undo-toast { position: fixed; left: 50%; bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px)); z-index: 1000; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-full); background: var(--surface-raised); border: 1px solid var(--divider); box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); }
 .trade-view__keys { margin-right: auto; }
 @container (max-width: 720px) { .trade-view__keys { display: none; } }
+
+/* Trade page: one quiet type scale and one size for each kind of control, like a native app.
+   13px for labels, tags and small controls · 15px for values and writing · 17px stats · 22px the pair. */
+.trade-view { font-size: 0.9375rem; line-height: 1.45; }
+.trade-view__meta, .trade-view__sub, .trade-view__label, .trade-view .label,
+.trade-view__stats dt, .trade-view__props dt, .trade-view__list dt, .trade-view .small { font-size: 0.8125rem; }
+.trade-view__label, .trade-view .tag-row > .label { margin: 0 0 6px; font-weight: 600; color: var(--text-3); letter-spacing: 0; text-transform: none; }
+.trade-view__pair { font-size: 1.375rem; font-weight: 600; letter-spacing: -0.01em; gap: 8px; }
+.trade-view__stats dd { font-size: 1.0625rem; }
+.trade-view__props dd, .trade-view__list dd, .trade-view textarea, .trade-view .input:not(.input--sm) { font-size: 0.9375rem; }
+.trade-view .badge, .trade-view .tag, .trade-view .tag-row__add { height: 24px; padding: 0 10px; border-radius: 999px; font-size: 0.8125rem; line-height: 1; }
+.trade-view .btn--sm, .trade-view .input--sm, .trade-view .trade-test select { height: 30px; font-size: 0.8125rem; }
+.trade-view__props > div, .trade-view__list > div { min-height: 34px; align-items: center; padding-block: 6px; }
+.trade-view__body { gap: var(--space-5); }
+.trade-view__body > section, .trade-view__notes { display: grid; gap: var(--space-2); }
+.trade-view__head { gap: var(--space-3) var(--space-5); }
+.trade-view__actions { gap: var(--space-2); }
+.trade-view__test { padding-top: var(--space-2); }
+.trade-view__test .trade-test { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.trade-view__test .trade-test select { width: auto; min-width: 12rem; }
+.trade-view .tag-row { gap: 6px; margin-bottom: var(--space-3); }
+.trade-view .tag-row__tags { gap: 6px; }
+/* The edit form: the account chips take a full row, so the boxes around them stay one even grid. */
+.trade-edit .field:has(.daily-field) { grid-column: 1 / -1; }
+.trade-edit .label { font-size: 0.8125rem; color: var(--text-3); }

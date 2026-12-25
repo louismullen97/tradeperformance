@@ -16,13 +16,31 @@ import type { TradeEditing } from '../review/useTradeEditing';
 const MAIN = ['currency_pair', 'trade_date', 'setup', 'risk_percentage', 'profit_loss_percentage'] as const;
 type Main = (typeof MAIN)[number];
 /** Everything a quick log can get wrong, in the order it was logged. */
-const EDITABLE = ['currency_pair', 'direction', 'trade_date', 'setup', 'risk_percentage', 'stop_loss_pips', 'profit_loss_percentage', 'account', 'timeframe', 'entry_type', 'trading_session', 'trade_grade', 'management_style', 'entry_price', 'exit_price', 'date_closed', 'missed_reason'];
+const EDITABLE = ['currency_pair', 'direction', 'trade_date', 'setup', 'timeframe', 'entry_type', 'stop_loss_pips', 'risk_percentage', 'profit_loss_percentage', 'account', 'trading_session', 'trade_grade', 'management_style', 'entry_price', 'exit_price', 'date_closed', 'missed_reason'];
 
 /** "CTI [1], Leveraged" or a list → each account on its own. */
 export const accountsOf = (v: TradeFieldValue) => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v ? v.split(/\s*,\s*/) : []).filter(Boolean);
 
 const valueOf = (t: StandardTrade, k: string): TradeFieldValue => ((MAIN as readonly string[]).includes(k) ? t[k as Main] : t.optional[k]) ?? null;
 const same = (a: TradeFieldValue, b: TradeFieldValue) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** Setup as a list of your setups; "New setup…" swaps in a box to type one. */
+function SetupPick({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+  const list = value && !options.includes(value) ? [value, ...options] : options;
+  const [typing, setTyping] = useState(!list.length);
+  if (typing) return <input className="input input--sm" autoFocus value={value} placeholder="New setup" onChange={(e) => onChange(e.target.value)} />;
+  return (
+    <select className="input input--sm" value={value} onChange={(e) => (e.target.value === '\u0000new' ? (setTyping(true), onChange('')) : onChange(e.target.value))}>
+      <option value="">—</option>
+      {list.map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+      <option value={'\u0000new'}>+ New setup…</option>
+    </select>
+  );
+}
 
 /** The trade's details as a form: fix the pair, setup, timeframe, entry type, stop loss… without going to Notion. */
 export function EditDetails({ t, trades, editing, onDone }: { t: StandardTrade; trades: StandardTrade[]; editing: TradeEditing; onDone: () => void }) {
@@ -65,7 +83,9 @@ export function EditDetails({ t, trades, editing, onDone }: { t: StandardTrade; 
               <input className="input input--sm" type="number" step="any" value={v === null ? '' : String(v)} onChange={(e) => set(k, e.target.value === '' ? null : Number(e.target.value))} />
             ) : def.valueKind === 'date' ? (
               <input className="input input--sm" type="date" value={String(v ?? '').slice(0, 10)} onChange={(e) => set(k, e.target.value)} />
-            ) : opts(k).length && k !== 'setup' ? (
+            ) : k === 'setup' ? (
+              <SetupPick value={String(v ?? '')} options={opts(k)} onChange={(x) => set(k, x)} />
+            ) : opts(k).length ? (
               <select className="input input--sm" value={String(v ?? '')} onChange={(e) => set(k, e.target.value)}>
                 <option value="">—</option>
                 {opts(k).map((o) => (
