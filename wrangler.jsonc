@@ -1,7 +1,7 @@
 {
   // Cloudflare Worker config. See DEPLOY.md.
   // "name" must match the Worker's name in the Cloudflare dashboard.
-  // This is the dev-test branch: it deploys to the separate 2027 TEST Worker, never the live app.
+  // This is the dev-test branch: it deploys to the separate TEST Worker, never the live app.
   // (The live Worker, "tradeperformance", deploys from main.) Change this back to "tradeperformance"
   // when merging into main.
   "name": "tradelens-staging",
