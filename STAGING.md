@@ -1,13 +1,13 @@
-# The 2027 test site
+# The Taurus test site
 
 Two copies of Tradelens run side by side:
 
-| | Live (2026) | Test (2027) |
+| | Taurus live site | Taurus test site |
 | --- | --- | --- |
 | Git branch | `main` | `dev-2027` |
 | Cloudflare Worker | `tradeperformance` | `tradelens-staging` |
 | Notion | Falcon Trading Center (your real journal) | The Tradelens workspace (test copy only) |
-| Banner | none | "2027 test site" on every page |
+| Banner | none | "Taurus test site" on every page |
 
 New features are built on `dev-2027` and deploy only to the test Worker. Bug fixes go to
 `main` first and are merged into `dev-2027` so both stay current. When a feature is ready,
