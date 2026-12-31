@@ -269,6 +269,7 @@ export function TagAnalysis({
                   <th className="num tag-wide">Trades</th>
                   <th className="tag-wide">Win rate with tag</th>
                   <th className="num">Avg R</th>
+                  <th className="num">Total R</th>
                 </tr>
               </thead>
               <tbody>
@@ -301,6 +302,7 @@ export function TagAnalysis({
                         </div>
                       </td>
                       <td className={`num ${signTone(r.avgRWith)}`}>{fmtR(r.avgRWith)}</td>
+                      <td className={`num ${signTone(r.totalRWith)}`}>{fmtR(r.totalRWith)}</td>
                     </tr>
                   );
                 })}
