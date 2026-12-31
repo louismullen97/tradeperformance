@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } fr
 import type { TradeRepository } from '../../domain/trades/repository';
 import { backtestOnly, tradeStatus, type TradeStatus } from '../../domain/trades/status';
 import { dedupeTrades } from '../../domain/trades/dedupe';
-import { HQ_RATING, isHQ } from '../../domain/trades/hq';
+import { isHQ } from '../../domain/trades/hq';
 import type { StandardTrade } from '../../domain/trades/types';
 import { testQuery, type StrategyTest } from '../../domain/tests/tests';
 import { filterTrades } from '../../domain/journal/journalQuery';
@@ -110,7 +110,7 @@ export function analysedView(repo: TradeRepository, sel: AnalyseSelection, tests
 }
 
 function describe(sel: AnalyseSelection): string | undefined {
-  if (sel.hq) return `Only HQ trades: rated ${HQ_RATING}+ and not graded Invalid.`;
+  if (sel.hq) return `Only HQ trades: not graded Invalid.`;
   if (sel.modes.length === 1 && sel.modes[0] === 'taken') return undefined;
   const names = sel.modes.map((m) => ({ taken: 'taken trades', missed: 'missed trades', backtest: 'Lab tests' })[m]);
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
@@ -148,7 +148,7 @@ export function PerformanceTabs({ active, description, actions }: { active: Anal
                 );
               })}
             </div>
-            <button className={`pill ${sel.hq ? 'is-active' : ''}`} aria-pressed={!!sel.hq} title={`Only trades rated ${HQ_RATING}+ and not graded Invalid`} onClick={() => setAnalyseMode(sel.modes, sel.tests, !sel.hq)}>
+            <button className={`pill ${sel.hq ? 'is-active' : ''}`} aria-pressed={!!sel.hq} title="Only trades not graded Invalid" onClick={() => setAnalyseMode(sel.modes, sel.tests, !sel.hq)}>
               HQ only
             </button>
           </>
