@@ -21,8 +21,6 @@ export const MIRRORED = [
   'tradelens.after.v1',
   // Tags taken off a picker's list.
   'tradelens.hiddenTags.v1',
-  // Lab studies: filters, notes, observations and rules.
-  'tradelens.studies.v1',
 ] as const;
 
 let hook: ((key: string) => void) | null = null;
