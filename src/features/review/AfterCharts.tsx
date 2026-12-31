@@ -11,6 +11,7 @@ import { fmtR, Icon, Spinner } from '../../ui/primitives';
 
 const KEY = 'tradelens.after.v1';
 type Mark = 'done' | 'skipped' | 'weekly';
+export const readAfter = (): Record<string, string> => read();
 const read = (): Record<string, Mark> => {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? '{}');
@@ -18,6 +19,7 @@ const read = (): Record<string, Mark> => {
     return {};
   }
 };
+export const markAfter = (ids: string[], m: 'done' | 'skipped') => mark(ids, m);
 const mark = (ids: string[], m: Mark) => {
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...read(), ...Object.fromEntries(ids.map((id) => [id, m])) }));
@@ -26,6 +28,18 @@ const mark = (ids: string[], m: Mark) => {
     /* storage unavailable */
   }
 };
+
+/** Puts a chart on the trade: into its Notion page (with a caption), or its Taurus screenshots. */
+export async function addAfterChart(t: StandardTrade, file: File, caption: string, live: boolean, onEdit: (t: StandardTrade, changes: Record<string, TradeFieldValue>) => void) {
+  const { preview: _p, ...shot } = await toShot(file, 'after');
+  if (live && t.source.kind === 'notion') {
+    await sendTradeEdit('/api/notion', { dataSourceId: t.source.datasetId, pageId: t.source.recordId, values: {}, images: [{ ...shot, caption }] });
+    forgetImages(t.id);
+  } else {
+    const have = Array.isArray(t.optional.screenshots) ? (t.optional.screenshots as string[]) : [];
+    onEdit(t, { screenshots: [...have, await uploadImage(shot)] });
+  }
+}
 
 /** Trades still waiting for an after chart: closed (taken) trades dated `from`..`to` that weren't answered or skipped. */
 export const awaitingAfter = (trades: StandardTrade[], from: string, to: string, weekly = false) => {
@@ -53,14 +67,7 @@ export function AfterCharts({ trades, live, onEdit, weekly }: { trades: Standard
     setBusy(t.id);
     setError(null);
     try {
-      const { preview: _p, ...shot } = await toShot(file, 'after');
-      if (live && t.source.kind === 'notion') {
-        await sendTradeEdit('/api/notion', { dataSourceId: t.source.datasetId, pageId: t.source.recordId, values: {}, images: [{ ...shot, caption: 'After' }] });
-        forgetImages(t.id);
-      } else {
-        const have = Array.isArray(t.optional.screenshots) ? (t.optional.screenshots as string[]) : [];
-        onEdit(t, { screenshots: [...have, await uploadImage(shot)] });
-      }
+      await addAfterChart(t, file, 'After', live, onEdit);
       done(t, 'done');
     } catch (e) {
       setError(plainError(e, "Couldn't add that chart."));

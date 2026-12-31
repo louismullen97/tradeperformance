@@ -5946,3 +5946,29 @@ span.page-lessons__chip { cursor: default; }
 /* The edit form: the account chips take a full row, so the boxes around them stay one even grid. */
 .trade-edit .field:has(.daily-field) { grid-column: 1 / -1; }
 .trade-edit .label { font-size: 0.8125rem; color: var(--text-3); }
+/* × on a tag in an open picker: takes it off the list (shown on hover, always on touch). */
+.tag-toggle__remove { margin-left: 4px; padding: 0 2px; border-radius: 4px; color: var(--text-3); opacity: 0; line-height: 1; }
+.tag-toggle:hover .tag-toggle__remove, .tag-toggle:focus-within .tag-toggle__remove { opacity: 1; }
+.tag-toggle__remove:hover { color: var(--loss, #e5484d); }
+@media (hover: none) { .tag-toggle__remove { opacity: 1; } }
+/* Tags step: photos stay put on the left while the tag column scrolls on its own, so Negative and
+   Management are reached without losing the charts. Narrow windows keep the pinned thumbnail row. */
+.trade-view__tagging { height: min(78vh, 920px); }
+.trade-view__tagging > .trade-view__charts { position: static; max-height: 100%; overflow-y: auto; }
+.trade-view__tagging > .journal-assess { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-right: var(--space-2); }
+@container (max-width: 720px) {
+  .trade-view__tagging { height: auto; }
+  .trade-view__tagging > .trade-view__charts { position: sticky; max-height: none; overflow: visible; }
+  .trade-view__tagging > .journal-assess { max-height: none; overflow: visible; }
+}
+.habits__add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.habits__add .input { flex: 1 1 12rem; min-width: 0; }
+.habit__repeat { height: 24px; padding: 0 10px; border: 1px solid var(--divider); border-radius: 999px; background: none; color: var(--text-3); font: inherit; font-size: 0.8125rem; cursor: pointer; white-space: nowrap; }
+.habit__repeat.is-on { color: var(--text-1); border-color: var(--text-3); }
+.follow-ups { display: grid; gap: var(--space-2); }
+.follow-ups__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
+.follow-ups__list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.follow-ups__list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: 6px 0; box-shadow: inset 0 -1px 0 var(--divider); }
+.follow-ups__list li:last-child { box-shadow: none; }
+.follow-ups__trade { margin-right: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.follow-ups__list .badge { height: 24px; padding: 0 10px; border-radius: 999px; font-size: 0.8125rem; }

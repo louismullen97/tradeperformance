@@ -21,3 +21,17 @@ describe('daily habits', () => {
     expect(removeHabit(h, web.id, '2026-12-09').items.map((x) => x.title)).toEqual(['Gym']);
   });
 });
+
+describe('today-only goals', () => {
+  it('leave the list the next day but keep their tick, and can be made daily again', async () => {
+    const { addHabit, habitsOn, setDaily, toggleHabit, habitScore } = await import('../habits/habits');
+    let h = addHabit({ items: [], done: {} }, 'Gym', '2026-12-31');
+    h = addHabit(h, 'EOY review', '2026-12-31', false);
+    const eoy = h.items[1].id;
+    h = toggleHabit(h, eoy, '2026-12-31');
+    expect(habitsOn(h, '2026-12-31').map((x) => x.title)).toEqual(['Gym', 'EOY review']);
+    expect(habitsOn(h, '2027-01-01').map((x) => x.title)).toEqual(['Gym']);
+    expect(habitScore(h, ['2026-12-31'])).toEqual({ done: 1, due: 2 });
+    expect(habitsOn(setDaily(h, eoy, '2026-12-31', true), '2027-01-01')).toHaveLength(2);
+  });
+});

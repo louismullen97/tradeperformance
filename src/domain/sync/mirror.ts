@@ -19,6 +19,8 @@ export const MIRRORED = [
   // Knowledge collections, and which trades were asked for an after chart.
   'tradelens.collections.v1',
   'tradelens.after.v1',
+  // Tags taken off a picker's list.
+  'tradelens.hiddenTags.v1',
 ] as const;
 
 let hook: ((key: string) => void) | null = null;

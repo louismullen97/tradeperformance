@@ -13,6 +13,7 @@ import { TradeAssessment } from '../review/RatingReview';
 import { StepBar } from '../review/WeeklyFlow';
 import { useTradeEditing, type TradeEditing } from '../review/useTradeEditing';
 import { PageWindow } from '../../ui/PageWindow';
+import { FollowUpCharts } from './FollowUpCharts';
 import { LessonChip } from '../lab/LessonChip';
 import type { DataSourceConnector } from '../../domain/source/types';
 import type { TradeSync } from '../../domain/trades/writeback';
@@ -529,6 +530,7 @@ export function JournalPage({
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'trade_date', dir: -1 });
   const [expanded, setExpanded] = useState<string | null>(openId ?? null);
   const [popped, setPopped] = useState<string | null>(null);
+  const navIds = useRef<string[]>([]);
   const [slide, setSlide] = useState(0); // which way the pop-out last moved, for its slide-in
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const pick = (id: string) => setPicked((p) => (p.has(id) ? (p.delete(id), new Set(p)) : new Set(p.add(id))));
@@ -686,6 +688,7 @@ export function JournalPage({
           <Icon name="check" size={14} /> All caught up: every trade is reviewed.
         </p>
       )}
+      {!scope && <FollowUpCharts trades={trades} live={live} onEdit={editing.onEdit} onOpen={(t) => setPopped(t.id)} />}
       {backlog.length > 0 && !scope && (
         <section className="panel backlog">
           <div>
@@ -881,7 +884,10 @@ export function JournalPage({
       {(() => {
         const p = popped && trades.find((x) => x.id === popped);
         // Flick through the journal as filtered, oldest first, like a carousel.
-        const order = [...visible].sort((a, b) => a.trade_date.localeCompare(b.trade_date) || a.id.localeCompare(b.id));
+        // The order is kept while the window is open: reviewing a trade under "Needs review" mustn't drop it (and the arrows) out.
+        if (p && !navIds.current.includes(p.id)) navIds.current = [...visible].sort((a, b) => a.trade_date.localeCompare(b.trade_date) || a.id.localeCompare(b.id)).map((x) => x.id);
+        const byId = new Map(trades.map((x) => [x.id, x]));
+        const order = navIds.current.flatMap((id) => byId.get(id) ?? []);
         const i = p ? order.findIndex((x) => x.id === p.id) : -1;
         const go = (d: number) => {
           const n = order[i + d];
@@ -894,7 +900,7 @@ export function JournalPage({
             <PageWindow
               open
               title={`${p.currency_pair} · ${p.setup} · ${fmtDate(p.trade_date)}`}
-              onClose={() => setPopped(null)}
+              onClose={() => ((navIds.current = []), setPopped(null))}
               tools={
                 i >= 0 && (
                   <span className="trade-page__nav">

@@ -168,12 +168,13 @@ const RATING: TagGroup = {
 };
 
 const FIXED: TagGroup[] = [
-  { key: 'pre_positive', label: 'Pre-trade positive technicals', kind: 'positive', values: (t) => tagsOf(t).prePositive },
-  { key: 'pre_negative', label: 'Pre-trade negative technicals', kind: 'negative', values: (t) => tagsOf(t).preNegative },
-  { key: 'pre_psychology', label: 'Pre-trade psychology', kind: 'psychology', values: (t) => tagsOf(t).prePsychology },
-  { key: 'post_positive', label: 'Post-trade positive technicals', kind: 'positive', values: (t) => tagsOf(t).postPositive },
-  { key: 'post_negative', label: 'Post-trade negative technicals', kind: 'negative', values: (t) => tagsOf(t).postNegative },
-  { key: 'post_psychology', label: 'Post-trade psychology', kind: 'psychology', values: (t) => tagsOf(t).postPsychology },
+  // One set of technicals (pre and post read together, as the trade page tags them), then management, then psychology before / during / after.
+  { key: 'pre_positive', label: 'Positive technicals', kind: 'positive', values: (t) => uniq([...tagsOf(t).prePositive, ...tagsOf(t).postPositive]) },
+  { key: 'pre_negative', label: 'Negative technicals', kind: 'negative', values: (t) => uniq([...tagsOf(t).preNegative, ...tagsOf(t).postNegative]) },
+  { key: 'management', label: 'Management', kind: 'other', values: (t) => list(t, 'management_tags') },
+  { key: 'pre_psychology', label: 'Psychology before', kind: 'psychology', values: (t) => tagsOf(t).prePsychology },
+  { key: 'during_psychology', label: 'Psychology during', kind: 'psychology', values: (t) => list(t, 'during_psychology_tags') },
+  { key: 'post_psychology', label: 'Psychology after', kind: 'psychology', values: (t) => tagsOf(t).postPsychology },
   { key: 'other_tags', label: 'Other tags', kind: 'other', values: (t) => tagsOf(t).other },
 ];
 
@@ -182,7 +183,10 @@ const OLD_GROUPS: Record<string, string[]> = {
   behaviour: ['post_psychology'],
   technical: ['pre_positive', 'pre_negative'],
   psychology: ['pre_psychology'],
-  technical_review: ['post_positive', 'post_negative'],
+  technical_review: ['pre_positive', 'pre_negative'],
+  // Pre and post technicals are one group now.
+  post_positive: ['pre_positive'],
+  post_negative: ['pre_negative'],
   psychology_review: ['post_psychology'],
 };
 

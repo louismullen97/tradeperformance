@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Icon } from './primitives';
+import { hiddenTags, hideKey, setTagHidden } from '../domain/tags/hidden';
+import { offerUndo } from './UndoToast';
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -29,13 +31,23 @@ export function TagPicker({
 }) {
   const [draft, setDraft] = useState('');
   const [more, setMore] = useState(false);
-  const all = [...new Set([...options, ...value])];
+  const [hidden, setHidden] = useState(hiddenTags);
+  // A tag taken off the list stays wherever a trade already holds it.
+  const all = [...new Set([...options.filter((t) => !hidden.includes(hideKey(label, t))), ...value])];
+  const hide = (t: string) => {
+    setTagHidden(label, t, true);
+    setHidden(hiddenTags());
+    offerUndo(`Removed "${t}" from ${label}`, () => (setTagHidden(label, t, false), setHidden(hiddenTags())));
+  };
   const toggle = (t: string) => onChange(value.includes(t) ? value.filter((x) => x !== t) : [...value, t]);
   const count = new Map(suggested?.map((s) => [s.tag, s.count]));
   // Picked tags always stay in view, so changing the setup never hides a choice.
   const first = suggested ? [...new Set([...suggested.map((s) => s.tag), ...value])].filter((t) => all.includes(t)) : all;
   const rest = suggested ? all.filter((t) => !first.includes(t)) : [];
-  const shown = more ? [...first, ...rest.filter((t) => norm(t).includes(norm(draft)))] : first;
+  // Typing searches every tag, so you find the one you meant instead of adding a near-copy.
+  const q = norm(draft);
+  const shown = q ? all.filter((t) => norm(t).includes(q)) : more ? [...first, ...rest] : first;
+  const exact = !!q && all.some((t) => norm(t) === q);
   return (
     <div className="daily-field">
       <span className="label">{label}</span>
@@ -45,9 +57,24 @@ export function TagPicker({
             {value.includes(t) && <Icon name="check" size={11} />}
             {t}
             {!!count.get(t) && <span className="tag-toggle__count">{count.get(t)}</span>}
+            {!value.includes(t) && (
+              <span
+                role="button"
+                tabIndex={0}
+                className="tag-toggle__remove"
+                aria-label={`Remove ${t} from the list`}
+                title="Remove from this list (trades that have it keep it)"
+                onClick={(e) => (e.stopPropagation(), hide(t))}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.stopPropagation(), hide(t))}
+              >
+                ×
+              </span>
+            )}
           </button>
         ))}
-        {rest.length > 0 && (
+        {q && !shown.length && <span className="small muted">No tag matches. Press Enter to add “{draft.trim()}”.</span>}
+        {q && shown.length > 0 && !exact && <span className="small muted">Enter adds “{draft.trim()}” as a new tag.</span>}
+        {rest.length > 0 && !q && (
           <button type="button" className="tag-picker__more" aria-expanded={more} onClick={() => setMore((m) => !m)}>
             {more ? 'Fewer tags' : `More tags (${rest.length})`}
           </button>

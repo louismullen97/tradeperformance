@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { addHabit, habitsOn, removeHabit, toggleHabit, type Habits } from '../../domain/habits/habits';
+import { addHabit, habitsOn, removeHabit, setDaily, toggleHabit, type Habits } from '../../domain/habits/habits';
 import { pulse } from '../../ui/motion';
 import { Icon } from '../../ui/primitives';
 
@@ -8,10 +8,12 @@ export function HabitsList({ today, habits, onChange }: { today: string; habits:
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
   const [editing, setEditing] = useState(false);
+  // New goals are for today only (the list starts empty tomorrow) unless set to repeat every day.
+  const [daily, setDailyNew] = useState(false);
   const list = habitsOn(habits, today);
   const done = habits.done[today] ?? [];
   const add = () => {
-    if (title.trim()) onChange(addHabit(habits, title, today));
+    if (title.trim()) onChange(addHabit(habits, title, today, daily));
     setTitle('');
     setAdding(false);
   };
@@ -46,6 +48,11 @@ export function HabitsList({ today, habits, onChange }: { today: string; habits:
                 <span className="habit__name">{x.title}</span>
               </button>
               {editing && (
+                <button type="button" className={`habit__repeat ${x.until ? '' : 'is-on'}`} aria-pressed={!x.until} title="Repeat every day, or today only" onClick={() => onChange(setDaily(habits, x.id, today, !!x.until))}>
+                  {x.until ? 'Today only' : 'Every day'}
+                </button>
+              )}
+              {editing && (
                 <button type="button" className="icon-btn" aria-label={`Remove ${x.title}`} onClick={() => onChange(removeHabit(habits, x.id, today))}>
                   <Icon name="x" size={12} />
                 </button>
@@ -62,7 +69,18 @@ export function HabitsList({ today, habits, onChange }: { today: string; habits:
             add();
           }}
         >
-          <input className="input" autoFocus maxLength={60} value={title} placeholder="e.g. Gym, Webinar" aria-label="New habit" onChange={(e) => setTitle(e.target.value)} onBlur={add} onKeyDown={(e) => e.key === 'Escape' && (setTitle(''), setAdding(false))} />
+          <input className="input" autoFocus maxLength={60} value={title} placeholder="e.g. Gym, Webinar" aria-label="New habit" onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (setTitle(''), setAdding(false))} />
+          <span className="segmented habits__when" role="radiogroup" aria-label="How often">
+            <button type="button" role="radio" aria-checked={!daily} className={daily ? '' : 'is-active'} onClick={() => setDailyNew(false)}>
+              Today only
+            </button>
+            <button type="button" role="radio" aria-checked={daily} className={daily ? 'is-active' : ''} onClick={() => setDailyNew(true)}>
+              Every day
+            </button>
+          </span>
+          <button type="submit" className="btn btn--sm btn--primary">
+            Add
+          </button>
         </form>
       ) : (
         <button type="button" className="habits__new" onClick={() => setAdding(true)}>
