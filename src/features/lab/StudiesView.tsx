@@ -2,15 +2,17 @@ import { useMemo, useState } from 'react';
 import { filterTrades, journalLink } from '../../domain/journal/journalQuery';
 import { averageR, balance, companions, loadStudies, newStudy, saveStudies, tally, type Study } from '../../domain/studies/studies';
 import { badTagsOf, goodTagsOf } from '../../domain/tags/tags';
-import { isTaken } from '../../domain/trades/status';
+import { isTaken, tradeStatus } from '../../domain/trades/status';
 import type { StandardTrade } from '../../domain/trades/types';
 import { fmtR } from '../../ui/primitives';
 import { TradeFilters } from '../journal/TradeFilters';
 import { TradeImages } from '../journal/TradeImages';
 
+const STATUS = { taken: 'Taken', missed: 'Missed', backtest: 'Tested', open: 'Open' } as const;
 const tone = (r: number) => (r > 0 ? 'num-gain' : r < 0 ? 'num-loss' : '');
 const MIN_N = 3;
 const BEST_RATING = 3.5;
+const BEST_MAX = 10;
 // shortcut: the contact sheet shows the first 30 of each side (each card loads its photos); page it if studies get bigger.
 const SHEET_MAX = 30;
 
@@ -67,8 +69,12 @@ function StudyPage({ study: s, trades, live, onChange, onBack, onDelete, onRule 
   const [vs, setVs] = useState<'tagged' | 'best'>('best');
   const best = useMemo(() => {
     const ids = new Set(shown.map((t) => t.id));
-    return base.filter((t) => !ids.has(t.id) && Number(t.optional.execution_rating) >= BEST_RATING).sort((a, b) => Number(b.optional.execution_rating) - Number(a.optional.execution_rating) || b.result_r - a.result_r);
-  }, [base, shown]);
+    // Taken, missed and tested trades all count here: a bigger pool of good examples.
+    return filterTrades(trades, { ...s.filters, outcome: undefined, tag: undefined })
+      .filter((t) => !ids.has(t.id) && Number(t.optional.execution_rating) >= BEST_RATING)
+      .sort((a, b) => Number(b.optional.execution_rating) - Number(a.optional.execution_rating) || b.result_r - a.result_r)
+      .slice(0, BEST_MAX);
+  }, [trades, s.filters, shown]);
   const winners = vs === 'best' ? best : tagged;
   const [hi, setHi] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -84,7 +90,7 @@ function StudyPage({ study: s, trades, live, onChange, onBack, onDelete, onRule 
       <TradeImages trade={t} live={live} />
       <div className="study-shot__meta">
         <a href={journalLink({ trade: t.id })}>
-          <b>{t.currency_pair}</b> <span className="muted">· {t.trade_date}</span>
+          <b>{t.currency_pair}</b> <span className="muted">· {t.trade_date}{tradeStatus(t) !== 'taken' && ` · ${STATUS[tradeStatus(t)]}`}</span>
         </a>
         <b className={tone(t.result_r)}>{fmtR(t.result_r)}</b>
       </div>
@@ -182,7 +188,7 @@ function StudyPage({ study: s, trades, live, onChange, onBack, onDelete, onRule 
               </div>
             )}
             <div className="study-sheet">
-              {([['Losers', losers], [vs === 'best' ? `Rated ${BEST_RATING}+, without the tag` : 'Winners with the tag', winners]] as const).map(([label, ts]) => (
+              {([['Losers', losers], [vs === 'best' ? `Top ${BEST_MAX} rated ${BEST_RATING}+ (taken, missed, tested), without the tag` : 'Winners with the tag', winners]] as const).map(([label, ts]) => (
                 <div key={label}>
                   <h3 className="study-sheet__head">
                     {label} <span className="muted">{ts.length} · {fmtR(averageR(ts))}</span>
