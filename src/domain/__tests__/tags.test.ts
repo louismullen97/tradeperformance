@@ -51,7 +51,7 @@ describe('journal tag columns', () => {
     expect(tagsOf(trades[0])).toMatchObject({ postPsychology: ['Followed plan'], prePositive: ['Inline with HTF Trend'], custom: { 'Entry checklist': ['Retest confirmed'] } });
     // Spelling is normalised, and a behavioural missed reason counts as post-trade psychology.
     expect(tagsOf(trades[1]).postPsychology).toEqual(['Revenge trading', 'Hesitation']);
-    expect(tagGroups(trades).map((g) => g.label)).toEqual(['Pre-trade positive technicals', 'Post-trade psychology', 'Entry checklist']);
+    expect(tagGroups(trades).map((g) => g.label)).toEqual(['Positive technicals', 'Psychology after', 'Entry checklist']);
   });
 
   it('keeps working after old Positive/Negative columns are deleted', () => {
@@ -104,8 +104,8 @@ describe('tag organisation', () => {
     ];
     const [row] = tagsBySetup(trades);
     expect(row.setup).toBe('3 Touch');
-    expect(row.best[0]).toMatchObject({ tag: 'Inline with HTF Trend', group: 'Pre-trade positive technicals', lowSample: false });
-    expect(row.worst[0]).toMatchObject({ tag: 'Early exit', group: 'Post-trade psychology', lowSample: true });
+    expect(row.best[0]).toMatchObject({ tag: 'Inline with HTF Trend', group: 'Positive technicals', lowSample: false });
+    expect(row.worst[0]).toMatchObject({ tag: 'Early exit', group: 'Psychology after', lowSample: true });
   });
 });
 
@@ -127,7 +127,7 @@ describe('insights', () => {
     const flowInsight = losses.find((i) => i.factor === 'Flow')!;
     expect(flowInsight).toMatchObject({ value: 'Low', hits: 4, of: 4, share: 1, baseline: 0.4, lowSample: true });
     expect(insightSentence(flowInsight, 'loss')).toBe('4 of your 4 losses (100%) came on low-flow days (under 5) — only 40% of all your trades did.');
-    expect(losses.some((i) => i.factor === 'Post-trade psychology' && i.value === 'Revenge trading')).toBe(true);
+    expect(losses.some((i) => i.factor === 'Psychology after' && i.value === 'Revenge trading')).toBe(true);
   });
   it('finds what winning trades have in common', () => {
     expect(commonFactors(trades, 'win', { flow: entries }).find((i) => i.factor === 'Flow')).toMatchObject({ value: 'High', hits: 6, share: 1, baseline: 0.6 });

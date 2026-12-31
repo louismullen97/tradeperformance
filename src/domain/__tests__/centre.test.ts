@@ -44,7 +44,7 @@ describe('Review Centre', () => {
   });
   it('finds repeatable tags with the R attached', () => {
     const tags = repeatableTags(trades, rows, 2);
-    expect(tags.find((x) => x.tag === 'Patient')).toMatchObject({ kind: 'Post-trade psychology', tone: 'positive', count: 2, netR: 5 });
+    expect(tags.find((x) => x.tag === 'Patient')).toMatchObject({ kind: 'Psychology after', tone: 'positive', count: 2, netR: 5 });
     expect(tags.find((x) => x.tag === 'Followed my plan')).toMatchObject({ kind: 'Day · win', count: 2, netR: 5 });
   });
   it('builds week panels for a month', () => {

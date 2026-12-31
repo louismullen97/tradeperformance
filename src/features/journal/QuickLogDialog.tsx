@@ -1,3 +1,4 @@
+import { NumberInput } from '../../ui/NumberInput';
 import { uniqueNoCase } from '../../domain/text/uniqueNoCase';
 import { RatingCircles } from '../../ui/RatingCircles';
 import { useSlide } from '../../ui/motion';
@@ -462,14 +463,11 @@ export function QuickLogDialog({
       <label key={k} className="field">
         <span className="label">{label}</span>
         <span className={numeric && def.unit === 'percent' ? 'input-unit' : undefined}>
-          <input
-            className="quick-log__input"
-            type={def.valueKind === 'date' ? 'date' : numeric ? 'number' : 'text'}
-            inputMode={numeric ? 'decimal' : undefined}
-            step={numeric ? 'any' : undefined}
-            value={v === null || v === undefined ? '' : String(v)}
-            onChange={(e) => set(k, numeric ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value)}
-          />
+          {numeric ? (
+            <NumberInput className="quick-log__input" value={v as number | null} onChange={(n) => set(k, n)} />
+          ) : (
+            <input className="quick-log__input" type={def.valueKind === 'date' ? 'date' : 'text'} value={v === null || v === undefined ? '' : String(v)} onChange={(e) => set(k, e.target.value)} />
+          )}
           {numeric && def.unit === 'percent' && <span>%</span>}
         </span>
       </label>

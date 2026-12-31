@@ -5,8 +5,8 @@ import type { StandardTrade } from '../trades/types';
 const t = (optional: Record<string, unknown>) => ({ optional }) as unknown as StandardTrade;
 
 describe('HQ trades', () => {
-  it('needs a 3.5+ rating and no Invalid grade', () => {
-    expect([t({ execution_rating: 3.5 }), t({ execution_rating: 4, trade_grade: 'Lower Risk' }), t({ execution_rating: 3 }), t({ execution_rating: 5, trade_grade: 'Invalid' }), t({})].map(isHQ)).toEqual([true, true, false, false, false]);
+  it('needs only no Invalid grade, whatever the rating', () => {
+    expect([t({ execution_rating: 3.5 }), t({ execution_rating: 4, trade_grade: 'Lower Risk' }), t({ execution_rating: 3 }), t({ execution_rating: 5, trade_grade: 'Invalid' }), t({})].map(isHQ)).toEqual([true, true, true, false, true]);
   });
 });
 

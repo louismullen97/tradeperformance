@@ -42,10 +42,18 @@ export function saveHabits(h: Habits, storage: Storage = localStorage) {
 /** The habits that count on a day. */
 export const habitsOn = (h: Habits, date: string) => h.items.filter((x) => x.since <= date && (!x.until || date < x.until));
 
-export function addHabit(h: Habits, title: string, today: string): Habits {
+const nextDay = (d: string) => new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+/** `daily` false: a goal for today only, gone from the list tomorrow (its tick still counts for today). */
+export function addHabit(h: Habits, title: string, today: string, daily = true): Habits {
   const t = title.trim().slice(0, 60);
   if (!t || habitsOn(h, today).some((x) => x.title.toLowerCase() === t.toLowerCase())) return h;
-  return { ...h, items: [...h.items, { id: crypto.randomUUID(), title: t, since: today }] };
+  return { ...h, items: [...h.items, { id: crypto.randomUUID(), title: t, since: today, ...(daily ? {} : { until: nextDay(today) }) }] };
+}
+
+/** Every day, or today only (leaves the list tomorrow). */
+export function setDaily(h: Habits, id: string, today: string, daily: boolean): Habits {
+  return { ...h, items: h.items.map((x) => (x.id !== id ? x : daily ? { id: x.id, title: x.title, since: x.since } : { ...x, until: nextDay(today) })) };
 }
 
 /** Removed today: it no longer counts from today, and a habit added today disappears entirely. */

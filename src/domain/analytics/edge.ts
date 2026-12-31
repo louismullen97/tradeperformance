@@ -131,7 +131,7 @@ export function edgeAnalysis(trades: StandardTrade[], opts: { minSample?: number
     .slice(0, limit);
 
   const profile: EdgeReport['profile'] = [];
-  for (const key of ['strategy', 'setup', 'timeframe', 'trading_session', 'management_style', 'pre_positive', 'pre_psychology', 'post_positive', 'post_psychology', 'execution_rating']) {
+  for (const key of ['strategy', 'setup', 'timeframe', 'trading_session', 'management_style', 'pre_positive', 'pre_psychology', 'post_psychology', 'execution_rating']) {
     const d = dims.find((x) => x.key === key);
     if (!d) continue;
     // A single strategy says nothing about where the edge is.

@@ -10,6 +10,7 @@ import type { TradeSync } from '../../domain/trades/writeback';
 import { ensureColumn, trashPage } from '../../sources/http/reviewPublisher';
 import { uniqueNoCase } from '../../domain/text/uniqueNoCase';
 import { PairPicker } from '../../ui/PairPicker';
+import { NumberInput } from '../../ui/NumberInput';
 import { TagPicker } from '../../ui/TagPicker';
 import type { TradeEditing } from '../review/useTradeEditing';
 
@@ -80,7 +81,7 @@ export function EditDetails({ t, trades, editing, onDone }: { t: StandardTrade; 
             {k === 'currency_pair' ? (
               <PairPicker value={String(v ?? '')} options={opts(k)} onChange={(x) => set(k, x)} />
             ) : def.valueKind === 'number' ? (
-              <input className="input input--sm" type="number" step="any" value={v === null ? '' : String(v)} onChange={(e) => set(k, e.target.value === '' ? null : Number(e.target.value))} />
+              <NumberInput className="input input--sm" value={v as number | null} onChange={(n) => set(k, n)} />
             ) : def.valueKind === 'date' ? (
               <input className="input input--sm" type="date" value={String(v ?? '').slice(0, 10)} onChange={(e) => set(k, e.target.value)} />
             ) : k === 'setup' ? (
