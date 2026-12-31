@@ -10,6 +10,7 @@ import { TradeImages } from '../journal/TradeImages';
 
 const tone = (r: number) => (r > 0 ? 'num-gain' : r < 0 ? 'num-loss' : '');
 const MIN_N = 3;
+const BEST_RATING = 3.5;
 // shortcut: the contact sheet shows the first 30 of each side (each card loads its photos); page it if studies get bigger.
 const SHEET_MAX = 30;
 
@@ -47,7 +48,7 @@ export function StudiesView({ trades, live, onRule }: { trades: StandardTrade[];
           ))}
         </ul>
       ) : (
-        <p className="muted">No studies yet. Start one from a tag you want to understand, e.g. Insurance Entry with Chance of developing.</p>
+        <p className="small muted">No studies yet. Start one from a tag you want to understand, e.g. Insurance Entry with Chance of developing.</p>
       )}
     </section>
   );
@@ -61,7 +62,14 @@ function StudyPage({ study: s, trades, live, onChange, onBack, onDelete, onRule 
   const rows = useMemo(() => companions(shown), [shown]);
   const bal = useMemo(() => balance(shown), [shown]);
   const losers = shown.filter((t) => t.result_r < 0).sort((a, b) => a.trade_date.localeCompare(b.trade_date));
-  const winners = shown.filter((t) => t.result_r > 0).sort((a, b) => a.trade_date.localeCompare(b.trade_date));
+  const tagged = shown.filter((t) => t.result_r > 0).sort((a, b) => a.trade_date.localeCompare(b.trade_date));
+  // The other column: winners carrying the same tag, or the setup done well (rated 3.5+, without the tag) to see what a good one looks like.
+  const [vs, setVs] = useState<'tagged' | 'best'>('best');
+  const best = useMemo(() => {
+    const ids = new Set(shown.map((t) => t.id));
+    return base.filter((t) => !ids.has(t.id) && Number(t.optional.execution_rating) >= BEST_RATING).sort((a, b) => Number(b.optional.execution_rating) - Number(a.optional.execution_rating) || b.result_r - a.result_r);
+  }, [base, shown]);
+  const winners = vs === 'best' ? best : tagged;
   const [hi, setHi] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const set = (p: Partial<Study>) => onChange({ ...s, ...p });
@@ -110,7 +118,7 @@ function StudyPage({ study: s, trades, live, onChange, onBack, onDelete, onRule 
             <p className="section-sub">Same filters as the Journal. Outcome isn't one: you always see losers and winners.</p>
             <TradeFilters trades={taken} filters={s.filters} onChange={(f) => set({ filters: f })} review={false} outcome={false} />
             <p className="study__summary">
-              <b>{shown.length} trades</b> · {losers.length} losses, {winners.length} wins · average <b className={tone(r)}>{fmtR(r)}</b>
+              <b>{shown.length} trades</b> · {losers.length} losses, {tagged.length} wins · average <b className={tone(r)}>{fmtR(r)}</b>
               {s.filters.tag && base.length > shown.length && (
                 <> · without the tag filter {fmtR(baseR)} ({base.length}), so it costs about <b>{fmtR(baseR - r)}</b> a trade</>
               )}
@@ -151,7 +159,18 @@ function StudyPage({ study: s, trades, live, onChange, onBack, onDelete, onRule 
 
           <section className="panel">
             <h2 className="section-title">3 · Contact sheet</h2>
-            <p className="section-sub">Losers beside winners. Tick what you see on each chart; the tally counts it.</p>
+            <p className="section-sub">Losers beside a comparison. Tick what you see on each chart; the tally counts it.</p>
+            <div className="pill-row">
+              <span className="small muted">Compare with:</span>
+              <span className="segmented segmented--pills" role="radiogroup" aria-label="Compare with">
+                <button type="button" role="radio" aria-checked={vs === 'best'} className={vs === 'best' ? 'is-active' : ''} onClick={() => setVs('best')}>
+                  {setup ?? 'Setup'} done well ({BEST_RATING}+)
+                </button>
+                <button type="button" role="radio" aria-checked={vs === 'tagged'} className={vs === 'tagged' ? 'is-active' : ''} onClick={() => setVs('tagged')}>
+                  Winners with the tag
+                </button>
+              </span>
+            </div>
             {highlights.length > 0 && (
               <div className="pill-row">
                 <span className="small muted">Highlight:</span>
@@ -163,7 +182,7 @@ function StudyPage({ study: s, trades, live, onChange, onBack, onDelete, onRule 
               </div>
             )}
             <div className="study-sheet">
-              {([['Losers', losers], ['Winners', winners]] as const).map(([label, ts]) => (
+              {([['Losers', losers], [vs === 'best' ? `Rated ${BEST_RATING}+, without the tag` : 'Winners with the tag', winners]] as const).map(([label, ts]) => (
                 <div key={label}>
                   <h3 className="study-sheet__head">
                     {label} <span className="muted">{ts.length} · {fmtR(averageR(ts))}</span>
@@ -201,7 +220,7 @@ function StudyPage({ study: s, trades, live, onChange, onBack, onDelete, onRule 
                 </div>
                 <div className="study-tally__nums">
                   <span className="num-loss">Losers {x.l}/{losers.length}</span>
-                  <span className="num-gain">Winners {x.w}/{winners.length}</span>
+                  <span className="num-gain">{vs === 'best' ? 'Best' : 'Winners'} {x.w}/{winners.length}</span>
                 </div>
                 <div className="study-tally__bar" aria-hidden="true">
                   <i style={{ width: `${x.lp * 50}%` }} />
