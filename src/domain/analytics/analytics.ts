@@ -179,6 +179,8 @@ export interface TagRow {
   winRateWithout: number | null;
   avgRWith: number | null;
   avgRWithout: number | null;
+  /** Sum of R on trades with the tag. */
+  totalRWith: number;
   /** Fewer than MIN_TAG_SAMPLE trades carry this tag — treat as anecdotal. */
   lowSample: boolean;
 }
@@ -212,6 +214,7 @@ export function tagDifference(trades: StandardTrade[], sources: TagSource[]): Ta
         winRateWithout: so.winRate,
         avgRWith: sw.avgR,
         avgRWithout: so.avgR,
+        totalRWith: sw.netR,
         lowSample: withTag.length < MIN_TAG_SAMPLE,
       });
     }
