@@ -112,7 +112,7 @@ export function TagsSettings({ trades: repo, sync, connector, live }: { trades: 
               </div>
             </div>
             {groups.map((g, i) => listOf(g) === l.key && (
-              <div key={i} className={`tags-set__group ${over === i ? 'is-over' : ''}`} {...drop(i)}>
+              <div key={`${i}:${g.name}`} className={`tags-set__group ${over === i ? 'is-over' : ''}`} {...drop(i)}>
                 <div className="tags-set__grouphead">
                   <input className="input input--sm" aria-label="Group name" defaultValue={g.name} onBlur={(e) => e.target.value.trim() && e.target.value !== g.name && saveGroups(groups.map((x, j) => (j === i ? { ...x, name: e.target.value.trim(), list: listOf(x) } : x)))} />
                   {(() => {
