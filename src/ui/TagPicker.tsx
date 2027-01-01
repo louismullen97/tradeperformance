@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Icon } from './primitives';
 import { hiddenTags, hideKey, setTagHidden } from '../domain/tags/hidden';
 import { offerUndo } from './UndoToast';
+import { grouped, tagGroups } from '../domain/tags/groups';
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -33,7 +34,9 @@ export function TagPicker({
   const [more, setMore] = useState(false);
   const [hidden, setHidden] = useState(hiddenTags);
   // A tag taken off the list stays wherever a trade already holds it.
-  const all = [...new Set([...options.filter((t) => !hidden.includes(hideKey(label, t))), ...value])];
+  // '*' is a tag removed everywhere from Settings → Tags.
+  const all = [...new Set([...options.filter((t) => !hidden.includes(hideKey(label, t)) && !hidden.includes(hideKey('*', t))), ...value])];
+  const [groups] = useState(tagGroups);
   const hide = (t: string) => {
     setTagHidden(label, t, true);
     setHidden(hiddenTags());
@@ -52,8 +55,10 @@ export function TagPicker({
     <div className="daily-field">
       <span className="label">{label}</span>
       <div className="tag-picker">
-        {shown.map((t) => (
-          <button key={t} className={`tag-toggle tag-toggle--${toneOf?.(t) ?? tone} ${value.includes(t) ? 'is-active' : ''}`} aria-pressed={value.includes(t)} onClick={() => toggle(t)}>
+        {(q ? [{ name: '', tags: shown }] : grouped(shown, groups)).flatMap((g) => [
+          g.name && <span key={`h:${g.name}`} className="tag-picker__group">{g.name}</span>,
+          ...g.tags.map((t) => (
+          <button key={`${g.name}:${t}`} className={`tag-toggle tag-toggle--${toneOf?.(t) ?? tone} ${value.includes(t) ? 'is-active' : ''}`} aria-pressed={value.includes(t)} onClick={() => toggle(t)}>
             {value.includes(t) && <Icon name="check" size={11} />}
             {t}
             {!!count.get(t) && <span className="tag-toggle__count">{count.get(t)}</span>}
@@ -71,7 +76,8 @@ export function TagPicker({
               </span>
             )}
           </button>
-        ))}
+          )),
+        ])}
         {q && !shown.length && <span className="small muted">No tag matches. Press Enter to add “{draft.trim()}”.</span>}
         {q && shown.length > 0 && !exact && <span className="small muted">Enter adds “{draft.trim()}” as a new tag.</span>}
         {rest.length > 0 && !q && (

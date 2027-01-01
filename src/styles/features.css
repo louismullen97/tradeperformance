@@ -6024,3 +6024,19 @@ span.page-lessons__chip { cursor: default; }
 .year-wi__net { font-size: 1.0625rem; white-space: nowrap; }
 .year-report { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
 .year-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* Your tag groups, as headings inside a picker */
+.tag-picker__group { flex-basis: 100%; margin-top: var(--space-2); font-size: 0.75rem; font-weight: 600; color: var(--text-3); }
+.tag-picker__group:first-child { margin-top: 0; }
+/* Settings → Tags */
+.tags-set { padding: var(--space-4) var(--space-5) var(--space-5); display: grid; gap: var(--space-3); }
+.tags-set__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-3); }
+.tags-set__head input { width: min(260px, 100%); }
+.tags-set__group { display: grid; gap: var(--space-2); padding-top: var(--space-3); box-shadow: inset 0 1px 0 var(--divider); }
+.tags-set__grouphead { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.tags-set__grouphead input { width: min(260px, 100%); font-weight: 600; }
+.tags-set__group .tag-toggle__remove { opacity: 1; border: 0; background: none; color: inherit; cursor: pointer; padding: 0 0 0 6px; }
+.tags-set__acts { text-align: right; white-space: nowrap; }
+.tags-set__pool { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: 12px; background: var(--surface-2, var(--divider)); }
+.tags-set__chip { cursor: grab; }
+.tags-set__chip.is-grouped { opacity: 0.5; }
+.tags-set__group.is-over { border-radius: 12px; outline: 2px dashed var(--accent); outline-offset: 4px; }

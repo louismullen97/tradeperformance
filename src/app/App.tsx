@@ -28,6 +28,7 @@ import { StrategyPage } from '../features/strategy/StrategyPage';
 import { isMainRules, setupKey } from '../domain/analytics/strategy';
 import { TradingPlanPage } from '../features/plan/TradingPlanPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
+import { TagsSettings } from '../features/settings/TagsSettings';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { MomentDialog } from '../features/moments/MomentDialog';
 import { LabPage } from '../features/lab/LabPage';
@@ -351,7 +352,7 @@ export function App({
 
   const { view, sub, period, psych, date, setup, project } = route;
   const crumb =
-    view === 'performance' && sub !== 'overview' ? SUB_LABEL[sub] : view === 'review' ? SUB_LABEL[period] : view === 'psychology' && psych === 'flow' ? SUB_LABEL.flow : undefined;
+    (view === 'performance' || view === 'settings') && sub !== 'overview' ? SUB_LABEL[sub] : view === 'review' ? SUB_LABEL[period] : view === 'psychology' && psych === 'flow' ? SUB_LABEL.flow : undefined;
   return (
     <LessonsContext.Provider value={lessonServices}>
     <ClipsProvider store={clips} trades={listTrades}>
@@ -482,7 +483,8 @@ export function App({
           <ProjectPage datasetId={project.id} tab={project.tab} trades={trades} sync={tradeSync} connector={services.connector} live={!demo} moments={{ repo: moments, open: openMoment }} onLog={canLog ? (p) => void openLog(p) : undefined} />
         )}
         {view === 'imports' && <ImportWizard services={services} />}
-        {view === 'settings' && <SettingsPage services={services} trades={trades} live={!demo} account={account} />}
+        {view === 'settings' && sub === 'tags' && <TagsSettings trades={trades} sync={tradeSync} connector={services.connector} live={!demo} />}
+        {view === 'settings' && sub !== 'tags' && <SettingsPage services={services} trades={trades} live={!demo} account={account} />}
         {view === 'accounts' && <AccountsPage trades={trades} accounts={accounts} services={services} send={sendEdit ?? null} onSaved={() => void runSync(true)} />}
       </Fragment>
     </AppShell>

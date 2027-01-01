@@ -23,6 +23,8 @@ export const MIRRORED = [
   'tradelens.hiddenTags.v1',
   // Year reviews: rules ticked, saved and the year marked complete.
   'tradelens.yearReview.v1',
+  // Your tag groups for the tag pickers (Settings → Tags).
+  'tradelens.tagGroups.v1',
 ] as const;
 
 let hook: ((key: string) => void) | null = null;

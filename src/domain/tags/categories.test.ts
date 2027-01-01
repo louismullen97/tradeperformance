@@ -18,3 +18,22 @@ describe('Lab tag categories', () => {
     expect([out.entries.technical_tags.propertyId, out.entries.tags.propertyId, out.entries.setup.propertyId]).toEqual([null, 'Tags', 'Setup']);
   });
 });
+
+describe('tag groups', () => {
+  it('splits tags into your groups, then Other', async () => {
+    const { grouped } = await import('./groups');
+    const g = [{ name: 'Positioning', tags: ['daily positioning', 'Inline with HTF Trend'] }, { name: 'Empty', tags: ['nope'] }];
+    expect(grouped(['Daily Positioning', 'Hover', 'Inline with HTF Trend'], g)).toEqual([
+      { name: 'Positioning', tags: ['Daily Positioning', 'Inline with HTF Trend'] },
+      { name: 'Other', tags: ['Hover'] },
+    ]);
+    expect(grouped(['Hover'], [])).toEqual([{ name: '', tags: ['Hover'] }]);
+  });
+  it('renames across columns, merging and removing', async () => {
+    const { renameChanges } = await import('./groups');
+    const o = { pre_positive_tags: ['Hover', 'Good entry'], post_positive_tags: ['Good entry'], pre_negative_tags: ['x'] };
+    const f = ['pre_positive_tags', 'post_positive_tags', 'pre_negative_tags'];
+    expect(renameChanges(o, f, 'Hover', 'good entry')).toEqual({ pre_positive_tags: ['good entry'] });
+    expect(renameChanges(o, f, 'Good entry', '')).toEqual({ pre_positive_tags: ['Hover'], post_positive_tags: [] });
+  });
+});
