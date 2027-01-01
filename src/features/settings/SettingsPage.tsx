@@ -16,6 +16,7 @@ import type { ImportServices } from '../import-wizard/useImportWizard';
 /** Settings and Accounts share one header: accounts are set up once, then followed on the Dashboard. */
 export const SETTINGS_TABS = [
   { key: 'general', label: 'General', href: '#/settings' },
+  { key: 'tags', label: 'Tags', href: '#/settings/tags' },
   { key: 'accounts', label: 'Accounts', href: '#/accounts' },
 ];
 
