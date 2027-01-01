@@ -40,7 +40,7 @@ import { plainError } from '../../domain/plainError';
 import { QuarterGapsPanel } from './QuarterGaps';
 import type { PageStore } from '../../sources/http/pages';
 import { ReflectionPanel, WeekChecklist, type WeekStep } from './WeeklyFlow';
-import { YearBanner, YearReview } from './YearReview';
+import { RuleScorecard, YearBanner, YearReview } from './YearReview';
 import { DecisionsPanel } from '../moments/DecisionsPanel';
 import { PeriodForecast, useForecasts } from '../forecast/ForecastPanels';
 import { forecastWeek } from '../../domain/forecast/forecast';
@@ -722,6 +722,7 @@ function PeriodReview({
       />
 
       {period === 'quarter' && pages && <QuarterGapsPanel store={pages} start={range.start} end={range.end} />}
+      {period === 'quarter' && <RuleScorecard trades={[...taken, ...missed]} />}
       {taken.length === 0 && missed.length === 0 ? (
         <>
           {focusPanel}
