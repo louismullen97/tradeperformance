@@ -19,6 +19,7 @@ export function TagsSettings({ trades: repo, sync, connector, live }: { trades: 
   const [groups, setGroups] = useState(tagGroups);
   const [hidden, setHidden] = useState(hiddenTags);
   const [q, setQ] = useState('');
+  const [over, setOver] = useState<number | null>(null);
   const saveGroups = (g: TagGroup[]) => (setGroups(g), saveTagGroups(g));
 
   // Every tag: used on trades, or offered by the journal's columns, with how many trades use it.
@@ -50,11 +51,31 @@ export function TagsSettings({ trades: repo, sync, connector, live }: { trades: 
     saveGroups(groups.map((g) => ({ ...g, tags: g.tags.filter((x) => x !== from) })));
     hideEverywhere(from);
   };
-  const addTo = (i: number, typed: string) => {
+  /** Adds a tag to group i; dragged from another group (`from`), it moves. */
+  const addTo = (i: number, typed: string, from?: number) => {
     const tag = tags.find(([t]) => lc(t) === lc(typed.trim()))?.[0];
-    if (tag) saveGroups(groups.map((g, j) => (j === i ? { ...g, tags: [...g.tags, tag] } : g)));
+    if (tag) saveGroups(groups.map((g, j) => (j === i ? { ...g, tags: [...g.tags, tag] } : j === from ? { ...g, tags: g.tags.filter((x) => x !== tag) } : g)));
     return !!tag;
   };
+  const drag = (tag: string, from?: number) => (e: React.DragEvent) => {
+    e.dataTransfer.setData('text/plain', JSON.stringify({ tag, from }));
+    e.dataTransfer.effectAllowed = 'copyMove';
+  };
+  const drop = (i: number) => ({
+    onDragOver: (e: React.DragEvent) => (e.preventDefault(), setOver(i)),
+    onDragLeave: () => setOver(null),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setOver(null);
+      try {
+        const d = JSON.parse(e.dataTransfer.getData('text/plain')) as { tag: string; from?: number };
+        if (d.from !== i) addTo(i, d.tag, d.from);
+      } catch {
+        /* not one of our tags */
+      }
+    },
+  });
+  const newGroup = () => saveGroups([...groups, { name: `Group ${groups.length + 1}`, tags: [] }]);
   const groupsOf = (tag: string) => groups.filter((g) => g.tags.some((x) => lc(x) === lc(tag))).map((g) => g.name);
   const shown = tags.filter(([t]) => lc(t).includes(lc(q.trim())));
   const removed = hidden.filter((k) => k.startsWith('*:')).map((k) => k.slice(2));
@@ -66,18 +87,34 @@ export function TagsSettings({ trades: repo, sync, connector, live }: { trades: 
       <section className="panel tags-set">
         <header>
           <h2 className="section-title">Groups</h2>
-          <p className="small muted">Each group shows as its own heading in a trade's tag lists, in this order, with ungrouped tags under “Other”. A tag can be in more than one group.</p>
+          <p className="small muted">Drag a tag into a group (or type it in the group's box). Each group shows as its own heading in a trade's tag lists, in this order, with ungrouped tags under “Other”. A tag can be in more than one group.</p>
         </header>
+        <div className="tags-set__pool">
+          <div className="tags-set__head">
+            <b>All tags · {tags.length}</b>
+            <input className="input input--sm" type="search" placeholder="Search tags" aria-label="Search tags" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          <div className="tag-picker">
+            {shown.map(([t, n]) => (
+              <span key={t} className={`tag-toggle tags-set__chip ${groupsOf(t).length ? 'is-grouped' : ''}`} draggable onDragStart={drag(t)} title={groupsOf(t).length ? `In ${groupsOf(t).join(', ')}` : 'Not in a group yet'}>
+                {t} <span className="tag-toggle__count">{n}</span>
+              </span>
+            ))}
+            {!shown.length && <span className="small muted">{tags.length ? 'No tag matches.' : 'No tags yet.'}</span>}
+          </div>
+          <p className="small muted">Faded tags are already in a group.</p>
+        </div>
         {groups.map((g, i) => (
-          <div key={i} className="tags-set__group">
+          <div key={i} className={`tags-set__group ${over === i ? 'is-over' : ''}`} {...drop(i)}>
             <div className="tags-set__grouphead">
               <input className="input input--sm" aria-label="Group name" defaultValue={g.name} onBlur={(e) => e.target.value.trim() && e.target.value !== g.name && saveGroups(groups.map((x, j) => (j === i ? { ...x, name: e.target.value.trim() } : x)))} />
               <button className="btn btn--ghost btn--sm" disabled={i === 0} aria-label={`Move ${g.name} up`} onClick={() => saveGroups([...groups.slice(0, i - 1), g, groups[i - 1], ...groups.slice(i + 1)])}>↑</button>
               <button className="btn btn--ghost btn--sm" onClick={() => window.confirm(`Delete the group “${g.name}”? Its tags stay.`) && saveGroups(groups.filter((_, j) => j !== i))}>Delete group</button>
             </div>
             <div className="tag-picker">
+              {!g.tags.length && <span className="small muted">Drop tags here</span>}
               {g.tags.map((t) => (
-                <span key={t} className="tag-toggle is-active">
+                <span key={t} className="tag-toggle is-active tags-set__chip" draggable onDragStart={drag(t, i)}>
                   {t}
                   <button className="tag-toggle__remove" aria-label={`Take ${t} out of ${g.name}`} onClick={() => saveGroups(groups.map((x, j) => (j === i ? { ...x, tags: x.tags.filter((y) => y !== t) } : x)))}>×</button>
                 </span>
@@ -89,16 +126,15 @@ export function TagsSettings({ trades: repo, sync, connector, live }: { trades: 
           </div>
         ))}
         <datalist id="tags-set-all">{tags.map(([t]) => <option key={t} value={t} />)}</datalist>
-        <div><button className="btn btn--sm" onClick={() => saveGroups([...groups, { name: `Group ${groups.length + 1}`, tags: [] }])}>+ New group</button></div>
+        <div><button className="btn btn--sm" onClick={newGroup}>+ Add group</button></div>
       </section>
 
       <section className="panel tags-set">
         <header className="tags-set__head">
           <div>
-            <h2 className="section-title">All tags · {tags.length}</h2>
-            <p className="small muted">Rename or remove changes every trade that has the tag, in Notion too, with Undo straight after. Renaming to a tag that exists merges the two.</p>
+            <h2 className="section-title">Rename or remove</h2>
+            <p className="small muted">Changes every trade that has the tag, in Notion too, with Undo straight after. Renaming to a tag that exists merges the two.</p>
           </div>
-          <input className="input input--sm" type="search" placeholder="Search tags" aria-label="Search tags" value={q} onChange={(e) => setQ(e.target.value)} />
         </header>
         <div className="table-wrap">
           <table className="year-table">

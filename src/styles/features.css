@@ -6074,3 +6074,7 @@ span.page-lessons__chip { cursor: default; }
 .tags-set__grouphead input { width: min(260px, 100%); font-weight: 600; }
 .tags-set__group .tag-toggle__remove { opacity: 1; border: 0; background: none; color: inherit; cursor: pointer; padding: 0 0 0 6px; }
 .tags-set__acts { text-align: right; white-space: nowrap; }
+.tags-set__pool { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: 12px; background: var(--surface-2, var(--divider)); }
+.tags-set__chip { cursor: grab; }
+.tags-set__chip.is-grouped { opacity: 0.5; }
+.tags-set__group.is-over { border-radius: 12px; outline: 2px dashed var(--accent); outline-offset: 4px; }
