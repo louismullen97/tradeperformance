@@ -27,7 +27,7 @@ import { CUSTOM_TAG_PREFIX } from '../../domain/import/importService';
 /** Three short steps instead of one long sheet; you can log from any step once the trade's basics are in. */
 const STEPS = [
   { title: 'The trade', fields: ['currency_pair', 'setup', 'direction', 'risk_percentage', 'stop_loss_pips', 'trade_date', 'account', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style'] },
-  { title: 'Why you took it', fields: ['tags', 'pre_positive_tags', 'pre_negative_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'trade_grade', 'execution_rating'] },
+  { title: 'Why you took it', fields: ['tags', 'pre_positive_tags', 'pre_negative_tags', 'additional_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'trade_grade', 'execution_rating'] },
   { title: 'Notes & photos', fields: [] },
 ];
 /** Older tag columns, hidden once the journal has the pre-trade ones. */
@@ -184,14 +184,18 @@ export function QuickLogDialog({
     let schema = await connector.getSchema(id);
     let cols = await sync.columnsFor(id, schema);
     // Stop loss size is asked for on every trade: a journal without the column gets one, once.
-    if (!cols.stop_loss_pips) {
+    // Additional tags too, in your journal (in a Lab project it would read as one of its own categories).
+    const add = ([['stop_loss_pips', 'SL (pips)', 'number'], ['additional_tags', 'Additional tags', 'multi_select']] as const).filter(([k]) => !cols[k] && (k === 'stop_loss_pips' || !isProject(id)));
+    for (const [k, name, type] of add) {
       try {
-        await sync.addColumn(id, 'stop_loss_pips', await ensureColumn('/api/notion', id, 'SL (pips)', 'number'), 'SL (pips)');
-        schema = await connector.getSchema(id);
-        cols = await sync.columnsFor(id, schema);
+        await sync.addColumn(id, k, await ensureColumn('/api/notion', id, name, type), name);
       } catch {
         // Demo, offline or no edit access: log without it.
       }
+    }
+    if (add.length) {
+      schema = await connector.getSchema(id);
+      cols = await sync.columnsFor(id, schema);
     }
     const byId = new Map(schema.properties.map((p) => [p.id, p]));
     // In a project every multi-select but Tags is one of its own categories, whatever field its name looks like.
