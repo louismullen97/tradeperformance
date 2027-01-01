@@ -10,7 +10,7 @@ describe('year review', () => {
   it('finds untagged and incomplete trades and scores coverage', () => {
     const ts = [t('2026-03-01', 1), t('2026-03-02', -1, { pre_positive_tags: [], timeframe: '' }), t('2026-03-03', 2, { trade_status: 'missed', missed_reason: 'Hesitation' }), t('2026-03-04', 0, { trade_status: 'missed' })];
     const g = Object.fromEntries(dataGaps(ts).map((x) => [x.key, x.trades.length]));
-    expect(g).toMatchObject({ 'taken-tags': 1, 'taken-tf': 1, 'missed-reason': 1, 'missed-r': 1, 'missed-tags': 0 });
+    expect(g).toMatchObject({ 'taken-tags': 1, 'taken-tf': 1, 'missed-reason': 1, 'missed-tags': 0 });
     expect(coverage(ts, dataGaps(ts), 'taken')).toMatchObject({ total: 2, complete: 1 });
   });
 
@@ -44,9 +44,10 @@ describe('year review', () => {
 });
 
 describe('missed trade dot', () => {
-  it('is complete only with tags, setup, reason and a result', async () => {
+  it('is complete with tags, setup and reason, even at 0R', async () => {
     const { missedGaps } = await import('./year');
     expect(missedGaps(t('2026-01-01', 1.5, { trade_status: 'missed', missed_reason: 'Hesitation' }))).toEqual([]);
-    expect(missedGaps(t('2026-01-01', 0, { trade_status: 'missed', pre_positive_tags: [] }, ''))).toEqual(['tags', 'setup', 'missed reason', 'result']);
+    expect(missedGaps(t('2026-01-01', 0, { trade_status: 'missed', missed_reason: 'Hesitation' }))).toEqual([]);
+    expect(missedGaps(t('2026-01-01', 0, { trade_status: 'missed', pre_positive_tags: [] }, ''))).toEqual(['tags', 'setup', 'missed reason']);
   });
 });

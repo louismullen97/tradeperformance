@@ -37,8 +37,8 @@ export function missedGaps(t: StandardTrade): string[] {
   return [
     !anyTag(t) && 'tags',
     !t.setup?.trim() && 'setup',
+    // A result of 0R is a real outcome (break-even), so the result isn't checked.
     !text(t, 'missed_reason') && !arr(t, 'missed_reason').length && 'missed reason',
-    !t.result_r && 'result',
   ].filter((x): x is string => !!x);
 }
 
@@ -54,7 +54,6 @@ export function dataGaps(trades: StandardTrade[]): Gap[] {
     g('missed-tags', 'Missed trades with no tags', 'missed', missed.filter((t) => missedGaps(t).includes('tags'))),
     g('missed-setup', 'Missed trades with no setup', 'missed', missed.filter((t) => missedGaps(t).includes('setup'))),
     g('missed-reason', 'Missed trades with no missed reason', 'missed', missed.filter((t) => missedGaps(t).includes('missed reason'))),
-    g('missed-r', 'Missed trades with no result (0R)', 'missed', missed.filter((t) => missedGaps(t).includes('result'))),
   ];
 }
 
