@@ -6011,3 +6011,54 @@ span.page-lessons__chip { cursor: default; }
 .study-tally__bar i:first-child { background: var(--loss); }
 .study-tally__bar i:last-child { background: var(--gain); }
 .studies, .study .panel, .follow-ups { padding: var(--space-4) var(--space-5) var(--space-5); }
+/* Review → Yearly */
+.year-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-5); margin-bottom: var(--space-4); color: inherit; text-decoration: none; }
+.year-review { display: grid; gap: var(--space-4); }
+.year-review__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.year-review__head select { width: auto; margin-left: 6px; }
+.year-panel { padding: var(--space-4) var(--space-5) var(--space-5); display: grid; gap: var(--space-3); }
+.year-panel h3 { margin: 0; font-size: 1.0625rem; }
+.year-sub { margin: var(--space-2) 0 0; font-size: 0.875rem; font-weight: 600; }
+.year-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+@media (max-width: 860px) { .year-two { grid-template-columns: minmax(0, 1fr); } }
+.year-warn { color: var(--warning, #b25000); }
+.year-cov { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+@media (max-width: 640px) { .year-cov { grid-template-columns: minmax(0, 1fr); } }
+.year-cov__top { display: flex; justify-content: space-between; gap: var(--space-2); margin-bottom: 6px; }
+.year-meter { height: 10px; border-radius: 5px; background: var(--divider); overflow: hidden; }
+.year-meter i { display: block; height: 100%; border-radius: 5px; background: var(--warning, #b25000); }
+.year-meter i.is-ok { background: var(--gain); }
+.year-gaps { list-style: none; margin: 0; padding: 0; }
+.year-gaps li { display: flex; align-items: center; gap: var(--space-3); padding: 10px 0; box-shadow: inset 0 1px 0 var(--divider); }
+.year-gaps__n { width: 2.4em; text-align: right; font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.year-gaps__label { flex: 1; }
+.year-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); gap: var(--space-3); }
+.year-kpis > div { background: var(--surface-2, var(--divider)); border-radius: 12px; padding: 12px 14px; display: grid; }
+.year-kpis b { font-size: 1.5rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.year-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; align-items: end; height: 170px; }
+.year-months > div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%; }
+.year-months i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--gain); }
+.year-months i.is-loss { background: var(--loss); }
+.year-months .is-thin i { opacity: 0.3; }
+.year-months .small { font-size: 0.6875rem; white-space: nowrap; }
+.year-flag { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2, var(--divider)); }
+.year-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.year-table th { text-align: left; font-weight: 500; color: var(--text-3); padding: 6px 8px; box-shadow: inset 0 -1px 0 var(--divider); }
+.year-table td { padding: 8px; box-shadow: inset 0 -1px 0 var(--divider); }
+.year-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.year-table tr.is-thin td { color: var(--text-4); }
+.year-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.year-big > div { display: grid; border-radius: 14px; padding: 14px; background: var(--surface-2, var(--divider)); }
+.year-big .is-won { background: color-mix(in srgb, var(--gain) 12%, transparent); }
+.year-big .is-lost { background: color-mix(in srgb, var(--loss) 12%, transparent); }
+.year-big b { font-size: clamp(1.5rem, 4vw, 2.125rem); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.year-chip { display: inline-block; font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; background: var(--divider); color: var(--text-3); }
+.year-chip--pre { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.year-chip--after { color: var(--warning, #b25000); background: color-mix(in srgb, var(--warning, #b25000) 14%, transparent); }
+.year-chip--take { color: var(--gain); background: color-mix(in srgb, var(--gain) 14%, transparent); }
+.year-wi { display: flex; align-items: flex-start; gap: var(--space-3); padding: 12px 0; box-shadow: inset 0 1px 0 var(--divider); cursor: pointer; }
+.year-wi input { width: 18px; height: 18px; margin-top: 3px; flex: none; accent-color: var(--accent); }
+.year-wi > span { display: grid; gap: 2px; flex: 1; }
+.year-wi__net { font-size: 1.0625rem; white-space: nowrap; }
+.year-report { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+.year-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

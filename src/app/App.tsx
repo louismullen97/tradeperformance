@@ -82,14 +82,14 @@ function routeFromHash(fallback: View): Route {
     view,
     sub: sub === 'tags' ? sub : 'overview',
     psych: sub === 'flow' ? 'flow' : 'overview',
-    period: sub === 'month' || sub === 'week' || sub === 'quarter' ? sub : 'day',
+    period: sub === 'month' || sub === 'week' || sub === 'quarter' || sub === 'year' ? sub : 'day',
     date: sub === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(extra ?? '') ? extra : undefined,
     setup: (head === 'strategy' || head === 'plan') && sub ? safeDecode(sub) : undefined,
     project: head === 'lab' && sub === 'project' && extra ? { id: safeDecode(extra), tab: location.hash.split('?')[0].endsWith('/journal') ? 'journal' : 'performance' } : undefined,
   };
 }
 
-const SUB_LABEL: Record<string, string> = { tags: 'Tags', flow: 'Flow', day: 'Daily', week: 'Weekly', month: 'Monthly', quarter: 'Quarterly' };
+const SUB_LABEL: Record<string, string> = { tags: 'Tags', flow: 'Flow', day: 'Daily', week: 'Weekly', month: 'Monthly', quarter: 'Quarterly', year: 'Yearly' };
 
 
 /** Fired after a background sync brought in fresh data from Notion. */

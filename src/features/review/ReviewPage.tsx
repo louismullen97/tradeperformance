@@ -40,6 +40,7 @@ import { plainError } from '../../domain/plainError';
 import { QuarterGapsPanel } from './QuarterGaps';
 import type { PageStore } from '../../sources/http/pages';
 import { ReflectionPanel, WeekChecklist, type WeekStep } from './WeeklyFlow';
+import { YearBanner, YearReview } from './YearReview';
 import { DecisionsPanel } from '../moments/DecisionsPanel';
 import { PeriodForecast, useForecasts } from '../forecast/ForecastPanels';
 import { forecastWeek } from '../../domain/forecast/forecast';
@@ -57,13 +58,14 @@ export interface ReviewPublishing {
   sync: TradeSync;
 }
 
-export type ReviewTab = 'day' | ReviewPeriod;
+export type ReviewTab = 'day' | ReviewPeriod | 'year';
 
 const TABS = [
   { key: 'day', label: 'Daily', href: '#/review/day' },
   { key: 'week', label: 'Weekly', href: '#/review/week' },
   { key: 'month', label: 'Monthly', href: '#/review/month' },
   { key: 'quarter', label: 'Quarterly', href: '#/review/quarter' },
+  { key: 'year', label: 'Yearly', href: '#/review/year' },
 ];
 
 const todayIso = () => new Date().toLocaleDateString('en-CA');
@@ -137,7 +139,7 @@ const rFormat = (v: number) => (v === 0 ? '0' : `${v > 0 ? '+' : ''}${Number(v.t
 
 const HEADER = {
   title: 'Review',
-  description: 'Your written review of a day, week, month or quarter. Daily reviews feed the weekly, monthly and quarterly ones.',
+  description: 'Your written review of a day, week, month, quarter or year. Daily reviews feed the weekly, monthly and quarterly ones.',
 };
 /** Weekly: five steps, the work first and the reading in the middle, one step on screen at a time. */
 const WEEK_STEPS = [
@@ -164,7 +166,16 @@ export function ReviewPage(props: { trades: TradeRepository; period: ReviewTab; 
     return (
       <div className="page">
         <PageHeader title={HEADER.title} description={HEADER.description} tabs={TABS} activeTab="day" />
+        <YearBanner />
         <DailyReviewPage trades={props.trades} flow={props.flow} daily={props.daily} publishing={props.publishing} date={props.date} moments={props.moments} forecasts={props.forecasts} />
+      </div>
+    );
+  }
+  if (props.period === 'year') {
+    return (
+      <div className="page">
+        <PageHeader title={HEADER.title} description={HEADER.description} tabs={TABS} activeTab="year" />
+        <YearReview trades={props.trades} />
       </div>
     );
   }
@@ -624,6 +635,7 @@ function PeriodReview({
     <OpenTrade.Provider value={(t) => setOpenTrade(t.id)}>
     <div className="page">
       <PageHeader title={HEADER.title} description={HEADER.description} tabs={TABS} activeTab={period} />
+      <YearBanner />
 
       <div className="period-nav" ref={navRef}>
         <button className="icon-btn" aria-label={`Previous ${noun}`} onClick={() => setAnchor(shiftPeriod(period, anchor, -1))}>
