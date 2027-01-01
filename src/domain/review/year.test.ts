@@ -42,3 +42,11 @@ describe('year review', () => {
     expect([inReviewWindow('2026-12-20'), inReviewWindow('2027-01-31'), inReviewWindow('2027-02-01')]).toEqual([true, true, false]);
   });
 });
+
+describe('missed trade dot', () => {
+  it('is complete only with tags, setup, reason and a result', async () => {
+    const { missedGaps } = await import('./year');
+    expect(missedGaps(t('2026-01-01', 1.5, { trade_status: 'missed', missed_reason: 'Hesitation' }))).toEqual([]);
+    expect(missedGaps(t('2026-01-01', 0, { trade_status: 'missed', pre_positive_tags: [] }, ''))).toEqual(['tags', 'setup', 'missed reason', 'result']);
+  });
+});

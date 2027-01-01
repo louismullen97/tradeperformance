@@ -9,6 +9,7 @@ import { breakdown, dailyEquity, performance } from '../../domain/analytics/anal
 import { getDimension } from '../../domain/analytics/dimensions';
 import type { TradeRepository } from '../../domain/trades/repository';
 import { missedOnly, takenOnly } from '../../domain/trades/status';
+import { missedGaps } from '../../domain/review/year';
 import { outcomeOf } from '../../domain/trades/summary';
 import type { StandardTrade } from '../../domain/trades/types';
 import { LineChart } from '../../ui/charts/LineChart';
@@ -169,7 +170,14 @@ export function MissedTradesPage({ trades: repo, sync, connector, live }: { trad
                       <Fragment key={t.id}>
                         <tr className="is-clickable" onClick={() => setOpenId(t.id)}>
                           <td>{fmtDate(t.trade_date)}</td>
-                          <td className="strong">{t.currency_pair}</td>
+                          <td className="strong">
+                            {(() => {
+                              const need = missedGaps(t);
+                              const label = need.length ? `Needs ${need.join(', ')}` : 'Fully reviewed';
+                              return <span role="img" className={`review-dot ${need.length ? '' : 'review-dot--reviewed'}`} title={label} aria-label={label} />;
+                            })()}
+                            {t.currency_pair}
+                          </td>
                           <td>{t.setup}</td>
                           <td>{typeof t.optional.missed_reason === 'string' ? t.optional.missed_reason : <span className="muted">—</span>}</td>
                           <td className={`num ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</td>
