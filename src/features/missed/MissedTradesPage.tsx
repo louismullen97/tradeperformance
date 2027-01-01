@@ -170,19 +170,17 @@ export function MissedTradesPage({ trades: repo, sync, connector, live }: { trad
                       <Fragment key={t.id}>
                         <tr className="is-clickable" onClick={() => setOpenId(t.id)}>
                           <td>{fmtDate(t.trade_date)}</td>
-                          <td className="strong">
+                          <td className="strong">{t.currency_pair}</td>
+                          <td>{t.setup}</td>
+                          <td>{typeof t.optional.missed_reason === 'string' ? t.optional.missed_reason : <span className="muted">—</span>}</td>
+                          <td className={`num ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</td>
+                          <td className={`num ${signTone(t.profit_loss_percentage)}`}>{fmtPct(t.profit_loss_percentage)}</td>
+                          <td className="journal-table__end" onClick={(e) => e.stopPropagation()}>
                             {(() => {
                               const need = missedGaps(t);
                               const label = need.length ? `Needs ${need.join(', ')}` : 'Fully reviewed';
                               return <span role="img" className={`review-dot ${need.length ? '' : 'review-dot--reviewed'}`} title={label} aria-label={label} />;
                             })()}
-                            {t.currency_pair}
-                          </td>
-                          <td>{t.setup}</td>
-                          <td>{typeof t.optional.missed_reason === 'string' ? t.optional.missed_reason : <span className="muted">—</span>}</td>
-                          <td className={`num ${signTone(t.result_r)}`}>{fmtR(t.result_r)}</td>
-                          <td className={`num ${signTone(t.profit_loss_percentage)}`}>{fmtPct(t.profit_loss_percentage)}</td>
-                          <td onClick={(e) => e.stopPropagation()}>
                             <button className="icon-btn" aria-label={`Open ${t.currency_pair} missed trade`} title="Open: notes, photos and tags" onClick={() => setOpenId(t.id)}>
                               <Icon name="file" size={14} />
                             </button>
