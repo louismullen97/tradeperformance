@@ -245,6 +245,16 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
     example: 'Moved SL to breakeven',
   },
   {
+    key: 'rules_broken',
+    label: 'Rules broken',
+    description: 'Which of your year-review rules this trade broke (ticked in Log trade).',
+    required: false,
+    valueKind: 'string_list',
+    group: 'meta',
+    aliases: ['Rules broken'],
+    example: 'Skip IE when tagged COD',
+  },
+  {
     key: 'additional_tags',
     label: 'Additional tags',
     description: 'Observations about the trade that are neither good nor bad (news day, first trade of the week, Asia range taken).',

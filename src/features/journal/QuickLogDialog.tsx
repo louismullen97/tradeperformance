@@ -21,13 +21,14 @@ import { centreTarget } from '../../domain/centre/settings';
 import { loadLabProjects } from '../../domain/lab/projects';
 import { uploadImage } from '../../sources/http/db';
 import { ensureColumn } from '../../sources/http/reviewPublisher';
+import { rulesFor, yearRules } from '../../domain/review/yearState';
 import { CUSTOM_TAG_PREFIX } from '../../domain/import/importService';
 
 /** Everything you log at the time of the trade, in one list. Post-trade fields are filled in later, in the weekly review. */
 /** Three short steps instead of one long sheet; you can log from any step once the trade's basics are in. */
 const STEPS = [
   { title: 'The trade', fields: ['currency_pair', 'setup', 'direction', 'risk_percentage', 'stop_loss_pips', 'trade_date', 'account', 'profit_loss_percentage', 'missed_reason', 'trading_session', 'timeframe', 'entry_type', 'management_style'] },
-  { title: 'Why you took it', fields: ['tags', 'pre_positive_tags', 'pre_negative_tags', 'additional_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'trade_grade', 'execution_rating'] },
+  { title: 'Why you took it', fields: ['tags', 'pre_positive_tags', 'pre_negative_tags', 'additional_tags', 'pre_psychology_tags', 'technical_tags', 'psychology_tags', 'trade_grade', 'execution_rating', 'rules_broken'] },
   { title: 'Notes & photos', fields: [] },
 ];
 /** Older tag columns, hidden once the journal has the pre-trade ones. */
@@ -56,7 +57,7 @@ const MAIN = ['currency_pair', 'setup', 'direction', 'risk_percentage', 'stop_lo
 const REQUIRED = new Set(['trade_date', 'currency_pair', 'setup', 'risk_percentage', 'profit_loss_percentage']);
 /** A Lab test: its conditions must be filled in to compare like with like; no account or psychology (it isn't live). */
 const TEST_REQUIRED = new Set([...REQUIRED, 'trading_session', 'timeframe', 'entry_type']);
-const NOT_IN_TESTS = new Set(['account', 'pre_psychology_tags', 'during_psychology_tags', 'management_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'missed_reason']);
+const NOT_IN_TESTS = new Set(['rules_broken', 'account', 'pre_psychology_tags', 'during_psychology_tags', 'management_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags', 'missed_reason']);
 const KIND_LABEL = { taken: 'Taken', missed: 'Missed', backtest: 'Test' };
 const DEF = new Map(TRADE_FIELDS.map((f) => [f.key, f]));
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -185,7 +186,10 @@ export function QuickLogDialog({
     let cols = await sync.columnsFor(id, schema);
     // Stop loss size is asked for on every trade: a journal without the column gets one, once.
     // Additional tags too, in your journal (in a Lab project it would read as one of its own categories).
-    const add = ([['stop_loss_pips', 'SL (pips)', 'number'], ['additional_tags', 'Additional tags', 'multi_select']] as const).filter(([k]) => !cols[k] && (k === 'stop_loss_pips' || !isProject(id)));
+    // Rules broken only once a year review has saved rules.
+    const add = ([['stop_loss_pips', 'SL (pips)', 'number'], ['additional_tags', 'Additional tags', 'multi_select'], ['rules_broken', 'Rules broken', 'multi_select']] as const).filter(
+      ([k]) => !cols[k] && (k === 'stop_loss_pips' || !isProject(id)) && (k !== 'rules_broken' || !!yearRules()),
+    );
     for (const [k, name, type] of add) {
       try {
         await sync.addColumn(id, k, await ensureColumn('/api/notion', id, name, type), name);
@@ -394,6 +398,23 @@ export function QuickLogDialog({
     const base = missedTrade && k === 'profit_loss_percentage' ? 'Would-be P/L %' : def.label;
     const label = `${base}${plOptional && k === 'profit_loss_percentage' ? ' (blank while it’s open)' : required.has(k) ? '' : ' (optional)'}`;
     const v = values[k];
+    // Your year-review rules for this setup: tick any the trade broke (not ticked = followed).
+    if (k === 'rules_broken') {
+      const saved = yearRules();
+      const mine = saved ? rulesFor(saved.rules, String(values.setup ?? '')) : [];
+      const broke = Array.isArray(v) ? v : [];
+      return mine.length ? (
+        <div key={k} className="field">
+          <span className="label">Your {saved!.year + 1} rules · tick any this trade broke</span>
+          {mine.map((r) => (
+            <label key={r.id} className="rule-check">
+              <input type="checkbox" checked={broke.includes(r.text)} onChange={() => set(k, broke.includes(r.text) ? broke.filter((x) => x !== r.text) : [...broke, r.text])} />
+              {r.text}
+            </label>
+          ))}
+        </div>
+      ) : null;
+    }
     if (def.valueKind === 'string_list')
       return (
         <TagPicker
