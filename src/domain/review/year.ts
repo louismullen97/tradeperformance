@@ -32,6 +32,16 @@ export interface Gap {
   trades: StandardTrade[];
 }
 
+/** What a missed trade still needs for a full review (the year review's checks): empty when it's complete. */
+export function missedGaps(t: StandardTrade): string[] {
+  return [
+    !anyTag(t) && 'tags',
+    !t.setup?.trim() && 'setup',
+    !text(t, 'missed_reason') && !arr(t, 'missed_reason').length && 'missed reason',
+    !t.result_r && 'result',
+  ].filter((x): x is string => !!x);
+}
+
 export function dataGaps(trades: StandardTrade[]): Gap[] {
   const taken = trades.filter(isTaken);
   const missed = trades.filter(isMissed);
@@ -41,10 +51,10 @@ export function dataGaps(trades: StandardTrade[]): Gap[] {
     g('taken-setup', 'Taken trades with no setup', 'taken', taken.filter((t) => !t.setup?.trim())),
     g('taken-tf', 'Taken trades with no timeframe', 'taken', taken.filter((t) => !text(t, 'timeframe'))),
     g('open', 'Trades still marked Open', 'taken', trades.filter(isOpen)),
-    g('missed-tags', 'Missed trades with no tags', 'missed', missed.filter((t) => !anyTag(t))),
-    g('missed-setup', 'Missed trades with no setup', 'missed', missed.filter((t) => !t.setup?.trim())),
-    g('missed-reason', 'Missed trades with no missed reason', 'missed', missed.filter((t) => !text(t, 'missed_reason') && !arr(t, 'missed_reason').length)),
-    g('missed-r', 'Missed trades with no result (0R)', 'missed', missed.filter((t) => !t.result_r)),
+    g('missed-tags', 'Missed trades with no tags', 'missed', missed.filter((t) => missedGaps(t).includes('tags'))),
+    g('missed-setup', 'Missed trades with no setup', 'missed', missed.filter((t) => missedGaps(t).includes('setup'))),
+    g('missed-reason', 'Missed trades with no missed reason', 'missed', missed.filter((t) => missedGaps(t).includes('missed reason'))),
+    g('missed-r', 'Missed trades with no result (0R)', 'missed', missed.filter((t) => missedGaps(t).includes('result'))),
   ];
 }
 
