@@ -18,7 +18,7 @@ export const afterNegative = (t: StandardTrade) => [...new Set([...tagsOf(t).pos
 const goodPre = (t: StandardTrade) => tagsOf(t).prePositive;
 const anyTag = (t: StandardTrade) => {
   const x = tagsOf(t);
-  return [x.prePositive, x.preNegative, x.prePsychology, x.postPositive, x.postNegative, x.postPsychology, x.other, arr(t, 'management_tags')].some((l) => l.length > 0);
+  return [x.prePositive, x.preNegative, x.prePsychology, x.postPositive, x.postNegative, x.postPsychology, x.other, arr(t, 'management_tags'), arr(t, 'additional_tags')].some((l) => l.length > 0);
 };
 
 export const inYear = (trades: StandardTrade[], year: number) => trades.filter((t) => t.trade_date.startsWith(`${year}-`));

@@ -6040,3 +6040,5 @@ span.page-lessons__chip { cursor: default; }
 .tags-set__chip { cursor: grab; }
 .tags-set__chip.is-grouped { opacity: 0.5; }
 .tags-set__group.is-over { border-radius: 12px; outline: 2px dashed var(--accent); outline-offset: 4px; }
+.tags-set__list { display: grid; gap: var(--space-3); padding-top: var(--space-4); box-shadow: inset 0 1px 0 var(--divider); }
+.tags-set__list h3 { margin: 0; font-size: 1rem; }

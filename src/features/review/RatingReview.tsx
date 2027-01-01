@@ -177,6 +177,7 @@ export function TradeAssessment({ t, options, fields, syncState, onEdit, onOverw
             <h4 className="trade-view__label">Technicals</h4>
             {tech({ key: 'pre_positive_tags', label: 'Positive', tone: pos }, 'post_positive_tags')}
             {tech({ key: 'pre_negative_tags', label: 'Negative', tone: neg }, 'post_negative_tags')}
+            <TagRow f={{ key: 'additional_tags', label: 'Additional', tone: () => 'neutral' }} options={options.additional_tags ?? []} value={listOf(t.optional.additional_tags)} onChange={(v) => onEdit(t, { additional_tags: v })} suggested={history && setupTags(history.filter((x) => x.id !== t.id), 'additional_tags', t.setup)} />
           </div>
           <div className="trade-view__group">
             <h4 className="trade-view__label">Management</h4>

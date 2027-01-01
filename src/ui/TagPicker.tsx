@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Icon } from './primitives';
 import { hiddenTags, hideKey, setTagHidden } from '../domain/tags/hidden';
 import { offerUndo } from './UndoToast';
-import { grouped, tagGroups } from '../domain/tags/groups';
+import { grouped, listOfPicker, tagGroups } from '../domain/tags/groups';
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -36,7 +36,7 @@ export function TagPicker({
   // A tag taken off the list stays wherever a trade already holds it.
   // '*' is a tag removed everywhere from Settings → Tags.
   const all = [...new Set([...options.filter((t) => !hidden.includes(hideKey(label, t)) && !hidden.includes(hideKey('*', t))), ...value])];
-  const [groups] = useState(tagGroups);
+  const [groups] = useState(() => tagGroups().filter((g) => !g.list || !listOfPicker(label) || g.list === listOfPicker(label)));
   const hide = (t: string) => {
     setTagHidden(label, t, true);
     setHidden(hiddenTags());

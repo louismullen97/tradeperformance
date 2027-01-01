@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { DataSourceConnector } from '../../domain/source/types';
-import { renameChanges, saveTagGroups, tagGroups, type TagGroup } from '../../domain/tags/groups';
+import { renameChanges, saveTagGroups, TAG_LISTS, tagGroups, type TagGroup, type TagList } from '../../domain/tags/groups';
 import { hiddenTags, setTagHidden } from '../../domain/tags/hidden';
 import type { TradeRepository } from '../../domain/trades/repository';
 import type { StandardTrade } from '../../domain/trades/types';
@@ -23,12 +23,17 @@ export function TagsSettings({ trades: repo, sync, connector, live }: { trades: 
   const saveGroups = (g: TagGroup[]) => (setGroups(g), saveTagGroups(g));
 
   // Every tag: used on trades, or offered by the journal's columns, with how many trades use it.
-  const tags = useMemo(() => {
+  const count = (fields: readonly string[]) => {
     const n = new Map<string, number>();
-    for (const k of CARD_FIELDS) for (const o of editing.options[k] ?? []) if (!n.has(o)) n.set(o, 0);
-    for (const t of all ?? []) for (const tag of new Set(CARD_FIELDS.flatMap((k) => (Array.isArray(t.optional[k]) ? (t.optional[k] as string[]) : [])))) n.set(tag, (n.get(tag) ?? 0) + 1);
+    for (const k of fields) for (const o of editing.options[k] ?? []) if (!n.has(o)) n.set(o, 0);
+    for (const t of all ?? []) for (const tag of new Set(fields.flatMap((k) => (Array.isArray(t.optional[k]) ? (t.optional[k] as string[]) : [])))) n.set(tag, (n.get(tag) ?? 0) + 1);
     return [...n].filter(([tag]) => !hidden.includes(`*:${lc(tag)}`)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [all, editing.options, hidden]);
+  };
+  const tags = useMemo(() => count(CARD_FIELDS), [all, editing.options, hidden]);
+  const lists = useMemo(() => TAG_LISTS.map((l) => ({ ...l, tags: count(l.fields) })), [all, editing.options, hidden]);
+  // A group made before lists existed sits in the list holding most of its tags.
+  const listOf = (g: TagGroup): TagList =>
+    g.list ?? [...lists].sort((a, b) => b.tags.filter(([t]) => g.tags.includes(t)).length - a.tags.filter(([t]) => g.tags.includes(t)).length)[0].key;
   const onTrades = (tag: string) => (all ?? []).filter((t) => Object.keys(renameChanges(t.optional, CARD_FIELDS, tag, '')).length);
   const hideEverywhere = (tag: string) => (setTagHidden('*', tag, true), setHidden(hiddenTags()));
 
@@ -54,7 +59,7 @@ export function TagsSettings({ trades: repo, sync, connector, live }: { trades: 
   /** Adds a tag to group i; dragged from another group (`from`), it moves. */
   const addTo = (i: number, typed: string, from?: number) => {
     const tag = tags.find(([t]) => lc(t) === lc(typed.trim()))?.[0];
-    if (tag) saveGroups(groups.map((g, j) => (j === i ? { ...g, tags: [...g.tags, tag] } : j === from ? { ...g, tags: g.tags.filter((x) => x !== tag) } : g)));
+    if (tag) saveGroups(groups.map((g, j) => (j === i ? { ...g, tags: [...g.tags, tag], list: listOf(g) } : j === from ? { ...g, tags: g.tags.filter((x) => x !== tag) } : g)));
     return !!tag;
   };
   const drag = (tag: string, from?: number) => (e: React.DragEvent) => {
@@ -75,9 +80,10 @@ export function TagsSettings({ trades: repo, sync, connector, live }: { trades: 
       }
     },
   });
-  const newGroup = () => saveGroups([...groups, { name: `Group ${groups.length + 1}`, tags: [] }]);
-  const groupsOf = (tag: string) => groups.filter((g) => g.tags.some((x) => lc(x) === lc(tag))).map((g) => g.name);
-  const shown = tags.filter(([t]) => lc(t).includes(lc(q.trim())));
+  const newGroup = (list: TagList) => saveGroups([...groups, { name: 'New group', tags: [], list }]);
+  const groupsOf = (tag: string, list?: TagList) => groups.filter((g) => (!list || listOf(g) === list) && g.tags.some((x) => lc(x) === lc(tag))).map((g) => g.name);
+  const match = ([t]: [string, number]) => lc(t).includes(lc(q.trim()));
+  const shown = tags.filter(match);
   const removed = hidden.filter((k) => k.startsWith('*:')).map((k) => k.slice(2));
 
   return (
@@ -85,48 +91,54 @@ export function TagsSettings({ trades: repo, sync, connector, live }: { trades: 
       <PageHeader title="Settings" tabs={SETTINGS_TABS} activeTab="tags" description="Rename or remove a tag on every trade, and group tags your way in the tag pickers." />
 
       <section className="panel tags-set">
-        <header>
-          <h2 className="section-title">Groups</h2>
-          <p className="small muted">Drag a tag into a group (or type it in the group's box). Each group shows as its own heading in a trade's tag lists, in this order, with ungrouped tags under “Other”. A tag can be in more than one group.</p>
+        <header className="tags-set__head">
+          <div>
+            <h2 className="section-title">Groups</h2>
+            <p className="small muted">The same lists as a trade. Add a group inside a list and drag tags into it (or type them in its box). On a trade, each group shows as a heading in that list, with ungrouped tags under “Other”.</p>
+          </div>
+          <input className="input input--sm" type="search" placeholder="Search tags" aria-label="Search tags" value={q} onChange={(e) => setQ(e.target.value)} />
         </header>
-        <div className="tags-set__pool">
-          <div className="tags-set__head">
-            <b>All tags · {tags.length}</b>
-            <input className="input input--sm" type="search" placeholder="Search tags" aria-label="Search tags" value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          <div className="tag-picker">
-            {shown.map(([t, n]) => (
-              <span key={t} className={`tag-toggle tags-set__chip ${groupsOf(t).length ? 'is-grouped' : ''}`} draggable onDragStart={drag(t)} title={groupsOf(t).length ? `In ${groupsOf(t).join(', ')}` : 'Not in a group yet'}>
-                {t} <span className="tag-toggle__count">{n}</span>
-              </span>
+        {lists.map((l) => (
+          <div key={l.key} className="tags-set__list">
+            <h3>{l.label} <span className="small muted">· {l.tags.length} tags</span></h3>
+            <div className="tags-set__pool">
+              <div className="tag-picker">
+                {l.tags.filter(match).map(([t, n]) => (
+                  <span key={t} className={`tag-toggle tags-set__chip ${groupsOf(t, l.key).length ? 'is-grouped' : ''}`} draggable onDragStart={drag(t)} title={groupsOf(t, l.key).length ? `In ${groupsOf(t, l.key).join(', ')}` : 'Not in a group yet'}>
+                    {t} <span className="tag-toggle__count">{n}</span>
+                  </span>
+                ))}
+                {!l.tags.filter(match).length && <span className="small muted">{l.tags.length ? 'No tag matches.' : 'No tags yet.'}</span>}
+              </div>
+            </div>
+            {groups.map((g, i) => listOf(g) === l.key && (
+              <div key={i} className={`tags-set__group ${over === i ? 'is-over' : ''}`} {...drop(i)}>
+                <div className="tags-set__grouphead">
+                  <input className="input input--sm" aria-label="Group name" defaultValue={g.name} onBlur={(e) => e.target.value.trim() && e.target.value !== g.name && saveGroups(groups.map((x, j) => (j === i ? { ...x, name: e.target.value.trim(), list: listOf(x) } : x)))} />
+                  {(() => {
+                    const prev = groups.map((x, j) => (j < i && listOf(x) === l.key ? j : -1)).reduce((a, b) => Math.max(a, b), -1);
+                    return <button className="btn btn--ghost btn--sm" disabled={prev < 0} aria-label={`Move ${g.name} up`} onClick={() => saveGroups(groups.map((x, j) => (j === prev ? g : j === i ? groups[prev] : x)))}>↑</button>;
+                  })()}
+                  <button className="btn btn--ghost btn--sm" onClick={() => window.confirm(`Delete the group “${g.name}”? Its tags stay.`) && saveGroups(groups.filter((_, j) => j !== i))}>Delete group</button>
+                </div>
+                <div className="tag-picker">
+                  {!g.tags.length && <span className="small muted">Drop tags here</span>}
+                  {g.tags.map((t) => (
+                    <span key={t} className="tag-toggle is-active tags-set__chip" draggable onDragStart={drag(t, i)}>
+                      {t}
+                      <button className="tag-toggle__remove" aria-label={`Take ${t} out of ${g.name}`} onClick={() => saveGroups(groups.map((x, j) => (j === i ? { ...x, tags: x.tags.filter((y) => y !== t) } : x)))}>×</button>
+                    </span>
+                  ))}
+                  <form className="tag-picker__add" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget.elements[0] as HTMLInputElement; if (addTo(i, f.value)) f.value = ''; }}>
+                    <input list={`tags-set-${l.key}`} placeholder="+ Add tag" aria-label={`Add a tag to ${g.name}`} />
+                  </form>
+                </div>
+              </div>
             ))}
-            {!shown.length && <span className="small muted">{tags.length ? 'No tag matches.' : 'No tags yet.'}</span>}
-          </div>
-          <p className="small muted">Faded tags are already in a group.</p>
-        </div>
-        {groups.map((g, i) => (
-          <div key={i} className={`tags-set__group ${over === i ? 'is-over' : ''}`} {...drop(i)}>
-            <div className="tags-set__grouphead">
-              <input className="input input--sm" aria-label="Group name" defaultValue={g.name} onBlur={(e) => e.target.value.trim() && e.target.value !== g.name && saveGroups(groups.map((x, j) => (j === i ? { ...x, name: e.target.value.trim() } : x)))} />
-              <button className="btn btn--ghost btn--sm" disabled={i === 0} aria-label={`Move ${g.name} up`} onClick={() => saveGroups([...groups.slice(0, i - 1), g, groups[i - 1], ...groups.slice(i + 1)])}>↑</button>
-              <button className="btn btn--ghost btn--sm" onClick={() => window.confirm(`Delete the group “${g.name}”? Its tags stay.`) && saveGroups(groups.filter((_, j) => j !== i))}>Delete group</button>
-            </div>
-            <div className="tag-picker">
-              {!g.tags.length && <span className="small muted">Drop tags here</span>}
-              {g.tags.map((t) => (
-                <span key={t} className="tag-toggle is-active tags-set__chip" draggable onDragStart={drag(t, i)}>
-                  {t}
-                  <button className="tag-toggle__remove" aria-label={`Take ${t} out of ${g.name}`} onClick={() => saveGroups(groups.map((x, j) => (j === i ? { ...x, tags: x.tags.filter((y) => y !== t) } : x)))}>×</button>
-                </span>
-              ))}
-              <form className="tag-picker__add" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget.elements[0] as HTMLInputElement; if (addTo(i, f.value)) f.value = ''; }}>
-                <input list="tags-set-all" placeholder="+ Add tag" aria-label={`Add a tag to ${g.name}`} />
-              </form>
-            </div>
+            <datalist id={`tags-set-${l.key}`}>{l.tags.map(([t]) => <option key={t} value={t} />)}</datalist>
+            <div><button className="btn btn--sm" onClick={() => newGroup(l.key)}>+ Add group to {l.label.replace('Technicals · ', '')}</button></div>
           </div>
         ))}
-        <datalist id="tags-set-all">{tags.map(([t]) => <option key={t} value={t} />)}</datalist>
-        <div><button className="btn btn--sm" onClick={newGroup}>+ Add group</button></div>
       </section>
 
       <section className="panel tags-set">

@@ -245,6 +245,16 @@ export const TRADE_FIELDS: readonly FieldDefinition[] = [
     example: 'Moved SL to breakeven',
   },
   {
+    key: 'additional_tags',
+    label: 'Additional tags',
+    description: 'Observations about the trade that are neither good nor bad (news day, first trade of the week, Asia range taken).',
+    required: false,
+    valueKind: 'string_list',
+    group: 'meta',
+    aliases: ['Additional tags', 'Additionals', 'Additional', 'Observation tags'],
+    example: 'News day',
+  },
+  {
     key: 'post_positive_tags',
     label: 'Post-trade positive technicals',
     description: 'After the trade: what you did well technically (good entry, good SL placement).',
