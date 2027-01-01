@@ -171,6 +171,7 @@ const FIXED: TagGroup[] = [
   // One set of technicals (pre and post read together, as the trade page tags them), then management, then psychology before / during / after.
   { key: 'pre_positive', label: 'Positive technicals', kind: 'positive', values: (t) => uniq([...tagsOf(t).prePositive, ...tagsOf(t).postPositive]) },
   { key: 'pre_negative', label: 'Negative technicals', kind: 'negative', values: (t) => uniq([...tagsOf(t).preNegative, ...tagsOf(t).postNegative]) },
+  { key: 'additional', label: 'Additional', kind: 'other', values: (t) => list(t, 'additional_tags') },
   { key: 'management', label: 'Management', kind: 'other', values: (t) => list(t, 'management_tags') },
   { key: 'pre_psychology', label: 'Psychology before', kind: 'psychology', values: (t) => tagsOf(t).prePsychology },
   { key: 'during_psychology', label: 'Psychology during', kind: 'psychology', values: (t) => list(t, 'during_psychology_tags') },

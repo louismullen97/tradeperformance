@@ -8,12 +8,13 @@ export interface TagGroup {
   /** The tag list it belongs to. Older groups have none and apply to every list. */
   list?: TagList;
 }
-export type TagList = 'positive' | 'negative' | 'management' | 'psychology';
+export type TagList = 'positive' | 'negative' | 'additional' | 'management' | 'psychology';
 
 /** The tag lists as a trade shows them, with the columns each reads. */
 export const TAG_LISTS: { key: TagList; label: string; fields: string[] }[] = [
   { key: 'positive', label: 'Technicals · Positive', fields: ['pre_positive_tags', 'post_positive_tags', 'positive_tags', 'technical_tags'] },
   { key: 'negative', label: 'Technicals · Negative', fields: ['pre_negative_tags', 'post_negative_tags', 'negative_tags'] },
+  { key: 'additional', label: 'Technicals · Additional', fields: ['additional_tags'] },
   { key: 'management', label: 'Management', fields: ['management_tags'] },
   { key: 'psychology', label: 'Psychology', fields: ['pre_psychology_tags', 'during_psychology_tags', 'post_psychology_tags', 'psychology_tags', 'behaviour_tags', 'psychology_review_tags'] },
 ];
@@ -24,6 +25,7 @@ export function listOfPicker(label: string): TagList | null {
   if (l.startsWith('positive')) return 'positive';
   if (l.startsWith('negative')) return 'negative';
   if (l.startsWith('management')) return 'management';
+  if (l.startsWith('additional')) return 'additional';
   return /^(psychology|before|during|after|behaviour)/.test(l) ? 'psychology' : null;
 }
 const KEY = 'tradelens.tagGroups.v1';
