@@ -529,7 +529,8 @@ export function JournalPage({
   };
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'trade_date', dir: -1 });
   const [expanded, setExpanded] = useState<string | null>(openId ?? null);
-  const [popped, setPopped] = useState<string | null>(null);
+  // Arriving from the year review's Fix: open the first trade as a page, and › steps through the rest.
+  const [popped, setPopped] = useState<string | null>(firstFilters.ids ? (openId ?? null) : null);
   const navIds = useRef<string[]>([]);
   const [slide, setSlide] = useState(0); // which way the pop-out last moved, for its slide-in
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -746,7 +747,16 @@ export function JournalPage({
 
       <section className="panel">
         <header className="panel__head panel__head--wrap">
-          <TradeFilters trades={trades} filters={filters} onChange={setFilters} review={!scope} />
+          {filters.ids ? (
+            <span className="small">
+              <b>{visible.length} trades to fix</b> from the year review ·{' '}
+              <button className="link small" onClick={() => setFilters({ ...filters, ids: undefined })}>
+                Show all trades
+              </button>
+            </span>
+          ) : (
+            <TradeFilters trades={trades} filters={filters} onChange={setFilters} review={!scope} />
+          )}
           <span className="panel__aside muted">
             {visible.length} of {trades.length}
             {filtered && (

@@ -13,6 +13,8 @@ export interface JournalQuery {
   dataset?: string;
   /** A trade to open in the Journal. */
   trade?: string;
+  /** Only these trades (ids joined with "|"), e.g. the ones the year review found untagged. */
+  ids?: string;
 }
 
 const REVIEW = ['pending', 'ready', 'reviewed'];
@@ -23,7 +25,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export function journalLink(q: Partial<JournalQuery>, base = '#/journal'): string {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(q.dims ?? {})) if (v) p.set(k, v);
-  for (const k of ['from', 'to', 'review', 'outcome', 'tag', 'dataset', 'trade'] as const) if (q[k]) p.set(k, q[k]!);
+  for (const k of ['from', 'to', 'review', 'outcome', 'tag', 'dataset', 'trade', 'ids'] as const) if (q[k]) p.set(k, q[k]!);
   const s = p.toString();
   return `${base}${s ? `?${s}` : ''}`;
 }
@@ -40,7 +42,7 @@ export function parseJournalQuery(hash: string): JournalQuery {
     else if (k === 'review' || k === 'outcome') {
       const ok = v.split('|').filter((x) => (k === 'review' ? REVIEW : OUTCOME).includes(x));
       if (ok.length) q[k] = ok.join('|');
-    } else if (k === 'tag' || k === 'dataset' || k === 'trade') q[k] = v;
+    } else if (k === 'tag' || k === 'dataset' || k === 'trade' || k === 'ids') q[k] = v;
   }
   return q;
 }
@@ -63,6 +65,7 @@ export function filterTrades(trades: StandardTrade[], f: JournalQuery): Standard
       (!f.review || anyOf(f.review, [reviewState(t) === 'pending' ? 'pending' : 'reviewed'])) &&
       (!f.outcome || anyOf(f.outcome, [outcomeOf(t)])) &&
       (!f.dataset || anyOf(f.dataset, [t.source.datasetId])) &&
+      (!f.ids || listOf(f.ids).includes(t.id)) &&
       (!f.tag || listOf(f.tag).some((x) => tagGroup(x.split(TAG_SEP)[0]).values(t).includes(x.split(TAG_SEP)[1]))),
   );
 }

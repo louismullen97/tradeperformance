@@ -21,6 +21,8 @@ export const MIRRORED = [
   'tradelens.after.v1',
   // Tags taken off a picker's list.
   'tradelens.hiddenTags.v1',
+  // Year reviews: rules ticked, saved and the year marked complete.
+  'tradelens.yearReview.v1',
 ] as const;
 
 let hook: ((key: string) => void) | null = null;
